@@ -1,15 +1,45 @@
+<div align="center">
+
+<img src="Orion/Assets/orion-logo.png" alt="Orion logo" width="112" height="112">
+
 # Orion for Windows
 
-Maintained by DoublOne Studios
+A dual-engine web browser for Windows, built on WebKit and Chromium.<br>
+Maintained by DoublOne Studios.
+
+[![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
+[![Platform: Windows 10 and 11, x64](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011%20x64-0078D4)](#requirements)
+[![Status: beta](https://img.shields.io/badge/status-beta-orange)](#status)
+
+[Releases](https://github.com/DoublOne-Studios/orion-windows/releases) ·
+[Report an issue](https://github.com/DoublOne-Studios/orion-windows/issues) ·
+[Contributing](CONTRIBUTING.md) ·
+[Security](SECURITY.md)
+
+</div>
+
+---
 
 ## Status
 
-- This is the official Orion for Windows, maintained by DoublOne Studios.
-- There are no public release builds yet. Builds will be published on
-  [GitHub Releases](https://github.com/DoublOne-Studios/orion-windows/releases).
-- Orion for Windows is pre-release software. Many core browsing features work,
-  and several features expected of a production browser are missing or partial.
-  See [Browser features](#browser-features).
+> [!NOTE]
+> This is the official Orion for Windows, maintained by DoublOne Studios.
+> It is **pre-release software**: many core browsing features work, and
+> several features expected of a production browser are missing or partial.
+> There are no public release builds yet. They will be published on
+> [GitHub Releases](https://github.com/DoublOne-Studios/orion-windows/releases).
+
+## Contents
+
+- [About](#about)
+- [Architecture](#architecture)
+- [Engine support](#engine-support)
+- [Browser features](#browser-features)
+- [Building from source](#building-from-source)
+- [Project layout](#project-layout)
+- [Getting help](#getting-help)
+- [License and trademarks](#license-and-trademarks)
+- [Credits](#credits)
 
 ## About
 
@@ -23,10 +53,9 @@ this project.
 
 ## Architecture
 
-Orion is a Windows browser built on two interchangeable engines: **WebKit** and
-**CEF (Chromium/Blink)**. The engine is chosen at runtime, not at build time. A
-native WinUI 3 interface sits on a cross-platform core shared with Orion for
-Linux (`orion-linux`).
+Orion runs on two interchangeable engines, **WebKit** and **CEF
+(Chromium/Blink)**, chosen at runtime rather than at build time. A native
+WinUI 3 interface sits on a cross-platform core shared with Orion for Linux.
 
 ```
 ┌─────────────────────────────────────────┐
@@ -49,45 +78,66 @@ Linux (`orion-linux`).
 └──────────────────┘ └──────────────────┘
 ```
 
-- **`Orion/`: C# and WinUI 3 frontend.** Windows, tabs, settings, library and
-  dialogs, using MVVM with
-  [CommunityToolkit.Mvvm](https://learn.microsoft.com/en-us/dotnet/communitytoolkit/mvvm/).
-  It reaches native code only through P/Invoke into `OrionBackend.dll`.
-- **`OrionBackend/`: C++ backend.** An engine-free facade DLL that links the
-  core module statically and loads exactly one engine plugin at runtime from
-  `engines\webkit\` or `engines\blink\`. Both plugins implement a common
-  `BrowserEngine` interface.
-- **`external/orion-gtk`: cross-platform core.** Shared with Orion for Linux.
-  It owns the database, settings, profiles, history, bookmarks, passwords,
-  reading list, sync and the WebExtensions runtime. It is built with CMake.
+| Layer | Location | Responsibility |
+|---|---|---|
+| Frontend | `Orion/` | C# and WinUI 3. Windows, tabs, settings, library and dialogs, using MVVM with [CommunityToolkit.Mvvm](https://learn.microsoft.com/en-us/dotnet/communitytoolkit/mvvm/). Reaches native code only through P/Invoke into `OrionBackend.dll`. |
+| Backend | `OrionBackend/` | C++. An engine-free facade DLL that links the core statically and loads exactly one engine plugin at runtime from `engines\webkit\` or `engines\blink\`. |
+| Core | `external/orion-gtk` | Cross-platform C++ shared with Orion for Linux. Owns the database, settings, profiles, history, bookmarks, passwords, reading list, sync and the WebExtensions runtime. |
 
-Key design points:
+**Design principles**
 
 - **Runtime engine selection.** Every build produces one `Orion.exe`, the
   facade and the engine plugins. The engine comes from `--engine=webkit|blink`
   or the profile's engine setting. One process runs one engine; a change takes
   effect on relaunch.
-- **The engine seam.** Engine plugins never link the core. The facade hands
-  each plugin a versioned `HostServices` function table, so any new core symbol
-  used from engine code fails to link.
-- **Process model.** One browser process runs per profile. It owns that
-  profile's database and serves requests from other `Orion.exe` launches over a
-  named pipe. The core stays profile-agnostic for Linux, where everything runs
-  in one process.
-- **Run loop.** The core uses a libuv event loop, pumped on the WinUI thread by
-  a watcher thread that waits on the core's wakeup event (and CEF's, under
-  Blink).
-- **Generated interop.** `OrionCodeGen` generates the C#/C++ wire structs from
-  the core's DTO definitions.
+- **A strict engine seam.** Engine plugins never link the core. The facade
+  hands each plugin a versioned `HostServices` function table, so any new core
+  symbol used from engine code fails to link.
+- **One process per profile.** Each profile's process owns its database and
+  serves requests from other `Orion.exe` launches over a named pipe. The core
+  stays profile-agnostic for Linux, where everything runs in one process.
+- **A shared run loop.** The core's libuv event loop is pumped on the WinUI
+  thread by a watcher that waits on the core's wakeup event, and on CEF's under
+  Blink.
+- **Generated interop.** `OrionCodeGen` generates the C# and C++ wire structs
+  from the core's data definitions.
+
+## Engine support
+
+Most features work on both engines. These are the differences.
+
+| Capability | Blink (CEF) | WebKit |
+|---|---|---|
+| Buildable from this repository | Yes | No, see [known build issues](#known-build-issues) |
+| Web extensions | No | Partial |
+| Web notifications (Windows toasts) | No | Yes |
+| Camera, microphone and screen-share prompts | Yes | No |
+| Printing | Page context menu | No |
+| Developer tools | Chromium DevTools | Web Inspector |
+| JavaScript dialogs (`alert`, `confirm`, `prompt`) | CEF's built-in dialogs, not yet styled to match the app | Yes |
 
 ## Browser features
 
-The browser runs on either engine unless noted. "WebKit only" features do not
-work under Blink/CEF. Builds from this repository are currently Blink-only (see
-[Known build issues](#known-build-issues)), so WebKit-only features are not
-available in them.
-
 ### Implemented
+
+| Area | Highlights |
+|---|---|
+| Tabs and windows | Multiple windows, tab tree and tab groups, pinned tabs, previews, tab overview, recently closed, fullscreen |
+| Profiles | Separate data per profile, launch shortcuts, snapshots, one process per profile |
+| Navigation | Configurable search engine (default Kagi), per-site user agent, custom error pages, PDF viewing |
+| History and bookmarks | History library with search, bookmark tree and bar, folders |
+| Reading list | Add, mark read, library and sidebar |
+| Downloads | Download manager with progress, cancel, restart and history |
+| Passwords | Password manager, save prompts, autofill, CSV import, encrypted with Windows DPAPI |
+| Web platform | Find in page, authentication prompts, popup blocking, context menus |
+| Appearance | Light, dark and system themes, customizable toolbar, per-site settings |
+| Privacy | Cookie and tracking-prevention settings, per-site permissions, profile data export and import |
+| Updates | Installs made with the installer update in the background from GitHub Releases |
+
+<details>
+<summary><strong>Full list of implemented features</strong></summary>
+
+<br>
 
 **Tabs and windows**
 - Multiple windows, each with its own tab group
@@ -147,11 +197,10 @@ available in them.
 - Install `.xpi` and `.crx` packages and a popular-extensions catalog
 - Enable, disable, uninstall
 - `browser.storage`, `browser.alarms`, `browser.i18n`, `browser.notifications`
-- See [Web extension limitations](#web-extension-limitations) for what is missing
 
 **Web platform**
 - Find in page (find bar, next and previous)
-- Developer tools (WebKit Web Inspector)
+- Developer tools (Chromium DevTools on Blink, Web Inspector on WebKit)
 - HTTP basic and digest authentication prompts
 - Popup blocking
 - Context menus (page, link, image, media) with copy, open and save actions
@@ -173,75 +222,34 @@ available in them.
 **Updates**
 - Installs made with the Velopack installer check GitHub Releases and update
   in the background, controlled by the "Keep Orion up to date automatically"
-  setting. No release has been published yet.
+  setting
+
+</details>
 
 ### Not yet implemented
 
 These are features a user would expect from a production browser that are
 missing or only stubbed today. Many appear in the menu bar as disabled items.
 
-**Browsing modes**
-- Private windows (the data model supports them, but the "New Private Window"
-  command is disabled)
-- Focus and guest windows
-
-**Page tools**
-- Page zoom (the engine primitive exists, but it is not wired to the UI)
-- Printing on WebKit (printing works on Blink via the page context menu; the
-  main-menu Print item is disabled)
-- Spell-check and grammar checking
-- Page translation
-- Screenshots (page and full-page)
-- Browser-level picture-in-picture control (the menu item is disabled)
-- Reader mode (a per-site setting exists, but the reader view is not exposed)
-- "Install site as an app" and progressive web apps
-- Notes, page tweaks, QR codes, summarize page
-
-**Import and export**
-- Bookmark export (the menu command is a stub)
-- Bookmark import from a bookmarks HTML file (disabled)
-- Password export to CSV (the menu command is a stub; import works)
-- "Export as PDF" (the dialog is a stub)
-
-**Address bar**
-- Search suggestions and autocomplete are not wired. The search settings
-  expose autocomplete options, but the address bar does not fetch or show
-  suggestions.
-
-**Permissions**
-- Geolocation permission prompts are not implemented.
-- Camera, microphone and screen-share prompts work only on Blink.
-
-**Tab and window management**
-- Mute tab and mute other tabs
-- Duplicate tab, suspend tab, move tab to new window, merge all windows
-- Close window, close all windows, close tabs to the left (menu items)
-- Low Power Mode (dialog only, backend not wired)
-
-**Sync**
-- Cross-device cloud sync is not functional. The Sync settings page offers
-  local folder export and import of profile data, and a cross-device toggle
-  that is not backed by a sync service.
-
-**Developer tools**
-- WebDriver and WebDriver BiDi automation is a design document only
-  (`docs_ai/webdriver_bidi_design.md`).
-- Standalone console, network and storage panels, inspect element, responsive
-  design mode and menu user-agent switching are disabled. The Web Inspector
-  itself is available on WebKit.
-
-**Other**
-- "Set as default browser"
-- "Reset Orion" (the reset window does not perform the reset yet)
-- JavaScript dialogs (`alert`, `confirm`, `prompt`) are not routed on Blink
-- Manual "check for updates" and update notifications
-- Profile create and delete from the menu (use Settings instead)
-- Notes, dictation and macOS-style Edit menu text services
+| Area | Missing or partial |
+|---|---|
+| Browsing modes | Private windows (the data model supports them, but the command is disabled); focus and guest windows |
+| Page tools | Page zoom (engine support exists, not wired to the UI); printing on WebKit; spell-check; translation; screenshots; picture-in-picture control; reader view; installing sites as apps; notes, page tweaks, QR codes, page summaries |
+| Import and export | Bookmark export and HTML import; password export to CSV (import works); "Export as PDF" |
+| Address bar | Search suggestions and autocomplete (settings exist, the address bar does not fetch suggestions) |
+| Permissions | Geolocation prompts; camera, microphone and screen-share prompts on WebKit |
+| Tabs and windows | Mute tab, duplicate, suspend, move to new window, merge windows, close-window menu items, Low Power Mode |
+| Sync | Cross-device cloud sync (local folder export and import works) |
+| Developer tools | WebDriver and WebDriver BiDi automation (design document only); standalone console, network and storage panels, inspect element, responsive design mode |
+| Other | Set as default browser; Reset Orion; app-styled JavaScript dialogs and the leave-site prompt on Blink; manual update check and update notifications; profile create and delete from the menu; dictation and macOS-style text services |
 
 ### Web extension limitations
 
-Extensions run only on WebKit. Under Blink/CEF the extension exports exist, but
-there is no scheme handler or script bridge, so extensions do not function.
+> [!WARNING]
+> Extensions run only on WebKit, which cannot currently be built from this
+> repository. Under Blink the extension exports exist, but there is no scheme
+> handler or script bridge, so extensions do not function.
+
 Even on WebKit, support is partial:
 
 - No content-script injection (manifest `content_scripts` is not applied).
@@ -256,89 +264,116 @@ Even on WebKit, support is partial:
 
 ## Building from source
 
-These steps work without access to any Kagi infrastructure. They produce a
-Blink (CEF) build.
+These steps need no access to Kagi infrastructure. They produce a Blink (CEF)
+build.
+
+### Requirements
+
+| Requirement | Details |
+|---|---|
+| Operating system | Windows 10 (1809 or later) or Windows 11, x64 |
+| Visual Studio 2026 | Workloads and components from `.vsconfig`, including the .NET SDK and the C++ clang-cl toolset. `install_dev_tools.bat` installs them. |
+| Git | To clone this repository and its dependencies |
+| Network access | The first build downloads CEF and builds about 20 dependencies from source |
+
+Python is not required separately: the build scripts use the bundled `bin\uv.exe`.
 
 ### Known build issues
 
-- **WebKit cannot be built.** The pinned WebKit lives only in Kagi's private
-  `kagisearch/webkit` fork and Kagi's Google Cloud bucket
-  (`gs://kagi-orion-windows-artifacts`). The vcpkg port has no other source, so
-  set `ORION_NO_WEBKIT=1` to build without WebKit, as shown below. Without it,
-  the build tries to download WebKit from the bucket and fails.
-- **Submodules are not pinned.** `.gitmodules` lists `external/orion-gtk` and
-  `external/vcpkg`, but the repository records no submodule commits, so
-  `git submodule update` and `setup_orion_gtk_submodule.bat` check out
-  nothing. Clone both by hand (step 2).
-- **No CEF version is committed.** `vendor/` is not tracked, so choose a CEF
-  build once with `cef.py.cmd` (step 3).
-- `install_dev_tools.bat` still installs gcloud and suggests checking Kagi's
-  bucket. You can ignore both.
+> [!IMPORTANT]
+> - **WebKit cannot be built.** The pinned WebKit lives only in Kagi's private
+>   `kagisearch/webkit` fork and Kagi's Google Cloud bucket
+>   (`gs://kagi-orion-windows-artifacts`). Set `ORION_NO_WEBKIT=1` to build
+>   without it, as shown below. Without that variable the build tries to
+>   download WebKit from the bucket and fails.
+> - **Submodules are not pinned.** `.gitmodules` lists `external/orion-gtk` and
+>   `external/vcpkg`, but no submodule commits are recorded, so
+>   `git submodule update` checks out nothing. Clone both by hand (step 2).
+> - **No CEF version is committed.** `vendor/` is not tracked, so choose a CEF
+>   build once with `cef.py.cmd` (step 3).
+> - `install_dev_tools.bat` still installs gcloud and suggests checking Kagi's
+>   bucket. You can ignore both.
 
-### 1. Install development tools
+### Step 1: Install development tools
 
 Run `install_dev_tools.bat`. It installs or updates Visual Studio 2026
-Community with the workloads in `.vsconfig`, including the .NET SDK.
+Community with the workloads in `.vsconfig`.
 
-### 2. Get the shared core and vcpkg
+### Step 2: Get the shared core and vcpkg
 
-The shared core comes from Orion for Linux (`orion-linux`). `.gitmodules`
-still points at `kagisearch/orion-linux`.
+The shared core comes from Orion for Linux (`orion-linux`).
 
-```
+```bat
 git clone https://github.com/kagisearch/orion-linux external\orion-gtk
 git clone https://github.com/microsoft/vcpkg external\vcpkg
 git -C external\vcpkg checkout 071f676f662b8d36a2f1762c63516e60b99d375b
 ```
 
-The vcpkg commit is the baseline in `vcpkg-configuration.json`. orion-linux
-has no pinned commit. This repository is known to build against orion-linux
-commit `3f041d9` ("Public release"), the `main` of the October 2026 release.
+The vcpkg commit is the baseline in `vcpkg-configuration.json`. orion-linux has
+no pinned commit; this repository is known to build against commit `3f041d9`
+("Public release").
 
-### 3. Configure and build
+### Step 3: Configure and build
 
-```
+Turn on the Blink-only build, then open a new terminal so the variable applies:
+
+```bat
 setx ORION_NO_WEBKIT 1
 ```
 
-Open a new terminal so the variable applies, then:
+Then fetch CEF, install the dependencies, configure the core and build:
 
-```
+```bat
 cef.py.cmd switch official stable
 vcpkg.cmd install --x-no-default-features
 update_core_module.bat
 ci\build_debug.cmd
 ```
 
-The first run builds the dependencies from source. The app is written to
-`Orion\bin\x64\Debug\net10.0-windows10.0.26100.0\win-x64\Orion.exe`. You can
-also open `Orion.slnx` in Visual Studio (started after `setx`) and build there.
-
-Other commands:
+The first run builds the dependencies from source and takes a while. The app
+is written to:
 
 ```
-ci\build_release.cmd
-ci\unittest.cmd
+Orion\bin\x64\Debug\net10.0-windows10.0.26100.0\win-x64\Orion.exe
 ```
 
-`CLAUDE.md` documents the build system, architecture and code style in detail.
+You can also open `Orion.slnx` in Visual Studio (started after `setx`) and
+build there.
 
-## Contributing
+### Other commands
 
-See [CONTRIBUTING.md](CONTRIBUTING.md). Report bugs and propose changes through
-[GitHub Issues](https://github.com/DoublOne-Studios/orion-windows/issues).
+| Command | Purpose |
+|---|---|
+| `ci\build_release.cmd` | Release build of the whole solution |
+| `ci\unittest.cmd` | Run the C# unit tests |
+| `publish.bat` | Self-contained release folder and zip in `publish\` |
+| `scripts\release_velopack.py.cmd` | Release build plus installer (`Setup.exe`) and update packages in `publish\velopack\`; `--upload` creates a draft GitHub release |
 
-## Support
+[CLAUDE.md](CLAUDE.md) documents the build system, architecture and code style
+in detail.
 
-Report browser bugs and feature requests in this repository's
-[GitHub Issues](https://github.com/DoublOne-Studios/orion-windows/issues).
+## Project layout
 
-Questions about Kagi accounts, billing, Kagi Search, Orion+ or Orion for macOS
-and iOS go to Kagi support at [help.kagi.com](https://help.kagi.com/), not here.
+| Directory | Contents |
+|---|---|
+| `Orion/` | C# WinUI 3 application |
+| `OrionBackend/` | C++ facade DLL and the two engine plugins |
+| `OrionCodeGen/` | Generator for the C# and C++ interop structs |
+| `OrionCoreGen/`, `OrionCefSetup/` | Build steps for the core module and CEF |
+| `OrionPackage/` | MSIX packaging for the Microsoft Store |
+| `UnitTest/` | C# unit tests (xUnit v3) |
+| `ci/`, `scripts/` | Command-line build, test and release scripts |
+| `ports/`, `triplets/` | vcpkg overlay ports and triplet |
+| `docs/`, `docs_ai/` | Design notes and internals |
 
-## Security
+## Getting help
 
-See [SECURITY.md](SECURITY.md). Do not report vulnerabilities in public issues.
+| Topic | Where to go |
+|---|---|
+| Bugs and feature requests | [GitHub Issues](https://github.com/DoublOne-Studios/orion-windows/issues) |
+| Contributing code | [CONTRIBUTING.md](CONTRIBUTING.md) |
+| Security vulnerabilities | [SECURITY.md](SECURITY.md). Never in public issues. |
+| Kagi accounts, billing, Kagi Search, Orion+, Orion for macOS and iOS | Kagi support at [help.kagi.com](https://help.kagi.com/) |
 
 ## License and trademarks
 
@@ -352,8 +387,9 @@ Studios and contributors.
 
 ## Credits
 
-- Kagi Inc. for creating Orion and open-sourcing it.
-- [WebKit](https://webkit.org/), the
-  [Chromium Embedded Framework](https://github.com/chromiumembedded/cef) and
-  Chromium, and the other open-source projects Orion builds on, including
-  libuv, SQLite, curl, LibreSSL, vcpkg and the Windows App SDK.
+- **Kagi Inc.**, for creating Orion and making it open source.
+- **[WebKit](https://webkit.org/)**, the
+  **[Chromium Embedded Framework](https://github.com/chromiumembedded/cef)**
+  and **Chromium**, the engines Orion runs on.
+- The other open-source projects Orion builds on, including libuv, SQLite,
+  curl, LibreSSL, vcpkg and the Windows App SDK.
