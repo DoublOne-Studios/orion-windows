@@ -22,6 +22,12 @@ def main() -> int:
     required = [
         "Orion.exe",
         "OrionBackend.dll",
+        # App-local Visual C++ runtime (Orion.csproj): without it a clean
+        # Windows install cannot load OrionBackend.dll.
+        "msvcp140.dll",
+        "msvcp140_atomic_wait.dll",
+        "vcruntime140.dll",
+        "vcruntime140_1.dll",
         "engines/blink/OrionEngineB.dll",
         "engines/blink/libcef.dll",
         "engines/blink/chrome_elf.dll",

@@ -194,6 +194,33 @@
     </None>
   </ItemGroup>
 
+  <!-- App-local Visual C++ runtime (msvcp140, vcruntime140, ...), Release
+       builds only. The native DLLs link the dynamic CRT and are built with
+       the pinned MSVC toolset, which needs a runtime at least that new. A
+       clean Windows install has none, and the per-user Velopack installer
+       can't install the system-wide redistributable without admin rights.
+       Microsoft supports app-local deployment of these exact files; the
+       app directory precedes System32 in the DLL search order. Engine
+       plugins resolve them from the copies already loaded by
+       OrionBackend.dll. Debug builds link the debug CRT, which only exists
+       on machines with Visual Studio. -->
+  <PropertyGroup>
+    <_VcRedistVersionFile>$(VsInstallRoot)\VC\Auxiliary\Build\Microsoft.VCRedistVersion.default.txt</_VcRedistVersionFile>
+    <VcRedistCrtDir Condition="Exists('$(_VcRedistVersionFile)')">$(VsInstallRoot)\VC\Redist\MSVC\$([System.IO.File]::ReadAllText('$(_VcRedistVersionFile)').Trim())\x64\</VcRedistCrtDir>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(NativeConfiguration)' == 'Release' and '$(VcRedistCrtDir)' != ''">
+    <None Include="$(VcRedistCrtDir)Microsoft.VC*.CRT\*.dll">
+      <CopyToOutputDirectory>IfDifferent</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+      <Link>%(Filename)%(Extension)</Link>
+      <Visible>false</Visible>
+    </None>
+  </ItemGroup>
+  <Target Name="_CheckVcRedistCrt" BeforeTargets="Build" Condition="'$(NativeConfiguration)' == 'Release'">
+    <Error Condition="'$(VcRedistCrtDir)' == '' or !Exists('$(VcRedistCrtDir)')"
+           Text="Visual C++ redistributable not found (looked for $(_VcRedistVersionFile)). Release builds bundle it app-local; install the 'C++ x64/x86 build tools' VS component." />
+  </Target>
+
   <!-- Engine plugins: plain items, not ProjectReference output injection —
        injected items are invisible to the IDE up-to-date check
        (docs_ai/msbuild_custom_build_steps.md). -->
