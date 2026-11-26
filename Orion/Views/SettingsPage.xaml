@@ -1891,7 +1891,11 @@
                         Text="Orion Browser" />
                     <TextBlock x:Name="AboutVersionText" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                     <TextBlock Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="A WebKit-based browser for Windows" />
-                    <HyperlinkButton Content="Visit Website" NavigateUri="https://orionbrowser.com/" />
+                    <TextBlock Text="Orion Browser is maintained by DoublOne Studios" />
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <HyperlinkButton Content="Visit Website" NavigateUri="https://orionbrowser.com/" />
+                        <HyperlinkButton Content="Read announcement" NavigateUri="https://doubl.one/orion" />
+                    </StackPanel>
                 </StackPanel>
 
                 <!--  Profiles Content  -->

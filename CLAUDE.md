@@ -19,6 +19,8 @@ When researching code in other repositories, **prefer searching local clones** o
 
 Orion Windows is a **dual-engine** browser for Windows, supporting both **WebKit** and **CEF (Chromium/Blink)**. It combines a WinUI 3 (C#) frontend with a native C++ backend and a cross-platform core module from orion-linux.
 
+**Maintainer and infrastructure.** This repository (`DoublOne-Studios/orion-windows`) is maintained by DoublOne Studios. Kagi created Orion, made Orion for Windows and Linux open source in October 2026, and handed their stewardship to DoublOne Studios. Kagi's internal infrastructure is not available to this project: the GCS bucket `gs://kagi-orion-windows-artifacts` (WebKit source tarballs, vcpkg binary cache, CEF source builds, PGO data), the private `kagisearch/webkit` fork, the `@kagi.com` gcloud accounts, and the GitHub Actions runners and secrets the workflows in `.github/` reference. Scripts and docs that mention them describe Kagi's former setup. The working path today is the Blink-only build (see [WebKit Build](#webkit-build-vcpkg)). `docs/HANDOVER_AUDIT.md` lists every remaining Kagi reference that still needs a code change.
+
 ## Documentation
 
 Two documentation directories with different ownership rules:
@@ -37,31 +39,39 @@ Key documents:
 | `docs_ai/webkit_c_api_refcounting.md` | WebKit C API ref-counting rules: adoptWK vs retain, Create/Copy rule, callback ref lifetimes. Read before touching `WK*Ref` handling |
 | `docs_ai/msbuild_custom_build_steps.md` | IDE up-to-date checks: vcxproj CustomBuild item pattern, csproj None-vs-Content / PRI wedge / copy-item visibility. Read before adding/changing build steps or runtime-file items |
 | `docs_ai/profile_storage.md` | Per-profile databases (`Profiles\<id>\profile.db`), the common registry DB (`orion.db`), the process-per-profile model, and the legacy split migration. Read before touching profile or settings storage |
-| `README.md` | Human getting-started guide (tool install, submodules, WebKit cache) |
+| `README.md` | Human getting-started guide (status, history, features, building from source) |
+| `CONTRIBUTING.md` / `SECURITY.md` | Contribution rules (DCO sign-off) and vulnerability reporting |
+| `docs/HANDOVER_AUDIT.md` | Remaining Kagi references (bucket, submodule, app IDs, signing, CI, endpoints) that need code changes |
 
 File listings and status tables in this file and in `docs_ai/` are best-effort snapshots — when code contradicts docs, trust the code and update the doc.
 
 ## Build Commands
 
 ### Prerequisites
-Run `install_dev_tools.bat` — installs Visual Studio 2026 Community with the required workloads (from `.vsconfig`) plus gcloud for the binary build cache. Manual equivalent:
+Run `install_dev_tools.bat`: installs Visual Studio 2026 Community with the required workloads (from `.vsconfig`), which include the .NET SDK, and also gcloud. gcloud was only needed for Kagi's bucket, which this project cannot use; installing it is harmless. Manual equivalent:
 - Visual Studio 2026
 - Workloads: "Desktop development with C++", "WinUI application development"
 - Individual Components: "C++ Clang Compiler for Windows", "MSBuild support for LLVM (clang-cl) toolset"
 
 ### Initial Setup
+The committed tree has no submodule gitlinks: `.gitmodules` names `external/orion-gtk` and `external/vcpkg`, but `git submodule update` checks out nothing. Clone them by hand:
 ```batch
-git submodule init
-git submodule update
-setup_orion_gtk_submodule.bat   # Initialize orion-linux nested submodules
+git clone https://github.com/kagisearch/orion-linux external\orion-gtk
+git clone https://github.com/microsoft/vcpkg external\vcpkg
+git -C external\vcpkg checkout 071f676f662b8d36a2f1762c63516e60b99d375b   :: baseline in vcpkg-configuration.json
+```
+orion-linux has no pinned commit; use the commit closest to this repo's HEAD date. `external/orion-gtk` should later point at a DoublOne-Studios fork of orion-linux.
+
+### Build Steps (Blink-only)
+```batch
+setx ORION_NO_WEBKIT 1                          :: then open a new terminal
+cef.py.cmd switch official stable               :: writes vendor\CEF_VERSION (not committed) and downloads CEF
+vcpkg.cmd install --x-no-default-features      :: dependencies without webkit-win
+update_core_module.bat                          :: configure the orion-linux core module (CMake)
+ci\build_debug.cmd
 ```
 
-### Build Steps
-```batch
-update_core_module.bat          # Configure orion-linux core module (CMake)
-```
-
-Then open `Orion.slnx` in Visual Studio and build. WebKit is built and cached automatically via vcpkg (see [WebKit Build](#webkit-build-vcpkg) below).
+Then open `Orion.slnx` in Visual Studio (started after `setx`, so it sees `ORION_NO_WEBKIT`) and build. Without that variable the build tries to fetch WebKit from Kagi's bucket and fails (see [WebKit Build](#webkit-build-vcpkg) below).
 
 ### Command-Line Builds (ci/)
 The `ci/` scripts are the canonical non-interactive build/test commands (they set up the VS environment themselves):
@@ -83,9 +93,11 @@ ci\unittest.cmd          # dotnet test UnitTest (Release, x64)
 
 ### WebKit Build (vcpkg)
 
+**Not available to this project.** The pinned WebKit (`ports/webkit-win/WEBKIT_REF`) exists only in Kagi's private `kagisearch/webkit` fork and as a source tarball in Kagi's GCS bucket, and the port has no other source. Use the Blink-only build described below. The rest of this section documents the WebKit pipeline as Kagi ran it; restoring it needs a public WebKit fork and a new source and cache location (`docs/HANDOVER_AUDIT.md`).
+
 WebKit is built as a vcpkg overlay port (`ports/webkit-win/`). Binaries are cached in GCS (`gs://kagi-orion-windows-artifacts/`) so most developers never need to build WebKit locally.
 
-**Prerequisites:**
+**Prerequisites (Kagi's setup):**
 - `gcloud auth login` — authenticate with a Google account that has access to the GCS bucket
 - gcloud CLI installed (gsutil wrapper in `scripts/gsutil.cmd` translates to `gcloud storage` commands)
 
@@ -126,7 +138,7 @@ Use the `LocalDebug` build configuration. Clone WebKit to `../webkit/`, select L
 ### CEF Acquisition
 
 CEF is provisioned by the `OrionCefSetup` project, a Makefile-type project that runs `cef.py.cmd setup`:
-- `vendor/CEF_VERSION` pins the CEF version and mode — `official:` prefix fetches an official build (Spotify CDN), source builds come from GCS, or a local build can be used
+- `vendor/CEF_VERSION` pins the CEF version and mode: `official:` prefix fetches an official build (Spotify CDN), source builds come from GCS, or a local build can be used. `vendor/` is gitignored, so a fresh clone has no pin: run `cef.py.cmd switch official stable` (the help text's `latest` channel does not exist). Only `official:` builds work without Kagi's bucket. CEF 158+ distributions no longer ship `libEGL.dll`, `libGLESv2.dll` or `dxil.dll`; Orion.csproj copies them only when present
 - Output lands in `vendor/cef/` (distribution) and `vendor/cef/build/` (libcef_dll_wrapper)
 - With runtime engine selection, every configuration builds both engine plugins, so `OrionCefSetup` runs in all solution configurations (self-gating: a no-op when `vendor/cef` matches the pin)
 
@@ -552,7 +564,7 @@ Or via **Test Explorer** in Visual Studio (the project is part of `Orion.slnx` a
 
 ### Build System
 - WebKit is built via vcpkg overlay port (`ports/webkit-win/`), not manually
-- Source comes from a pruned tarball in GCS that the `kagisearch/webkit` CI publishes for every commit on an `*orion-windows*` branch; there is no clone fallback, so a `WEBKIT_REF` with no published tarball fails the port
+- Source comes from a pruned tarball in GCS that the `kagisearch/webkit` CI publishes for every commit on an `*orion-windows*` branch; there is no clone fallback, so a `WEBKIT_REF` with no published tarball fails the port. Both the bucket and the fork are private to Kagi, so this project cannot build WebKit today
 - The portfile uses `vcpkg_cmake_configure` / `vcpkg_cmake_build` with clang-cl
 - Build tools (Perl, Python, Ruby, Gperf) are auto-acquired by vcpkg via `vcpkg_find_acquire_program`
 - To update the WebKit version, change the `REF` commit SHA in `ports/webkit-win/portfile.cmake`
