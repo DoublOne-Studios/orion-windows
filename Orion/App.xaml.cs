@@ -58,6 +58,14 @@ namespace Orion
         private bool TryLoadBrowserEngine(Profile profile, string? engineArg)
         {
             string requested = (engineArg ?? profile.Engine).Trim().ToLowerInvariant();
+#if ORION_NO_WEBKIT
+            // Blink-only build: engines\webkit\ is not shipped.
+            if (requested != "blink")
+            {
+                OrionBackend.LogWarning($"Engine '{requested}' requested, but this is a Blink-only build (ORION_NO_WEBKIT) — using 'blink'");
+                requested = "blink";
+            }
+#endif
             if (requested is not "webkit" and not "blink")
             {
                 OrionBackend.LogWarning($"Unknown browser engine '{requested}' — using '{DefaultBrowserEngine}'");
@@ -144,6 +152,9 @@ namespace Orion
             EnginePreferences.Initialize(currentProfile.Id);
             EntityShortcuts.Refresh();
             AltMenuBeepSuppressor.Initialize();
+#if !PACKAGED
+            AppUpdater.Initialize(DispatcherQueue.GetForCurrentThread(), currentProfile.Id);
+#endif
 
 #if ORION_TEST_EXTENSIONS
             // The API test extensions exercise the WebKit extension runtime;

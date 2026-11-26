@@ -18,6 +18,15 @@ namespace Orion
             if (subprocessExitCode >= 0)
                 return;
 
+#if !PACKAGED
+            // Velopack install/update/uninstall hooks: Setup.exe and Update.exe
+            // launch Orion.exe with --veloapp-* arguments, which Run() handles
+            // and exits on. A normal launch returns immediately. Placed after
+            // the CEF subprocess check, which never sees those arguments, so
+            // CEF's many child launches skip it.
+            Velopack.VelopackApp.Build().Run();
+#endif
+
             // One profile per process: resolve which profile this process
             // hosts (running the first-launch registry migration if needed),
             // then either claim it or forward to the instance that owns it.

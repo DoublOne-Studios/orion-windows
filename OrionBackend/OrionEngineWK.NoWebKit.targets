@@ -1,0 +1,13 @@
+<Project>
+  <!-- Blink-only build (ORION_NO_WEBKIT=1, see Directory.Build.props): the
+       WebKit plugin stays in Orion.slnx but builds nothing, since without the
+       webkit-win port it has no headers or libs to compile against.
+
+       Imported via ForceImportAfterCppTargets so these definitions come after
+       Microsoft.CppBuild.targets; an override in Directory.Build.targets is
+       imported earlier and silently loses to the C++ targets' own Build. -->
+  <Target Name="Build">
+    <Message Importance="High" Text="OrionEngineWK: skipped (ORION_NO_WEBKIT=1, Blink-only build)" />
+  </Target>
+  <Target Name="Rebuild" DependsOnTargets="Build" />
+</Project>

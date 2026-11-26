@@ -76,6 +76,11 @@ ci\unittest.cmd          # dotnet test UnitTest (Release, x64)
 - `noenv_update_core_module.bat` - Update core module without env setup
 - `fix_project_uuids.py.cmd` - Keep CMake-generated project GUIDs equal to `Orion.slnx` (seeds them via `cmake -C`, plus a fallback rewrite; runs automatically via update_core_module.bat)
 
+### Self-Distributed Releases (Velopack)
+`scripts\release_velopack.py.cmd` runs `publish.bat`, then packs the payload with Velopack's `vpk` (a local dotnet tool in `dotnet-tools.json`) into `publish\velopack\`: `one.doubl.orionbrowser-win-Setup.exe`, full/delta `.nupkg` and `releases.win.json`. `--upload` pushes them to a GitHub release on `DoublOne-Studios/orion-windows` tagged `v<VERSION>` (a draft unless `--publish`; marked prerelease when VERSION has a SemVer suffix), with the token from `GITHUB_TOKEN` or `gh auth token`. No CI runs this yet.
+- The pack id `one.doubl.orionbrowser` is the install folder (`%LocalAppData%\one.doubl.orionbrowser`) and the update identity: **never change it**, and keep it distinct from the data folder `%LocalAppData%\com.kagi.orion`.
+- In the app: `Program.Main` calls `VelopackApp.Build().Run()` right after the CEF subprocess check; `Services/AppUpdater.cs` polls GitHub Releases at startup and every 6 h, gated by `settings::general::automatically_keep_app_up_to_date` (default **on** on Windows via `AppUpdater.DefaultEnabled`, overriding the core's `false`; every reader/writer of the key must pass that default), and stages the update to apply when the process exits. Both are `#if !PACKAGED` (the Store build updates through the Store), and the Velopack package isn't referenced in `Release-Packaged`.
+
 ### WebKit Build (vcpkg)
 
 WebKit is built as a vcpkg overlay port (`ports/webkit-win/`). Binaries are cached in GCS (`gs://kagi-orion-windows-artifacts/`) so most developers never need to build WebKit locally.
@@ -98,6 +103,8 @@ WebKit is built as a vcpkg overlay port (`ports/webkit-win/`). Binaries are cach
 ./vcpkg.cmd install
 ```
 (or just build in VS)
+
+**Blink-only build (no WebKit access):** the pinned WebKit source lives only in Kagi's private `kagisearch/webkit` fork and GCS bucket. Without access, set the environment variable `ORION_NO_WEBKIT=1` (or `-p:OrionNoWebKit=true`). This passes `--x-no-default-features` to vcpkg (the root manifest's default `webkit` feature carries `webkit-win`), uses vcpkg's local binary cache instead of GCS, skips the WebKit source fetch, turns `OrionEngineWK`'s `Build` into a no-op (`OrionBackend/OrionEngineWK.NoWebKit.targets`, imported via `ForceImportAfterCppTargets` because a `Directory.Build.targets` override loses to the C++ targets' own `Build`), drops the `engines\webkit\` items from Orion.csproj, and defines `ORION_NO_WEBKIT` so `App.TryLoadBrowserEngine` always loads blink. Web extensions don't work in this mode (they are WebKit-only). Unset, the build is unchanged.
 
 **Iterating on local WebKit source:**
 Use the `LocalDebug` build configuration. Clone WebKit to `../webkit/`, select LocalDebug in VS, and press F5. OrionEngineWK's PreBuildEvent runs `scripts/wk_local_build.py.cmd` which auto-configures cmake on first run and does incremental Ninja builds. Local WebKit headers/libs take priority over vcpkg-installed ones.

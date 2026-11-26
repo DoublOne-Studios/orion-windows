@@ -50,9 +50,11 @@ namespace Orion
                 "settings::general::language", "settings::general", "language", 6);
             LanguageComboBox.SelectedIndex = Math.Clamp(language - 1, 0, 21);
 
-            // settings::general::automatically_keep_app_up_to_date — bool, default: false
+            // settings::general::automatically_keep_app_up_to_date — bool, default: true
+            // on Windows (AppUpdater.DefaultEnabled; the core's settings.h says false).
             AutoUpdateCheckBox.IsChecked = OrionBackend.GetBoolSetting(ProfileId,
-                "settings::general::automatically_keep_app_up_to_date", "settings::general", "automatically_keep_app_up_to_date", false);
+                "settings::general::automatically_keep_app_up_to_date", "settings::general", "automatically_keep_app_up_to_date",
+                AppUpdater.DefaultEnabled);
 
             // settings::general::show_warning_before_quitting — bool, default: true
             ShowWarningBeforeQuittingCheckBox.IsChecked = OrionBackend.GetBoolSetting(ProfileId,
@@ -91,7 +93,7 @@ namespace Orion
         private void AutoUpdate_Changed(object _sender, RoutedEventArgs _e)
         {
             SaveBool("settings::general::automatically_keep_app_up_to_date", "settings::general",
-                "automatically_keep_app_up_to_date", AutoUpdateCheckBox.IsChecked == true, false);
+                "automatically_keep_app_up_to_date", AutoUpdateCheckBox.IsChecked == true, AppUpdater.DefaultEnabled);
         }
 
         private void ShowWarningBeforeQuitting_Changed(object _sender, RoutedEventArgs _e)

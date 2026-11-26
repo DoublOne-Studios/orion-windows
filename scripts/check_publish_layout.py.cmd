@@ -7,6 +7,7 @@ Both engines ship libEGL.dll/libGLESv2.dll, which collide in a flat layout —
 the old two-flavor merge silently shipped OrionB running against WebKit's
 ANGLE."""
 import filecmp
+import os
 import sys
 from pathlib import Path
 
@@ -18,22 +19,30 @@ def main() -> int:
     root = Path(sys.argv[1])
     errors = []
 
-    for rel in [
+    required = [
         "Orion.exe",
         "OrionBackend.dll",
-        "engines/webkit/OrionEngineWK.dll",
-        "engines/webkit/WebKit2.dll",
-        "engines/webkit/WebKitWebProcess.exe",
-        "engines/webkit/MiniBrowserInjectedBundle.dll",
-        "engines/webkit/libEGL.dll",
-        "engines/webkit/WebKit.resources",
         "engines/blink/OrionEngineB.dll",
         "engines/blink/libcef.dll",
         "engines/blink/chrome_elf.dll",
         "engines/blink/icudtl.dat",
-        "engines/blink/libEGL.dll",
         "engines/blink/locales",
-    ]:
+    ]
+    # Blink-only builds (ORION_NO_WEBKIT=1, see Directory.Build.props) ship
+    # no engines\webkit\ at all.
+    if os.environ.get("ORION_NO_WEBKIT") != "1":
+        required += [
+            "engines/webkit/OrionEngineWK.dll",
+            "engines/webkit/WebKit2.dll",
+            "engines/webkit/WebKitWebProcess.exe",
+            "engines/webkit/MiniBrowserInjectedBundle.dll",
+            "engines/webkit/libEGL.dll",
+            "engines/webkit/WebKit.resources",
+        ]
+    # Newer CEF (e.g. 158) links ANGLE into libcef.dll and ships no libEGL.dll.
+    if Path("vendor/cef/Release/libEGL.dll").exists():
+        required.append("engines/blink/libEGL.dll")
+    for rel in required:
         if not (root / rel).exists():
             errors.append(f"missing: {rel}")
 

@@ -30,13 +30,32 @@
     <OrionTestExtensions Condition="'$(OrionTestExtensions)' == ''">true</OrionTestExtensions>
   </PropertyGroup>
 
+  <!-- Blink-only build switch, for checkouts without access to the private
+       WebKit source (kagisearch/webkit + the kagi-orion-windows-artifacts GCS
+       bucket). Set the environment variable ORION_NO_WEBKIT=1 (or pass
+       -p:OrionNoWebKit=true). When on:
+         - vcpkg installs without the manifest's default `webkit` feature
+           (no webkit-win port, no WebKit source fetch)
+         - vcpkg's binary cache is the local default cache instead of GCS
+         - OrionEngineWK's Build target is a no-op (Directory.Build.targets)
+         - Orion.csproj drops the engines\webkit\ items and defines
+           ORION_NO_WEBKIT, which makes App load the blink engine
+       Unset, the build is unchanged. -->
+  <PropertyGroup>
+    <OrionNoWebKit Condition="'$(OrionNoWebKit)' == '' and '$(ORION_NO_WEBKIT)' == '1'">true</OrionNoWebKit>
+    <OrionNoWebKit Condition="'$(OrionNoWebKit)' == ''">false</OrionNoWebKit>
+    <_OrionVcpkgFeatureOptions Condition="'$(OrionNoWebKit)' == 'true'">--x-no-default-features</_OrionVcpkgFeatureOptions>
+    <ForceImportAfterCppTargets Condition="'$(OrionNoWebKit)' == 'true' and '$(MSBuildProjectName)' == 'OrionEngineWK'">$(MSBuildThisFileDirectory)OrionBackend\OrionEngineWK.NoWebKit.targets</ForceImportAfterCppTargets>
+  </PropertyGroup>
+
   <!-- vcpkg binary caching and gsutil PATH setup.
        MSBuild blocks System.Environment.SetEnvironmentVariable as a property function,
        so we use an inline task to set env vars in the MSBuild process before vcpkg runs.
        Requires: gcloud auth login (for GCS credentials) -->
   <PropertyGroup>
     <_VcpkgBinarySources>clear;x-gcs,gs://kagi-orion-windows-artifacts/,readwrite</_VcpkgBinarySources>
-    <VcpkgAdditionalInstallOptions>--z-tool-data-file="$(MSBuildThisFileDirectory)vcpkg-tools.json"</VcpkgAdditionalInstallOptions>
+    <_VcpkgBinarySources Condition="'$(OrionNoWebKit)' == 'true'">clear;default,readwrite</_VcpkgBinarySources>
+    <VcpkgAdditionalInstallOptions>--z-tool-data-file="$(MSBuildThisFileDirectory)vcpkg-tools.json" $(_OrionVcpkgFeatureOptions)</VcpkgAdditionalInstallOptions>
   </PropertyGroup>
   <UsingTask TaskName="_SetEnvVar" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
     <ParameterGroup>
@@ -78,7 +97,7 @@
   <Target Name="_FetchWebKitSource" BeforeTargets="VcpkgInstallManifestDependencies"
           Inputs="$(MSBuildThisFileDirectory)ports\webkit-win\WEBKIT_REF"
           Outputs="$(MSBuildThisFileDirectory)external\vcpkg\downloads\webkit-src-$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)ports\webkit-win\WEBKIT_REF').Trim()).tar.zst"
-          Condition="'$(VcpkgEnabled)' == 'true' and '$(VcpkgEnableManifest)' == 'true'">
+          Condition="'$(VcpkgEnabled)' == 'true' and '$(VcpkgEnableManifest)' == 'true' and '$(OrionNoWebKit)' != 'true'">
     <Exec Command="call &quot;$(MSBuildThisFileDirectory)scripts\fetch_webkit_src.py.cmd&quot;" />
   </Target>
 
@@ -94,9 +113,10 @@
     <_SetEnvVar Name="VCPKG_BINARY_SOURCES" Value="$(_VcpkgBinarySources)" />
     <_SetEnvVar Name="VCPKG_FORCE_DOWNLOADED_BINARIES" Value="1" />
     <Exec Command="gcloud auth print-access-token" ConsoleToMSBuild="true"
-          StandardOutputImportance="low" ContinueOnError="true">
+          StandardOutputImportance="low" ContinueOnError="true"
+          Condition="'$(OrionNoWebKit)' != 'true'">
       <Output TaskParameter="ConsoleOutput" PropertyName="_GcloudToken" />
     </Exec>
-    <_SetEnvVar Name="GSUTIL_CMD_CURL_AUTHTOKEN" Value="$(_GcloudToken)" />
+    <_SetEnvVar Name="GSUTIL_CMD_CURL_AUTHTOKEN" Value="$(_GcloudToken)" Condition="'$(_GcloudToken)' != ''" />
   </Target>
 </Project>

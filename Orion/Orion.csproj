@@ -83,6 +83,12 @@
     <DefineConstants>$(DefineConstants);ORION_TEST_EXTENSIONS</DefineConstants>
   </PropertyGroup>
 
+  <!-- Blink-only build ($(OrionNoWebKit), Directory.Build.props): no WebKit
+       plugin or runtime is built or shipped, and App always loads blink. -->
+  <PropertyGroup Condition="'$(OrionNoWebKit)' == 'true'">
+    <DefineConstants>$(DefineConstants);ORION_NO_WEBKIT</DefineConstants>
+  </PropertyGroup>
+
   <ItemGroup>
     <Manifest Include="$(ApplicationManifest)" />
   </ItemGroup>
@@ -100,6 +106,10 @@
     </PackageReference>
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.26100.7463" />
     <PackageReference Include="Microsoft.WindowsAppSDK" Version="1.8.260209005" />
+    <!-- Self-distributed installer + auto-update (Services/AppUpdater.cs,
+         scripts/release_velopack.py.cmd). The Store (MSIX) build updates
+         through the Store instead. -->
+    <PackageReference Include="Velopack" Version="1.2.161" Condition="'$(Configuration)' != 'Release-Packaged'" />
   </ItemGroup>
 
   <!-- Native (.vcxproj) references used only for build ordering and to copy the
@@ -123,7 +133,7 @@
       <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
       <SetConfiguration>Configuration=$(NativeConfiguration)</SetConfiguration>
     </ProjectReference>
-    <ProjectReference Include="..\OrionBackend\OrionEngineWK.vcxproj">
+    <ProjectReference Include="..\OrionBackend\OrionEngineWK.vcxproj" Condition="'$(OrionNoWebKit)' != 'true'">
       <Project>{ff39e72e-867d-4067-84e6-ab5214ca33d3}</Project>
       <Name>OrionEngineWK</Name>
       <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
@@ -188,7 +198,7 @@
        injected items are invisible to the IDE up-to-date check
        (docs_ai/msbuild_custom_build_steps.md). -->
   <ItemGroup>
-    <None Include="..\x64\$(WkEngineConfiguration)\OrionEngineWK.dll">
+    <None Include="..\x64\$(WkEngineConfiguration)\OrionEngineWK.dll" Condition="'$(OrionNoWebKit)' != 'true'">
       <CopyToOutputDirectory>IfDifferent</CopyToOutputDirectory>
       <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
       <Link>engines\webkit\%(Filename)%(Extension)</Link>
@@ -207,7 +217,7 @@
        itself, so the directory is self-sufficient for the helper
        processes), WebKit's helper exes, and WebKit.resources.
        WebCore.dll resolves WebKit.resources/ relative to its own directory. -->
-  <ItemGroup>
+  <ItemGroup Condition="'$(OrionNoWebKit)' != 'true'">
     <None Include="$(VcpkgBinDir)\*.dll">
       <CopyToOutputDirectory>IfDifferent</CopyToOutputDirectory>
       <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
@@ -227,7 +237,7 @@
       <Visible>false</Visible>
     </None>
   </ItemGroup>
-  <ItemGroup Condition="'$(Configuration)' != 'LocalDebug'">
+  <ItemGroup Condition="'$(Configuration)' != 'LocalDebug' and '$(OrionNoWebKit)' != 'true'">
     <None Include="..\vcpkg_installed\$(Platform)-windows\share\webkit\WebKit.resources\**\*">
       <CopyToOutputDirectory>IfDifferent</CopyToOutputDirectory>
       <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
@@ -278,7 +288,28 @@
   </PropertyGroup>
   <ItemGroup>
     <!-- DLLs -->
-    <None Include="$(CefSourceDir)libcef.dll;$(CefSourceDir)chrome_elf.dll;$(CefSourceDir)d3dcompiler_47.dll;$(CefSourceDir)dxcompiler.dll;$(CefSourceDir)dxil.dll;$(CefSourceDir)libEGL.dll;$(CefSourceDir)libGLESv2.dll;$(CefSourceDir)vk_swiftshader.dll;$(CefSourceDir)vulkan-1.dll">
+    <None Include="$(CefSourceDir)libcef.dll;$(CefSourceDir)chrome_elf.dll;$(CefSourceDir)d3dcompiler_47.dll;$(CefSourceDir)dxcompiler.dll;$(CefSourceDir)vk_swiftshader.dll;$(CefSourceDir)vulkan-1.dll">
+      <CopyToOutputDirectory>IfDifferent</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+      <Link>engines\blink\%(Filename)%(Extension)</Link>
+      <Visible>false</Visible>
+    </None>
+    <!-- Only in older CEF distributions: newer ones (e.g. 158) link ANGLE
+         (libEGL/libGLESv2) into libcef.dll and drop dxil.dll, and their
+         README no longer lists them. Copied when present. -->
+    <None Include="$(CefSourceDir)dxil.dll" Condition="Exists('$(CefSourceDir)dxil.dll')">
+      <CopyToOutputDirectory>IfDifferent</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+      <Link>engines\blink\%(Filename)%(Extension)</Link>
+      <Visible>false</Visible>
+    </None>
+    <None Include="$(CefSourceDir)libEGL.dll" Condition="Exists('$(CefSourceDir)libEGL.dll')">
+      <CopyToOutputDirectory>IfDifferent</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+      <Link>engines\blink\%(Filename)%(Extension)</Link>
+      <Visible>false</Visible>
+    </None>
+    <None Include="$(CefSourceDir)libGLESv2.dll" Condition="Exists('$(CefSourceDir)libGLESv2.dll')">
       <CopyToOutputDirectory>IfDifferent</CopyToOutputDirectory>
       <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
       <Link>engines\blink\%(Filename)%(Extension)</Link>

@@ -72,7 +72,7 @@
     <VcpkgRoot>$(SolutionDir)external\vcpkg</VcpkgRoot>
     <VcpkgAutoLink>false</VcpkgAutoLink>
     <VcpkgInstalledDir>$(SolutionDir)vcpkg_installed\</VcpkgInstalledDir>
-    <VcpkgAdditionalInstallOptions>--debug --z-tool-data-file="$(SolutionDir)vcpkg-tools.json"</VcpkgAdditionalInstallOptions>
+    <VcpkgAdditionalInstallOptions>--debug --z-tool-data-file="$(SolutionDir)vcpkg-tools.json" $(_OrionVcpkgFeatureOptions)</VcpkgAdditionalInstallOptions>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)' == 'Debug'">
     <VcpkgConfiguration>Debug</VcpkgConfiguration>

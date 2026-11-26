@@ -1,17 +1,30 @@
 {
   "name": "orion-windows",
   "version-string": "0.0.1",
+  "default-features": ["webkit"],
+  "features": {
+    "webkit": {
+      "description": "WebKit engine (OrionEngineWK). Turned off with ORION_NO_WEBKIT=1, which passes --x-no-default-features",
+      "dependencies": ["webkit-win"]
+    }
+  },
   "dependencies": [
-    "webkit-win",
     "libuv",
     "libzip",
     "pugixml",
     "reflectcpp",
-    "sqlite3",
+    {
+      "name": "sqlite3",
+      "features": ["fts5", "json1", "rtree", "math"]
+    },
     "zlib",
     {
       "name": "curl",
-      "features": ["libressl"]
+      "features": ["http3", "ipv6", "libressl"]
+    },
+    {
+      "name": "ngtcp2",
+      "features": ["openssl"]
     }
   ],
   "overrides": [

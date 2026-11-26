@@ -74,7 +74,7 @@
   <ItemGroup>
     <CustomBuild Include="$(SolutionDir)noenv_update_core_module.bat">
       <Message>Updating core module (vcpkg install + cmake configure)</Message>
-      <Command>call "$(SolutionDir)vcpkg.cmd" install --x-wait-for-lock
+      <Command>call "$(SolutionDir)vcpkg.cmd" install --x-wait-for-lock $(_OrionVcpkgFeatureOptions)
 if %errorlevel% neq 0 exit /b 1
 call "%(FullPath)"</Command>
       <AdditionalInputs>@(_CoreGenInput)</AdditionalInputs>
