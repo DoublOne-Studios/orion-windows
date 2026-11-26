@@ -18,7 +18,7 @@ Steps:
   3. vpk pack -> publish\\velopack\\: <id>-win-Setup.exe, full + delta
      .nupkg, releases.win.json, a portable zip
   4. (--upload) vpk upload github -> release tagged v<VERSION>; versions with
-     a SemVer prerelease suffix (e.g. 0.4.1-ms.4.rc.2) are marked prerelease
+     a SemVer prerelease suffix (e.g. 0.5.0-beta.1) are marked prerelease
 
 The GitHub token comes from GITHUB_TOKEN, else `gh auth token`.
 

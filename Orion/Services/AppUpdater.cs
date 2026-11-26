@@ -63,7 +63,7 @@ namespace Orion
             try
             {
                 // prerelease: true while Orion ships as a beta (versions like
-                // 0.4.1-ms.4.rc.2 are GitHub prereleases); stable releases are
+                // 0.5.0-beta.1 are GitHub prereleases); stable releases are
                 // newer than their prereleases, so they still win.
                 var manager = new UpdateManager(new GithubSource(RepoUrl, null, true));
                 if (!manager.IsInstalled)
