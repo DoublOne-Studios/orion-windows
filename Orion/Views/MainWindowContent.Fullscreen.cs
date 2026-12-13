@@ -345,13 +345,19 @@ namespace Orion
                 if (_isFullscreen)
                 {
                     ApplyFullscreenChromePolicy();
-                    if (!_sidebarHiddenForFullscreen && _sidebarVisibleBeforeFocus)
+                    bool fullscreenHidesSidebar = _elementFullscreenWebView != null || GetAutoShowSidebarInFullscreen();
+                    if (fullscreenHidesSidebar && _sidebarVisibleBeforeFocus)
+                        _sidebarHiddenForFullscreen = true;
+                    else if (!_sidebarHiddenForFullscreen && _sidebarVisibleBeforeFocus)
                         SetSidebarTransientGuarded(true);
                 }
                 else
                 {
                     ViewModel.IsChromeHiddenForFullscreen = _elementFullscreenWebView != null;
-                    SetSidebarTransientGuarded(_sidebarVisibleBeforeFocus);
+                    if (_elementFullscreenWebView == null)
+                        SetSidebarTransientGuarded(_sidebarVisibleBeforeFocus);
+                    else if (_sidebarVisibleBeforeFocus)
+                        _sidebarHiddenForFullscreen = true;
                 }
                 UpdatePageFrame();
                 return;
