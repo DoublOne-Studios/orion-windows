@@ -10,16 +10,21 @@ namespace Orion
     /// </summary>
     public static class SiteBadges
     {
+        /// <summary>
+        /// Badge fills. Each keeps white initials at WCAG AA (>= 4.5:1), so the
+        /// letter stays readable on every theme; the lighter originals (gold
+        /// #C29B27, sky #4E9BF5, ...) fell to 2.6-3:1.
+        /// </summary>
         private static readonly Color[] Palette =
         [
-            Color.FromArgb(255, 0x3B, 0x76, 0xE6), // blue
-            Color.FromArgb(255, 0xD9, 0x82, 0x3B), // amber/orange
-            Color.FromArgb(255, 0x2B, 0xAC, 0x80), // emerald
-            Color.FromArgb(255, 0x4E, 0x9B, 0xF5), // sky
-            Color.FromArgb(255, 0xD9, 0x57, 0x76), // rose
+            Color.FromArgb(255, 0x2C, 0x68, 0xD6), // blue
+            Color.FromArgb(255, 0xAD, 0x5E, 0x1D), // amber/orange
+            Color.FromArgb(255, 0x1E, 0x7F, 0x5E), // emerald
+            Color.FromArgb(255, 0x26, 0x72, 0xC8), // sky
+            Color.FromArgb(255, 0xC4, 0x43, 0x5F), // rose
             Color.FromArgb(255, 0x56, 0x5C, 0x6E), // neutral slate
-            Color.FromArgb(255, 0xC2, 0x9B, 0x27), // gold
-            Color.FromArgb(255, 0x7E, 0x6D, 0xF2), // violet
+            Color.FromArgb(255, 0x8A, 0x6D, 0x12), // gold
+            Color.FromArgb(255, 0x6F, 0x5E, 0xE6), // violet
         ];
 
         public static readonly Color NewTabColor = Color.FromArgb(255, 0x7E, 0x6D, 0xF2);

@@ -98,6 +98,14 @@ namespace Orion
                 VerticalTabStrip.ItemTemplate = (DataTemplate)Resources["FlatVerticalTabTemplate"];
                 VerticalTabStrip.ItemsSource = IsSidebarLayout ? _sidebarTodayTabs : ViewModel.FlattenedActiveGroupTabs;
             }
+
+            // The sidebar layout's Today list is a filtered mirror, not the
+            // tab tree: a TreeView drop would reorder the mirror (or nest a
+            // root tab into a real Children collection) behind the model's
+            // back. Reordering stays available in the other layouts.
+            bool canDrag = !IsSidebarLayout;
+            VerticalTabStrip.CanDragItems = canDrag;
+            VerticalTabStrip.CanReorderItems = canDrag;
             if (IsSidebarLayout)
                 SyncSidebarTodayTabs();
         }
@@ -395,7 +403,14 @@ namespace Orion
             flyout.Items.Add(new MenuFlyoutSeparator());
 
             var pin = new MenuFlyoutItem { Text = tab.IsPinned ? "Unpin Tab" : "Pin Tab" };
-            pin.Click += (s, e) => tab.IsPinned = !tab.IsPinned;
+            pin.Click += (s, e) =>
+            {
+                tab.IsPinned = !tab.IsPinned;
+                // The sidebar only watches the active tab, so a pin change on
+                // any other tab must refresh Pinned and Today here.
+                RefreshPinnedTabs();
+                SyncSidebarTodayTabs();
+            };
             flyout.Items.Add(pin);
 
             var reload = new MenuFlyoutItem { Text = "Reload Tab" };
@@ -478,6 +493,14 @@ namespace Orion
 
         private void VerticalTabStrip_DragItemsCompleted(TreeView sender, TreeViewDragItemsCompletedEventArgs args)
         {
+            // Drag is off in the sidebar layout; if one slips through, restore
+            // the mirror from the model instead of persisting a mirror order.
+            if (IsSidebarLayout)
+            {
+                SyncSidebarTodayTabs();
+                return;
+            }
+
             ViewModel.ActiveGroup?.Model.EnforcePinnedConstraints();
             ViewModel.ActiveGroup?.Model.NotifyTreeChanged();
 
@@ -502,9 +525,15 @@ namespace Orion
                 return;
 
             TabGroup group = activeGroup.Model;
-            BrowserTab? parent = group.FindParentTab(tab);
+            if (!group.TryFindParentTab(tab, out BrowserTab? parent))
+            {
+                OrionBackend.LogWarning($"PersistTabMove: tab {tab.Id} is not in the active group's tree");
+                return;
+            }
             ObservableCollection<BrowserTab> siblings = parent?.Children ?? group.Tabs;
             int index = siblings.IndexOf(tab);
+            if (index < 0)
+                return;
             long afterTabId = index + 1 < siblings.Count ? siblings[index + 1].Id : 0;
 
             OrionBackend.MoveTab(tab.Id, group.Id, parent?.Id ?? 0, afterTabId, isNested);

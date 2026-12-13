@@ -22,28 +22,22 @@ namespace Orion
         private const double PageFrameInset = 8;
         private const double PageFrameRadius = 10;
 
-        /// <summary>Tasteful starter favourites shown only when a profile has no bookmarks or history yet.</summary>
-        private static readonly (string Url, string Title)[] StarterFavorites =
-        [
-            ("https://kagi.com/", "Kagi"),
-            ("https://github.com/", "GitHub"),
-            ("https://en.wikipedia.org/", "Wikipedia"),
-            ("https://news.ycombinator.com/", "Hacker News"),
-            ("https://developer.mozilla.org/", "MDN"),
-            ("https://doubl.one/orion", "Orion"),
-            ("https://learn.microsoft.com/windows/apps/winui/", "WinUI"),
-            ("https://lobste.rs/", "Lobsters"),
-        ];
+        private static readonly Windows.UI.ViewManagement.AccessibilitySettings s_accessibility = new();
 
         private Brush? _classicPaneBackground;
         private Brush? _classicSplitPaneBackground;
         private bool _wasSidebarLayout;
+        private bool _sidebarLayoutApplied;
         private BrowserTab? _observedSidebarTab;
         private TabGroup? _observedSidebarGroup;
         private readonly Dictionary<string, (Button Tile, Image Img, TextBlock Initial, Border Badge)> _favoriteTileSlots =
             new(StringComparer.OrdinalIgnoreCase);
-        private readonly Dictionary<string, BrowserTab> _favoriteTabByHost =
-            new(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>
+        /// The tab a favourite tile opened, per space and host. Kept per group
+        /// so switching spaces neither loses nor reuses another space's tab.
+        /// </summary>
+        private readonly Dictionary<TabGroup, Dictionary<string, BrowserTab>> _favoriteTabsByGroup = [];
         private readonly System.Collections.ObjectModel.ObservableCollection<BrowserTab> _sidebarTodayTabs = [];
 
         private bool IsSidebarLayout => ViewModel.TabLayout == TabLayout.vertical;
@@ -64,6 +58,7 @@ namespace Orion
                 UpdateSpaceTint();
                 UpdatePageFrame();
                 RefreshPinnedTabs();
+                RefreshFavoriteTileStates();
             };
             SidebarPaneHeader.SizeChanged += (_, _) => UpdateVerticalTabScrollViewerHeight();
             ObserveActiveGroupForPinned(ViewModel.ActiveGroup?.Model);
@@ -127,11 +122,28 @@ namespace Orion
 
         private void ObserveActiveGroupForPinned(TabGroup? group)
         {
+            // Root changes arrive on Tabs; child-tab changes only through
+            // NotifyTreeChanged (FlattenedTabCollection's Reset), which the
+            // flat Today list needs too.
             if (_observedSidebarGroup != null)
+            {
                 _observedSidebarGroup.Tabs.CollectionChanged -= OnActiveGroupTabsChangedForPinned;
+                _observedSidebarGroup.FlattenedTabCollection.CollectionChanged -= OnActiveGroupTabsChangedForPinned;
+            }
             _observedSidebarGroup = group;
             if (group != null)
+            {
                 group.Tabs.CollectionChanged += OnActiveGroupTabsChangedForPinned;
+                group.FlattenedTabCollection.CollectionChanged += OnActiveGroupTabsChangedForPinned;
+            }
+        }
+
+        /// <summary>Detaches from the observed group, tab and view model (window close).</summary>
+        private void CleanupSidebarLayout()
+        {
+            ViewModel.PropertyChanged -= OnSidebarLayoutViewModelChanged;
+            ObserveActiveGroupForPinned(null);
+            ObserveActiveTabForChrome(null);
         }
 
         private void OnActiveGroupTabsChangedForPinned(object? sender, NotifyCollectionChangedEventArgs e)
@@ -146,6 +158,7 @@ namespace Orion
             if (!IsSidebarLayout || ViewModel.ActiveGroup is not { } group)
                 return;
 
+            PruneFavoriteTabs();
             IEnumerable<BrowserTab> source = ViewModel.ShowNestedVerticalTabs
                 ? group.Model.Tabs
                 : group.Model.FlattenedTabs;
@@ -227,14 +240,18 @@ namespace Orion
 
             UpdateSidebarTitleHeaderWidth();
 
-            // Entering the sidebar layout always shows the sidebar on Tabs.
+            // Switching into the sidebar layout shows the sidebar on Tabs. At
+            // startup the persisted show/hide choice stands; only the Windows
+            // page (unreachable in this layout) is swapped for Tabs.
             if (sidebar && !_wasSidebarLayout)
             {
-                ViewModel.ShowSidebar = true;
+                if (_sidebarLayoutApplied)
+                    ViewModel.ShowSidebar = true;
                 if (ViewModel.SelectedSidebarPage == SidebarPage.windows)
                     SetSidebarPage(SidebarPage.tabs);
             }
             _wasSidebarLayout = sidebar;
+            _sidebarLayoutApplied = true;
 
             RefreshFavorites();
             RefreshPinnedTabs();
@@ -475,7 +492,7 @@ namespace Orion
 
             if (sites.Count == 0)
             {
-                foreach ((string url, string title) in StarterFavorites)
+                foreach ((string title, string url) in StarterSites.All)
                     AddUnique(url, title);
             }
 
@@ -642,7 +659,10 @@ namespace Orion
 
         private Style? ChromeIconButtonStyle => Application.Current.Resources["OrionChromeIconButtonStyle"] as Style;
 
-        /// <summary>A brush from Theme.xaml for this control's current theme.</summary>
+        /// <summary>
+        /// A brush from Theme.xaml for this control's current theme, including
+        /// HighContrast (falling back to Default for keys HC does not define).
+        /// </summary>
         private Brush? ThemeBrush(string key)
         {
             var dictionaries = Application.Current.Resources.MergedDictionaries
@@ -650,8 +670,15 @@ namespace Orion
                 .FirstOrDefault(t => t.ContainsKey("Default") && ((ResourceDictionary)t["Default"]).ContainsKey(key));
             if (dictionaries == null)
                 return null;
-            string theme = ActualTheme == ElementTheme.Light ? "Light" : "Default";
-            return ((ResourceDictionary)dictionaries[theme])[key] as Brush;
+            string theme = s_accessibility.HighContrast ? "HighContrast"
+                : ActualTheme == ElementTheme.Light ? "Light" : "Default";
+            if (dictionaries.TryGetValue(theme, out object? themed)
+                && themed is ResourceDictionary themedDictionary
+                && themedDictionary.TryGetValue(key, out object? brush))
+            {
+                return brush as Brush;
+            }
+            return ((ResourceDictionary)dictionaries["Default"])[key] as Brush;
         }
 
         private Button CreateFavoriteTile(string url, string title)
@@ -722,15 +749,20 @@ namespace Orion
                 return;
 
             string host = SiteBadges.HostOf(url);
-            if (host.Length > 0 && _favoriteTabByHost.TryGetValue(host, out BrowserTab? existing))
+            if (host.Length > 0 && FavoriteTabFor(group.Model, host) is { } existing)
             {
-                if (group.Model.FlattenedTabs.Contains(existing))
-                {
-                    SwitchToTab(existing);
-                    RefreshFavoriteTileStates();
-                    return;
-                }
-                _ = _favoriteTabByHost.Remove(host);
+                SwitchToTab(existing);
+                RefreshFavoriteTileStates();
+                return;
+            }
+
+            // A tab already open on the site (from Today or Pinned) is reused
+            // rather than duplicated; it stays where it is listed.
+            if (host.Length > 0 && group.Model.FlattenedTabs.FirstOrDefault(t =>
+                string.Equals(SiteBadges.HostOf(t.Url), host, StringComparison.OrdinalIgnoreCase)) is { } open)
+            {
+                SwitchToTab(open);
+                return;
             }
 
             BrowserTab? created = ViewModel.CreateNewTab(url, title, activate: true);
@@ -739,7 +771,11 @@ namespace Orion
 
             created.IsFavorite = true;
             if (host.Length > 0)
-                _favoriteTabByHost[host] = created;
+            {
+                if (!_favoriteTabsByGroup.TryGetValue(group.Model, out Dictionary<string, BrowserTab>? map))
+                    _favoriteTabsByGroup[group.Model] = map = new(StringComparer.OrdinalIgnoreCase);
+                map[host] = created;
+            }
             SyncSidebarTodayTabs();
             RefreshFavoriteTileStates();
             _ = DispatcherQueue.TryEnqueue(() =>
@@ -774,18 +810,7 @@ namespace Orion
 
             foreach ((string host, (Button Tile, Image Img, TextBlock Initial, Border Badge) slot) in _favoriteTileSlots)
             {
-                BrowserTab? favTab = null;
-                if (_favoriteTabByHost.TryGetValue(host, out BrowserTab? candidate)
-                    && activeGroup != null
-                    && activeGroup.FlattenedTabs.Contains(candidate))
-                {
-                    favTab = candidate;
-                }
-                else if (candidate != null && activeGroup != null)
-                {
-                    _ = _favoriteTabByHost.Remove(host);
-                }
-
+                BrowserTab? favTab = activeGroup != null ? FavoriteTabFor(activeGroup, host) : null;
                 bool isActive = favTab != null && ReferenceEquals(favTab, activeTab);
                 if (isActive)
                 {
@@ -804,6 +829,43 @@ namespace Orion
                     slot.Tile.Background = restBg;
                     slot.Tile.BorderBrush = restBorder;
                     slot.Tile.BorderThickness = new Thickness(1);
+                }
+            }
+        }
+
+        /// <summary>The live tab <paramref name="group"/>'s tile for <paramref name="host"/> opened, if any.</summary>
+        private BrowserTab? FavoriteTabFor(TabGroup group, string host) =>
+            _favoriteTabsByGroup.TryGetValue(group, out Dictionary<string, BrowserTab>? map)
+                && map.TryGetValue(host, out BrowserTab? tab)
+                && group.TabExists(tab)
+                ? tab
+                : null;
+
+        /// <summary>
+        /// Forgets favourite tabs that were closed or moved to another space,
+        /// and clears IsFavorite on any tab no tile owns any more, so it shows
+        /// up in Today again instead of vanishing from the sidebar.
+        /// </summary>
+        private void PruneFavoriteTabs()
+        {
+            var live = new HashSet<TabGroup>(ViewModel.TabGroups.Select(g => g.Model));
+            foreach (TabGroup gone in _favoriteTabsByGroup.Keys.Where(g => !live.Contains(g)).ToList())
+                _ = _favoriteTabsByGroup.Remove(gone);
+
+            var owned = new HashSet<BrowserTab>();
+            foreach ((TabGroup group, Dictionary<string, BrowserTab> map) in _favoriteTabsByGroup)
+            {
+                foreach (string host in map.Where(kv => !group.TabExists(kv.Value)).Select(kv => kv.Key).ToList())
+                    _ = map.Remove(host);
+                owned.UnionWith(map.Values);
+            }
+
+            foreach (TabGroup group in live)
+            {
+                foreach (BrowserTab tab in group.FlattenedTabs)
+                {
+                    if (tab.IsFavorite && !owned.Contains(tab))
+                        tab.IsFavorite = false;
                 }
             }
         }

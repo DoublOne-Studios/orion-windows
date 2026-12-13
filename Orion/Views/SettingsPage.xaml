@@ -24,6 +24,8 @@
                     <SolidColorBrush x:Key="SettingsAccentHoverBrush" Color="#9A8DFF" />
                     <SolidColorBrush x:Key="SettingsSwitchOffBrush" Color="#282A34" />
                     <SolidColorBrush x:Key="SettingsSwitchOffStrokeBrush" Color="#24FFFFFF" />
+                    <SolidColorBrush x:Key="SettingsSwitchKnobOffBrush" Color="#D0D3DC" />
+                    <SolidColorBrush x:Key="SettingsSwitchKnobOnBrush" Color="#FFFFFFFF" />
                     <SolidColorBrush x:Key="SettingsThumbBackgroundBrush" Color="#242530" />
                     <SolidColorBrush x:Key="SettingsThumbSelectedBackgroundBrush" Color="#2B2840" />
                     <SolidColorBrush x:Key="SettingsThumbStrokeBrush" Color="#1AFFFFFF" />
@@ -47,8 +49,11 @@
                     <SolidColorBrush x:Key="SettingsIconBrush" Color="#4A4E58" />
                     <SolidColorBrush x:Key="SettingsAccentBrush" Color="#6E5CE6" />
                     <SolidColorBrush x:Key="SettingsAccentHoverBrush" Color="#7D6DF0" />
-                    <SolidColorBrush x:Key="SettingsSwitchOffBrush" Color="#E2E4EC" />
-                    <SolidColorBrush x:Key="SettingsSwitchOffStrokeBrush" Color="#24000000" />
+                    <!--  Off switch: dark stroke and knob on a light track so the off state reads at >= 3:1  -->
+                    <SolidColorBrush x:Key="SettingsSwitchOffBrush" Color="#F3F4F7" />
+                    <SolidColorBrush x:Key="SettingsSwitchOffStrokeBrush" Color="#868A96" />
+                    <SolidColorBrush x:Key="SettingsSwitchKnobOffBrush" Color="#5E6270" />
+                    <SolidColorBrush x:Key="SettingsSwitchKnobOnBrush" Color="#FFFFFFFF" />
                     <SolidColorBrush x:Key="SettingsThumbBackgroundBrush" Color="#EFF0F5" />
                     <SolidColorBrush x:Key="SettingsThumbSelectedBackgroundBrush" Color="#EBE8FA" />
                     <SolidColorBrush x:Key="SettingsThumbStrokeBrush" Color="#1A000000" />
@@ -60,6 +65,32 @@
                     <SolidColorBrush x:Key="NavigationViewContentBackground" Color="Transparent" />
                     <SolidColorBrush x:Key="NavigationViewContentGridBorderBrush" Color="#12000000" />
                     <SolidColorBrush x:Key="NavigationViewSelectionIndicatorForeground" Color="#6E5CE6" />
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="HighContrast">
+                    <SolidColorBrush x:Key="SettingsPageBackgroundBrush" Color="{ThemeResource SystemColorWindowColor}" />
+                    <SolidColorBrush x:Key="SettingsCardBackgroundBrush" Color="{ThemeResource SystemColorWindowColor}" />
+                    <SolidColorBrush x:Key="SettingsCardStrokeBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+                    <SolidColorBrush x:Key="SettingsDividerBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+                    <SolidColorBrush x:Key="SettingsSectionHeaderBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+                    <SolidColorBrush x:Key="SettingsDescriptionBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+                    <SolidColorBrush x:Key="SettingsIconBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+                    <SolidColorBrush x:Key="SettingsAccentBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+                    <SolidColorBrush x:Key="SettingsAccentHoverBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+                    <SolidColorBrush x:Key="SettingsSwitchOffBrush" Color="{ThemeResource SystemColorWindowColor}" />
+                    <SolidColorBrush x:Key="SettingsSwitchOffStrokeBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+                    <SolidColorBrush x:Key="SettingsSwitchKnobOffBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+                    <SolidColorBrush x:Key="SettingsSwitchKnobOnBrush" Color="{ThemeResource SystemColorHighlightTextColor}" />
+                    <SolidColorBrush x:Key="SettingsThumbBackgroundBrush" Color="{ThemeResource SystemColorWindowColor}" />
+                    <SolidColorBrush x:Key="SettingsThumbSelectedBackgroundBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+                    <SolidColorBrush x:Key="SettingsThumbStrokeBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+                    <SolidColorBrush x:Key="SettingsThumbBarBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+                    <SolidColorBrush x:Key="SettingsThumbBarStrongBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+                    <SolidColorBrush x:Key="SettingsThumbPageBrush" Color="{ThemeResource SystemColorWindowColor}" />
+                    <SolidColorBrush x:Key="NavigationViewExpandedPaneBackground" Color="Transparent" />
+                    <SolidColorBrush x:Key="NavigationViewDefaultPaneBackground" Color="Transparent" />
+                    <SolidColorBrush x:Key="NavigationViewContentBackground" Color="Transparent" />
+                    <SolidColorBrush x:Key="NavigationViewContentGridBorderBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+                    <SolidColorBrush x:Key="NavigationViewSelectionIndicatorForeground" Color="{ThemeResource SystemColorHighlightColor}" />
                 </ResourceDictionary>
             </ResourceDictionary.ThemeDictionaries>
 
@@ -193,7 +224,7 @@
                                         Margin="3,0,0,0"
                                         HorizontalAlignment="Left"
                                         VerticalAlignment="Center"
-                                        Fill="#D0D3DC"
+                                        Fill="{ThemeResource SettingsSwitchKnobOffBrush}"
                                         RenderTransformOrigin="0.5,0.5">
                                         <Ellipse.RenderTransform>
                                             <CompositeTransform x:Name="KnobTransform" />
@@ -242,7 +273,7 @@
                                                 <Setter Target="StateText.Text" Value="On" />
                                                 <Setter Target="Track.Background" Value="{ThemeResource SettingsAccentBrush}" />
                                                 <Setter Target="Track.BorderBrush" Value="{ThemeResource SettingsAccentBrush}" />
-                                                <Setter Target="Knob.Fill" Value="#FFFFFFFF" />
+                                                <Setter Target="Knob.Fill" Value="{ThemeResource SettingsSwitchKnobOnBrush}" />
                                             </VisualState.Setters>
                                         </VisualState>
                                         <VisualState x:Name="CheckedPointerOver">
@@ -255,7 +286,7 @@
                                                 <Setter Target="StateText.Text" Value="On" />
                                                 <Setter Target="Track.Background" Value="{ThemeResource SettingsAccentHoverBrush}" />
                                                 <Setter Target="Track.BorderBrush" Value="{ThemeResource SettingsAccentHoverBrush}" />
-                                                <Setter Target="Knob.Fill" Value="#FFFFFFFF" />
+                                                <Setter Target="Knob.Fill" Value="{ThemeResource SettingsSwitchKnobOnBrush}" />
                                             </VisualState.Setters>
                                         </VisualState>
                                         <VisualState x:Name="CheckedPressed">
@@ -267,7 +298,7 @@
                                                 <Setter Target="StateText.Text" Value="On" />
                                                 <Setter Target="Track.Background" Value="{ThemeResource SettingsAccentBrush}" />
                                                 <Setter Target="Track.BorderBrush" Value="{ThemeResource SettingsAccentBrush}" />
-                                                <Setter Target="Knob.Fill" Value="#FFFFFFFF" />
+                                                <Setter Target="Knob.Fill" Value="{ThemeResource SettingsSwitchKnobOnBrush}" />
                                             </VisualState.Setters>
                                         </VisualState>
                                         <VisualState x:Name="CheckedDisabled">
@@ -280,7 +311,7 @@
                                                 <Setter Target="Track.Opacity" Value="0.4" />
                                                 <Setter Target="Track.Background" Value="{ThemeResource SettingsAccentBrush}" />
                                                 <Setter Target="Track.BorderBrush" Value="{ThemeResource SettingsAccentBrush}" />
-                                                <Setter Target="Knob.Fill" Value="#FFFFFFFF" />
+                                                <Setter Target="Knob.Fill" Value="{ThemeResource SettingsSwitchKnobOnBrush}" />
                                             </VisualState.Setters>
                                         </VisualState>
                                         <VisualState x:Name="IndeterminateNormal" />
@@ -385,7 +416,8 @@
                     PlaceholderText="Find a setting"
                     QuerySubmitted="SettingsFind_QuerySubmitted"
                     SuggestionChosen="SettingsFind_SuggestionChosen"
-                    TextChanged="SettingsFind_TextChanged">
+                    TextChanged="SettingsFind_TextChanged"
+                    UpdateTextOnSelect="False">
                     <AutoSuggestBox.QueryIcon>
                         <FontIcon
                             FontFamily="{StaticResource OrionIconFont}"
@@ -830,15 +862,6 @@
                             </StackPanel>
                         </Border>
 
-                        <!--  Retained hidden AppIconGridView for code-behind compatibility  -->
-                        <GridView
-                            x:Name="AppIconGridView"
-                            SelectionMode="Single"
-                            Visibility="Collapsed">
-                            <GridViewItem IsSelected="True">
-                                <Image Width="48" Height="48" Source="/Assets/orion-logo.png" />
-                            </GridViewItem>
-                        </GridView>
                     </StackPanel>
                 </ScrollViewer>
 
@@ -860,6 +883,7 @@
                                 <!--  1. Sidebar (VerticalTabLayoutRadio)  -->
                                 <RadioButton
                                     x:Name="VerticalTabLayoutRadio"
+                                    AutomationProperties.Name="Sidebar layout"
                                     Grid.Column="0"
                                     Checked="TabLayout_Changed"
                                     GroupName="TabLayout"
@@ -907,6 +931,7 @@
                                 <!--  2. Top tabs (StandardTabLayoutRadio)  -->
                                 <RadioButton
                                     x:Name="StandardTabLayoutRadio"
+                                    AutomationProperties.Name="Top tabs layout"
                                     Grid.Column="1"
                                     Checked="TabLayout_Changed"
                                     GroupName="TabLayout"
@@ -952,6 +977,7 @@
                                 <!--  3. Compact rail (CompactTabLayoutRadio)  -->
                                 <RadioButton
                                     x:Name="CompactTabLayoutRadio"
+                                    AutomationProperties.Name="Compact rail layout"
                                     Grid.Column="2"
                                     Checked="TabLayout_Changed"
                                     GroupName="TabLayout"
@@ -1176,19 +1202,29 @@
                                         <ComboBoxItem Content="Tab order" />
                                     </ComboBox>
                                 </models:SettingsRow>
+                                <Border Style="{StaticResource SettingsDividerStyle}" />
+                                <models:SettingsRow
+                                    Description="Load pinned tabs right away at launch instead of when you first open them"
+                                    Glyph="&#xE3E2;"
+                                    Header="Load pinned tabs at launch">
+                                    <CheckBox
+                                        x:Name="AutoActivatePinnedTabsCheckBox"
+                                        Checked="AutoActivatePinnedTabs_Changed"
+                                        Style="{StaticResource SwitchCheckBoxStyle}"
+                                        Unchecked="AutoActivatePinnedTabs_Changed" />
+                                </models:SettingsRow>
                             </StackPanel>
                         </Border>
 
-                        <!--  Hidden legacy checkboxes kept wired for code-behind compatibility  -->
+                        <!--
+                            use_mini_toolbar has no consumer in this app yet; the
+                            hidden box keeps SettingsPage.Tabs.cs's load/save of the
+                            core setting intact until the feature exists.
+                        -->
                         <CheckBox
                             x:Name="UseMiniToolbarCheckBox"
                             Checked="UseMiniToolbar_Changed"
                             Unchecked="UseMiniToolbar_Changed"
-                            Visibility="Collapsed" />
-                        <CheckBox
-                            x:Name="AutoActivatePinnedTabsCheckBox"
-                            Checked="AutoActivatePinnedTabs_Changed"
-                            Unchecked="AutoActivatePinnedTabs_Changed"
                             Visibility="Collapsed" />
                     </StackPanel>
                 </ScrollViewer>
@@ -2132,7 +2168,7 @@
                                                 Visibility="{x:Bind IsDefault, Mode=OneWay}">
                                                 <TextBlock
                                                     FontSize="11"
-                                                    Foreground="#FFFFFFFF"
+                                                    Foreground="{ThemeResource SettingsSwitchKnobOnBrush}"
                                                     Text="Default" />
                                             </Border>
                                         </Grid>

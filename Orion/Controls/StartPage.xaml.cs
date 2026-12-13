@@ -1,3 +1,4 @@
+using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
@@ -15,6 +16,12 @@ namespace Orion
     /// field, favourite sites, and two lists — recent pages to pick up again and
     /// the reading list. Everything is read fresh from the profile each time the
     /// page is shown.
+    ///
+    /// The core's profile APIs are UI-thread only, so the reads can't move to
+    /// a worker. Instead a refresh is deferred to a low-priority dispatcher
+    /// item (the tab switch paints first), the several triggers that fire on
+    /// one show (Loaded, Visibility, theme) collapse into one refresh, and
+    /// favicons load one per dispatcher turn after the tiles are on screen.
     /// </summary>
     public sealed partial class StartPage : UserControl
     {
@@ -40,40 +47,68 @@ namespace Orion
         public StartPage()
         {
             InitializeComponent();
-            Loaded += (_, _) => Refresh();
+            Loaded += (_, _) => RequestRefresh();
             // Rows and tiles are built in code with theme brushes: rebuild on theme change.
             ActualThemeChanged += (_, _) =>
             {
+                // Focus handlers replace the search stroke's {ThemeResource}
+                // with a fixed brush; re-pick it for the new theme.
+                if (SearchTextBox.FocusState == FocusState.Unfocused)
+                    SearchBox.BorderBrush = ThemeBrush("StartPageSearchStrokeBrush");
                 if (IsLoaded)
-                    Refresh();
+                    RequestRefresh();
             };
             _ = RegisterPropertyChangedCallback(VisibilityProperty, (_, _) =>
             {
                 if (Visibility == Visibility.Visible && IsLoaded)
-                    Refresh();
+                    RequestRefresh();
             });
         }
 
+        private bool _refreshQueued;
+
+        /// <summary>Incremented per refresh; favicon loads from an older refresh stop.</summary>
+        private int _refreshGeneration;
+
+        /// <summary>Queues one refresh after pending input and layout; repeated requests coalesce.</summary>
+        private void RequestRefresh()
+        {
+            if (_refreshQueued)
+                return;
+            _refreshQueued = true;
+            bool queued = DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () =>
+            {
+                _refreshQueued = false;
+                if (IsLoaded && Visibility == Visibility.Visible)
+                    Refresh();
+            });
+            if (!queued)
+                _refreshQueued = false;
+        }
+
         public event EventHandler<string>? NavigateRequested;
+
+        /// <summary>
+        /// The key chord shown in the search field (the command bar's, e.g.
+        /// "Ctrl+K"). Empty hides the hint, for when the shortcut is unbound.
+        /// </summary>
+        public string SearchShortcutHint
+        {
+            get => SearchShortcutHintText.Text;
+            set
+            {
+                SearchShortcutHintText.Text = value ?? "";
+                SearchShortcutHintBorder.Visibility = string.IsNullOrEmpty(value) ? Visibility.Collapsed : Visibility.Visible;
+            }
+        }
 
         // ------------------------------------------------------------------
         // Refresh
         // ------------------------------------------------------------------
 
-        private static readonly (string Title, string Url)[] DefaultStarterSites =
-        [
-            ("Kagi", "https://kagi.com/"),
-            ("GitHub", "https://github.com/"),
-            ("Wikipedia", "https://en.wikipedia.org/"),
-            ("Hacker News", "https://news.ycombinator.com/"),
-            ("MDN", "https://developer.mozilla.org/"),
-            ("Orion", "https://doubl.one/orion"),
-            ("WinUI", "https://learn.microsoft.com/windows/apps/winui/"),
-            ("Lobsters", "https://lobste.rs/"),
-        ];
-
         private void Refresh()
         {
+            _refreshGeneration++;
             long profileId = OrionBackend.GetCurrentProfileId();
 
             List<HistoryEntry> history = [];
@@ -141,7 +176,7 @@ namespace Orion
 
             if (sites.Count == 0)
             {
-                foreach ((string title, string url) in DefaultStarterSites)
+                foreach ((string title, string url) in StarterSites.All)
                     sites.Add(new SiteItem(title, url));
             }
 
@@ -322,7 +357,7 @@ namespace Orion
         /// A site's favicon, or a rounded letter badge in a colour picked by
         /// host when there is none (the board's look for unknown sites).
         /// </summary>
-        private static FrameworkElement CreateSiteIcon(string title, string url, double size, double radius, double fontSize)
+        private FrameworkElement CreateSiteIcon(string title, string url, double size, double radius, double fontSize)
         {
             var badge = new Border
             {
@@ -353,19 +388,23 @@ namespace Orion
             var stack = new Grid { Width = size, Height = size, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
             stack.Children.Add(badge);
             stack.Children.Add(image);
-            _ = LoadFaviconAsync(url, image, badge);
+            _ = LoadFaviconAsync(url, image, badge, _refreshGeneration);
             return stack;
         }
 
-        private static async Task LoadFaviconAsync(string url, Image image, Border badge)
+        private async Task LoadFaviconAsync(string url, Image image, Border badge, int generation)
         {
             try
             {
+                // Let the tiles paint (and earlier favicons land) before the
+                // synchronous database read for this one.
+                if (!await YieldLowPriorityAsync() || generation != _refreshGeneration)
+                    return;
                 OrionBackend.FaviconResult? result = OrionBackend.GetFavicon(url);
                 if (result == null)
                     return;
                 ImageSource? source = await BrowserTab.CreateFaviconImageAsync(result.Data, result.IconUrl);
-                if (source == null)
+                if (source == null || generation != _refreshGeneration)
                     return;
                 image.Source = source;
                 if (badge.Child is UIElement letter)
@@ -376,6 +415,15 @@ namespace Orion
             {
                 OrionBackend.LogDebug($"StartPage: favicon for {url} failed: {ex.Message}");
             }
+        }
+
+        /// <summary>Resumes on this page's UI thread after pending normal-priority work; false if it can't.</summary>
+        private Task<bool> YieldLowPriorityAsync()
+        {
+            var tcs = new TaskCompletionSource<bool>();
+            if (!DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () => tcs.SetResult(true)))
+                tcs.SetResult(false);
+            return tcs.Task;
         }
 
         // ------------------------------------------------------------------
@@ -415,10 +463,13 @@ namespace Orion
         // Helpers
         // ------------------------------------------------------------------
 
-        /// <summary>A brush from this page's theme dictionaries, for the current theme.</summary>
+        private static readonly Windows.UI.ViewManagement.AccessibilitySettings AccessibilityInfo = new();
+
+        /// <summary>A brush from this page's theme dictionaries, for the current theme (High Contrast first).</summary>
         private Brush ThemeBrush(string key)
         {
-            string theme = ActualTheme == ElementTheme.Light ? "Light" : "Default";
+            string theme = AccessibilityInfo.HighContrast ? "HighContrast"
+                : ActualTheme == ElementTheme.Light ? "Light" : "Default";
             if (Resources.ThemeDictionaries.TryGetValue(theme, out object? dict)
                 && dict is ResourceDictionary rd
                 && rd.TryGetValue(key, out object? value)
@@ -448,17 +499,6 @@ namespace Orion
             string[] parts = host.Split('.', StringSplitOptions.RemoveEmptyEntries);
             string label = parts.Length >= 2 ? parts[^2] : host;
             return label.Length == 0 ? host : char.ToUpperInvariant(label[0]) + label[1..];
-        }
-
-        private static string Initial(string title, string host)
-        {
-            string source = !string.IsNullOrWhiteSpace(title) ? title.Trim() : host;
-            foreach (char c in source)
-            {
-                if (char.IsLetterOrDigit(c))
-                    return char.ToUpperInvariant(c).ToString();
-            }
-            return "•";
         }
 
         internal static string RelativeTime(DateTime then, DateTime now)

@@ -96,6 +96,7 @@ namespace Orion
                 "settings::appearance::show_bookmarks_bar", "settings::appearance", "show_bookmarks_bar", true);
             ViewModel.TabLayout = (TabLayout)OrionBackend.GetIntSetting(pid,
                 "settings::tabs::tab_layout", "settings::tabs", "tab_layout", (int)TabLayout.vertical);
+            MigrateToSidebarLayoutOnce(pid);
             ViewModel.ProfileDisplayMode = (ProfileDisplayMode)OrionBackend.GetIntSetting(pid,
                 "settings::appearance::profile_display_mode", "settings::appearance", "profile_display_mode",
                 (int)ProfileDisplayMode.IconOnly);
@@ -125,6 +126,23 @@ namespace Orion
             ExtensionsChanged.Changed += RefreshExtensionToolbarItems;
 
             InitializeDownloadTracking();
+        }
+
+        /// <summary>
+        /// 0.6.0 moves every profile to the sidebar layout once, with the
+        /// sidebar shown: older builds persisted the classic layout and a
+        /// hidden sidebar, which would otherwise hide the redesign. The user's
+        /// later choices stick; the flag keeps this from running again.
+        /// </summary>
+        private void MigrateToSidebarLayoutOnce(long pid)
+        {
+            const string key = "settings::appearance::sidebar_layout_migrated";
+            if (OrionBackend.GetBoolSettingOrNull(pid, key, "settings::appearance", "sidebar_layout_migrated") == true)
+                return;
+
+            ViewModel.TabLayout = TabLayout.vertical;
+            ViewModel.ShowSidebar = true;
+            OrionBackend.SetBoolSetting(pid, key, "settings::appearance", "sidebar_layout_migrated", true, false);
         }
 
         private void OnBookmarksChanged()
@@ -341,6 +359,7 @@ namespace Orion
             UnregisterFullscreenSettingObservers();
             UnregisterTabHoverPreview();
             UnregisterHistoryRecording();
+            CleanupSidebarLayout();
             ReadingListChanged.Changed -= InitializeReadingList;
             BookmarksChanged.Changed -= OnBookmarksChanged;
             EntityShortcuts.Changed -= RebuildEntityAccelerators;

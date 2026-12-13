@@ -6,20 +6,38 @@ using Microsoft.UI.Xaml.Media;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 
 namespace Orion
 {
     public sealed partial class MainWindowContent
     {
         private const int CommandPaletteHistoryLimit = 2000;
+        private const int CommandPaletteFaviconCacheLimit = 400;
+
+        /// <summary>
+        /// How long a loaded history/bookmark list is reused: reopening the bar
+        /// within this window costs no database round trip on the UI thread.
+        /// Pages visited in the meantime are mostly still open, so they show as tabs.
+        /// </summary>
+        private static readonly TimeSpan CommandPaletteLibraryMaxAge = TimeSpan.FromSeconds(30);
 
         private CommandPalette? _commandPalette;
         private readonly CommandPaletteViewModel _commandPaletteViewModel = new();
-        private readonly Dictionary<string, ImageSource?> _commandPaletteFavicons = [];
+
+        // A Task per URL, so concurrent requests share one load instead of
+        // the second one seeing a "loading" placeholder and keeping no icon.
+        private readonly Dictionary<string, Task<ImageSource?>> _commandPaletteFavicons = [];
+        private bool _commandPaletteFaviconPassQueued;
+
+        private (long ProfileId, DateTime LoadedAt, List<CommandPaletteCandidate> History, List<CommandPaletteCandidate> Bookmarks)? _commandPaletteLibrary;
         private Control? _commandPaletteRestoreControl;
         private bool _commandPaletteRestorePage;
 
         internal bool IsCommandPaletteOpen => _commandPalette?.IsOpen == true;
+
+        /// <summary>Closes the bar without a choice (window closing, layout teardown).</summary>
+        internal void CloseCommandPalette() => _commandPalette?.Close();
 
         /// <summary>
         /// Opens the command bar. Ctrl+T opens it with Enter opening pages in a
@@ -33,44 +51,65 @@ namespace Orion
 
             if (_commandPalette == null)
             {
-                _commandPalette = new CommandPalette(_commandPaletteViewModel);
+                _commandPalette = new CommandPalette(_commandPaletteViewModel)
+                {
+                    HostShortcut = DispatchCommandPaletteShortcut,
+                };
                 _commandPalette.ItemInvoked += OnCommandPaletteItemInvoked;
                 _commandPalette.Dismissed += RestoreFocusAfterCommandPalette;
                 _commandPaletteViewModel.PropertyChanged += (_, e) =>
                 {
                     if (e.PropertyName == nameof(CommandPaletteViewModel.Groups))
-                        LoadCommandPaletteFavicons();
+                        QueueCommandPaletteFavicons();
                 };
+                // The bar is a windowed popup: it would outlive a closing window.
+                Unloaded += (_, _) => CloseCommandPalette();
             }
 
-            _commandPaletteViewModel.OpensInNewTab = !replaceCurrentTab;
             if (_commandPalette.IsOpen)
             {
+                _commandPaletteViewModel.OpensInNewTab = !replaceCurrentTab;
                 _commandPalette.FocusInput();
                 return;
             }
 
             CaptureFocusForCommandPalette();
-            _commandPaletteFavicons.Clear();
+            if (_commandPaletteFavicons.Count > CommandPaletteFaviconCacheLimit)
+                _commandPaletteFavicons.Clear();
+
+            long profileId = ViewModel.ActiveProfileId;
+            List<CommandPaletteCandidate>? cachedHistory = null;
+            List<CommandPaletteCandidate>? cachedBookmarks = null;
+            bool fresh = false;
+            if (_commandPaletteLibrary is { } library && library.ProfileId == profileId)
+            {
+                cachedHistory = library.History;
+                cachedBookmarks = library.Bookmarks;
+                fresh = DateTime.UtcNow - library.LoadedAt < CommandPaletteLibraryMaxAge;
+            }
 
             SearchEngineInfo engine = ViewModel.GetSearchEngine();
             _commandPaletteViewModel.SearchUrlTemplate = engine.UrlTemplate;
             _commandPaletteViewModel.SearchEngineName = engine.Name;
             _commandPaletteViewModel.Begin(BuildCommandPaletteTabs(), BuildCommandPaletteActions(),
-                ViewModel.ActiveTab, initialText ?? "");
+                ViewModel.ActiveTab, initialText ?? "", opensInNewTab: !replaceCurrentTab,
+                history: cachedHistory, bookmarks: cachedBookmarks);
 
             _commandPalette.Accent = CommandPaletteAccent();
             _commandPalette.Open(XamlRoot, initialText ?? "");
 
-            // History and bookmarks round-trip the core database; fetch them
-            // after the bar's first frame so opening never waits on them.
+            if (fresh)
+                return;
+
+            // History and bookmarks round-trip the core database on this
+            // thread; fetch them after the bar's first frame (showing the
+            // last copy meanwhile) so opening never waits on them.
             _ = DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () =>
             {
-                if (_commandPalette?.IsOpen != true)
+                if (_commandPalette?.IsOpen != true || ViewModel.ActiveProfileId != profileId)
                     return;
                 try
                 {
-                    long profileId = ViewModel.ActiveProfileId;
                     DateTime now = DateTime.Now;
                     List<CommandPaletteCandidate> history = CommandPaletteSearch.PrepareHistory(
                         OrionBackend.GetHistoryForMenu(profileId, CommandPaletteHistoryLimit)
@@ -83,7 +122,9 @@ namespace Orion
                         {
                             Subtitle = FormatBookmarkLocation(b, folders),
                         })];
-                    _commandPaletteViewModel.SetLibrary(history, bookmarks);
+                    _commandPaletteLibrary = (profileId, DateTime.UtcNow, history, bookmarks);
+                    if (_commandPalette?.IsOpen == true)
+                        _commandPaletteViewModel.SetLibrary(history, bookmarks);
                 }
                 catch (Exception ex)
                 {
@@ -184,41 +225,90 @@ namespace Orion
             return list;
         }
 
-        /// <summary>Favicons for the shown rows: tabs use their live icon, pages the favicon cache.</summary>
-        private void LoadCommandPaletteFavicons()
+        /// <summary>
+        /// Favicons for the shown rows: tabs use their live icon at once;
+        /// history and bookmark rows read the favicon database, which is a
+        /// synchronous call on this thread, so that waits for one low-priority
+        /// pass after the re-rank (typing re-ranks often; only the rows still
+        /// shown by then are looked up, one per dispatcher turn).
+        /// </summary>
+        private void QueueCommandPaletteFavicons()
         {
+            bool needsLookup = false;
             foreach (CommandPaletteItem item in _commandPaletteViewModel.Items)
             {
                 if (item.Candidate.Tag is BrowserTab tab)
-                {
                     item.Favicon = tab.FaviconImage;
-                    continue;
+                else if (item.Kind is CommandPaletteKind.History or CommandPaletteKind.Bookmark)
+                {
+                    if (_commandPaletteFavicons.TryGetValue(item.Candidate.Url, out Task<ImageSource?>? known)
+                        && known.IsCompletedSuccessfully)
+                        item.Favicon = known.Result;
+                    else
+                        needsLookup = true;
                 }
-                if (item.Kind is not (CommandPaletteKind.History or CommandPaletteKind.Bookmark))
-                    continue;
-                _ = LoadCommandPaletteFaviconAsync(item);
+            }
+
+            if (!needsLookup || _commandPaletteFaviconPassQueued)
+                return;
+            _commandPaletteFaviconPassQueued = true;
+            _ = DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () => _ = LoadCommandPaletteFaviconsAsync());
+        }
+
+        private async Task LoadCommandPaletteFaviconsAsync()
+        {
+            IReadOnlyList<CommandPaletteItem> items = _commandPaletteViewModel.Items;
+            try
+            {
+                foreach (CommandPaletteItem item in items)
+                {
+                    if (_commandPalette?.IsOpen != true || !ReferenceEquals(items, _commandPaletteViewModel.Items))
+                        return;
+                    if (item.Kind is not (CommandPaletteKind.History or CommandPaletteKind.Bookmark)
+                        || item.Candidate.Tag is BrowserTab)
+                        continue;
+
+                    string url = item.Candidate.Url;
+                    if (!_commandPaletteFavicons.TryGetValue(url, out Task<ImageSource?>? load))
+                    {
+                        load = LoadCommandPaletteFaviconAsync(url);
+                        _commandPaletteFavicons[url] = load;
+                        // Give input and rendering a turn between database reads.
+                        await YieldToDispatcherAsync();
+                    }
+                    item.Favicon = await load;
+                }
+            }
+            finally
+            {
+                _commandPaletteFaviconPassQueued = false;
+                // Rows re-ranked while this pass ran were skipped by the queued flag.
+                if (_commandPalette?.IsOpen == true && !ReferenceEquals(items, _commandPaletteViewModel.Items))
+                    QueueCommandPaletteFavicons();
             }
         }
 
-        private async System.Threading.Tasks.Task LoadCommandPaletteFaviconAsync(CommandPaletteItem item)
+        private static async Task<ImageSource?> LoadCommandPaletteFaviconAsync(string url)
         {
-            string url = item.Candidate.Url;
-            if (!_commandPaletteFavicons.TryGetValue(url, out ImageSource? image))
+            try
             {
-                _commandPaletteFavicons[url] = null;
-                try
-                {
-                    OrionBackend.FaviconResult? result = OrionBackend.GetFavicon(url);
-                    if (result != null)
-                        image = await BrowserTab.CreateFaviconImageAsync(result.Data, result.IconUrl);
-                }
-                catch (Exception ex)
-                {
-                    OrionBackend.LogDebug($"Command bar: favicon for {url} failed: {ex.Message}");
-                }
-                _commandPaletteFavicons[url] = image;
+                OrionBackend.FaviconResult? result = OrionBackend.GetFavicon(url);
+                return result != null ? await BrowserTab.CreateFaviconImageAsync(result.Data, result.IconUrl) : null;
             }
-            item.Favicon = image;
+            catch (Exception ex)
+            {
+                OrionBackend.LogDebug($"Command bar: favicon for {url} failed: {ex.Message}");
+                return null;
+            }
+        }
+
+        /// <summary>Resumes on this thread after already-queued work (input, layout) has run.</summary>
+        private Task YieldToDispatcherAsync()
+        {
+            var done = new TaskCompletionSource();
+            if (!DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () => done.SetResult()))
+                done.SetResult();
+            return done.Task;
         }
 
         private void OnCommandPaletteItemInvoked(CommandPaletteItem item, bool alternate)

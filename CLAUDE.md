@@ -38,6 +38,7 @@ Key documents:
 | `docs_ai/cef_perf.md` | CEF performance investigation notes (PGO, Speedometer) |
 | `docs_ai/webkit_c_api_refcounting.md` | WebKit C API ref-counting rules: adoptWK vs retain, Create/Copy rule, callback ref lifetimes. Read before touching `WK*Ref` handling |
 | `docs_ai/msbuild_custom_build_steps.md` | IDE up-to-date checks: vcxproj CustomBuild item pattern, csproj None-vs-Content / PRI wedge / copy-item visibility. Read before adding/changing build steps or runtime-file items |
+| `docs_ai/ui_design_system.md` | The 0.6 sidebar layout (the Windows default `tab_layout`), `Theme.xaml` design tokens (every key in all three theme dictionaries), Phosphor icons, the command bar, starter favourites, the rounded page frame. Read before changing the main window chrome or adding UI colours/styles |
 | `docs_ai/profile_storage.md` | Per-profile databases (`Profiles\<id>\profile.db`), the common registry DB (`orion.db`), the process-per-profile model, and the legacy split migration. Read before touching profile or settings storage |
 | `README.md` | Human getting-started guide (status, history, features, building from source) |
 | `CONTRIBUTING.md` / `SECURITY.md` | Contribution rules (DCO sign-off) and vulnerability reporting |

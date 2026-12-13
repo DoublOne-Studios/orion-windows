@@ -67,6 +67,7 @@ namespace Orion
         private IReadOnlyList<CommandPaletteCandidate> _bookmarks = [];
         private IReadOnlyList<CommandPaletteCandidate> _actions = [];
         private object? _activeTab;
+        private bool _beginning;
 
         public string SearchUrlTemplate { get; set; } = SearchEngines.DefaultUrlTemplate;
         public string SearchEngineName { get; set; } = "";
@@ -114,25 +115,41 @@ namespace Orion
 
         /// <summary>
         /// Starts a session: tabs and actions are cheap and given up front;
-        /// history and bookmarks follow through SetLibrary. Clears the query
-        /// and the filter.
+        /// history and bookmarks are either given here (a recent cached copy)
+        /// or follow through SetLibrary. Sets the mode, clears the filter and
+        /// ranks once, so nothing is ranked against the previous session's
+        /// sources (whose tabs may be closed by now).
         /// </summary>
         public void Begin(IReadOnlyList<CommandPaletteCandidate> tabs,
-            IReadOnlyList<CommandPaletteCandidate> actions, object? activeTab, string query = "")
+            IReadOnlyList<CommandPaletteCandidate> actions, object? activeTab, string query = "",
+            bool opensInNewTab = true,
+            IReadOnlyList<CommandPaletteCandidate>? history = null,
+            IReadOnlyList<CommandPaletteCandidate>? bookmarks = null)
         {
             _tabs = tabs;
             _actions = actions;
             _activeTab = activeTab;
-            _history = [];
-            _bookmarks = [];
-            Scope = null;
+            _history = history ?? [];
+            _bookmarks = bookmarks ?? [];
             Query = query;
+            _beginning = true;
+            try
+            {
+                Scope = null;
+                OpensInNewTab = opensInNewTab;
+            }
+            finally
+            {
+                _beginning = false;
+            }
             Rebuild(keepSelection: false);
         }
 
         /// <summary>Adds history and bookmarks, keeping the selected row if it is still shown.</summary>
         public void SetLibrary(IReadOnlyList<CommandPaletteCandidate> history, IReadOnlyList<CommandPaletteCandidate> bookmarks)
         {
+            if (ReferenceEquals(history, _history) && ReferenceEquals(bookmarks, _bookmarks))
+                return;
             _history = history;
             _bookmarks = bookmarks;
             Rebuild(keepSelection: true);
@@ -174,6 +191,8 @@ namespace Orion
 
         partial void OnOpensInNewTabChanged(bool value)
         {
+            if (_beginning)
+                return;
             // The empty-query layout depends on the mode, and so do the hints.
             if (Query.Trim().Length == 0)
                 Rebuild(keepSelection: false);

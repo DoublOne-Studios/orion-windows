@@ -43,6 +43,7 @@ namespace Orion
         private Microsoft.UI.Dispatching.DispatcherQueueTimer? _debounce;
         private XamlRoot? _root;
         private bool _settingText;
+        private bool _announceSelection;
         private string _openedInitialText = "";
 
         /// <summary>Raised after the bar closed because a row was chosen; alternate = Ctrl was held.</summary>
@@ -50,6 +51,13 @@ namespace Orion
 
         /// <summary>Raised after the bar closed without a choice (Esc, scrim click).</summary>
         public event Action? Dismissed;
+
+        /// <summary>
+        /// Offered every key combo the bar itself does not use; returns true
+        /// if the host ran a shortcut for it (e.g. its current New Tab or
+        /// Command Bar binding, which switch where Enter opens pages).
+        /// </summary>
+        public Func<VirtualKey, VirtualKeyModifiers, bool>? HostShortcut { get; set; }
 
         public CommandPaletteViewModel ViewModel { get; }
 
@@ -263,7 +271,12 @@ namespace Orion
             if (item == null || !IsOpen)
                 return;
             ResultsList.ScrollIntoView(item);
-            // Focus stays in the query box, so announce the row for screen readers.
+            // Focus stays in the query box, so announce the row for screen
+            // readers, but only when the user moved the selection: a re-rank
+            // on every keystroke would talk over what they are typing.
+            if (!_announceSelection)
+                return;
+            _announceSelection = false;
             FrameworkElementAutomationPeer.FromElement(SearchBox)?.RaiseNotificationEvent(
                 AutomationNotificationKind.ActionCompleted,
                 AutomationNotificationProcessing.ImportantMostRecent,
@@ -288,22 +301,27 @@ namespace Orion
         {
             bool ctrl = IsDown(VirtualKey.Control);
             bool shift = IsDown(VirtualKey.Shift);
+            bool alt = IsDown(VirtualKey.Menu);
             switch (e.Key)
             {
                 case VirtualKey.Down:
                     FlushQuery();
+                    _announceSelection = true;
                     ViewModel.MoveSelection(1);
                     break;
                 case VirtualKey.Up:
                     FlushQuery();
+                    _announceSelection = true;
                     ViewModel.MoveSelection(-1);
                     break;
                 case VirtualKey.PageDown:
                     FlushQuery();
+                    _announceSelection = true;
                     ViewModel.MoveSelectionClamped(5);
                     break;
                 case VirtualKey.PageUp:
                     FlushQuery();
+                    _announceSelection = true;
                     ViewModel.MoveSelectionClamped(-5);
                     break;
                 case VirtualKey.Enter:
@@ -311,7 +329,8 @@ namespace Orion
                     if (ViewModel.SelectedItem is { } item)
                         Invoke(item, alternate: ctrl);
                     break;
-                case VirtualKey.Tab:
+                // Plain Tab / Shift+Tab only: Ctrl+Tab is the host's tab switcher.
+                case VirtualKey.Tab when !ctrl && !alt:
                     FlushQuery();
                     ViewModel.CycleScope(forward: !shift);
                     break;
@@ -324,17 +343,21 @@ namespace Orion
                 case VirtualKey.Back when ViewModel.Scope != null && SearchBox.Text.Length == 0:
                     ViewModel.SetScope(null);
                     break;
-                // Re-pressing the open shortcuts switches where Enter opens pages.
-                case VirtualKey.T when ctrl && !shift:
-                    ViewModel.OpensInNewTab = true;
-                    FocusInput();
-                    break;
-                case VirtualKey.K when ctrl && !shift:
-                    ViewModel.OpensInNewTab = false;
-                    FocusInput();
-                    break;
                 default:
-                    return;
+                    // Re-pressing the open shortcuts (whatever they are bound
+                    // to) switches where Enter opens pages; the host decides.
+                    if (!(ctrl || alt) || HostShortcut == null)
+                        return;
+                    VirtualKeyModifiers modifiers = VirtualKeyModifiers.None;
+                    if (ctrl)
+                        modifiers |= VirtualKeyModifiers.Control;
+                    if (shift)
+                        modifiers |= VirtualKeyModifiers.Shift;
+                    if (alt)
+                        modifiers |= VirtualKeyModifiers.Menu;
+                    if (!HostShortcut(e.Key, modifiers))
+                        return;
+                    break;
             }
             e.Handled = true;
         }

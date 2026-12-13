@@ -113,16 +113,8 @@ namespace Orion
         private static readonly CommandPaletteKind[] CanonicalOrder =
             [CommandPaletteKind.Tab, CommandPaletteKind.History, CommandPaletteKind.Bookmark, CommandPaletteKind.Action];
 
-        /// <summary>
-        /// Same rule as the address bar (MainWindowViewModel.NormalizeUrl):
-        /// an absolute URI, or something with a dot and no spaces.
-        /// </summary>
-        public static bool LooksLikeAddress(string input)
-        {
-            string text = input.Trim();
-            return text.Length > 0
-                && (Uri.TryCreate(text, UriKind.Absolute, out _) || (text.Contains('.') && !text.Contains(' ')));
-        }
+        /// <summary>Same rule as the address bar (MainWindowViewModel.TryResolveAddress).</summary>
+        public static bool LooksLikeAddress(string input) => MainWindowViewModel.TryResolveAddress(input) != null;
 
         /// <summary>The search URL for a query, even when the query looks like an address.</summary>
         public static string SearchUrl(string query, string searchUrlTemplate) =>
@@ -289,12 +281,12 @@ namespace Orion
             List<CommandPaletteMatch> historyMatches = Top(history, query, tokens, perGroup, exclude: shownKeys);
 
             var actionMatches = new List<CommandPaletteMatch>();
-            bool isAddress = LooksLikeAddress(query);
-            if (isAddress)
+            string? address = MainWindowViewModel.TryResolveAddress(query);
+            bool isAddress = address != null;
+            if (address != null)
             {
                 actionMatches.Add(new CommandPaletteMatch(
-                    new CommandPaletteCandidate(CommandPaletteKind.Action, DisplayUrl(query),
-                        MainWindowViewModel.NormalizeUrl(query, options.SearchUrlTemplate))
+                    new CommandPaletteCandidate(CommandPaletteKind.Action, DisplayUrl(query), address)
                     {
                         Action = CommandPaletteAction.OpenAddress,
                         Glyph = PhosphorIcons.GlobeSimple,

@@ -3,6 +3,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Windows.Foundation;
 
 namespace Orion
@@ -34,6 +35,10 @@ namespace Orion
         // physical pixels. LayoutUpdated fires constantly, so the region is
         // only rebuilt when one of these changes. Radius 0 means "no region".
         private readonly Dictionary<Win32.HWND, (int Width, int Height, int Radius)> _appliedRegions = [];
+
+        // Geometry whose SetWindowRgn failed, so LayoutUpdated does not retry
+        // (and log) the same failing call on every pass.
+        private readonly Dictionary<Win32.HWND, (int Width, int Height, int Radius)> _failedRegions = [];
 
         public static readonly DependencyProperty ContentCornerRadiusProperty =
             DependencyProperty.Register(
@@ -352,6 +357,9 @@ namespace Orion
             }
             if (hadRegion && last == (width, height, radius))
                 return;
+            if (_failedRegions.TryGetValue(hwnd, out (int Width, int Height, int Radius) failed)
+                && failed == (width, height, radius))
+                return;
 
             // Region coordinates are window-relative. CreateRoundRectRgn
             // excludes the right/bottom edge, hence +1; cx/cy are the corner
@@ -364,16 +372,34 @@ namespace Orion
             if (Win32.SetWindowRgn(hwnd, region, true) == 0)
             {
                 _ = Win32.DeleteObject(region);
+                _failedRegions[hwnd] = (width, height, radius);
                 OrionBackend.LogWarning($"HwndHostPanel: SetWindowRgn failed for {hwnd}");
                 return;
             }
+            _ = _failedRegions.Remove(hwnd);
+            if (!hadRegion)
+                PruneDestroyedRegions();
             _appliedRegions[hwnd] = (width, height, radius);
         }
 
         private void ClearRegion(Win32.HWND hwnd)
         {
+            _ = _failedRegions.Remove(hwnd);
             if (_appliedRegions.Remove(hwnd))
                 _ = Win32.SetWindowRgn(hwnd, IntPtr.Zero, true);
+        }
+
+        /// <summary>
+        /// Drops bookkeeping for HWNDs the engine destroyed without a Remove()
+        /// (the system frees a window's region with the window). Runs only
+        /// when a new HWND gets a region, so it stays off the layout hot path.
+        /// </summary>
+        private void PruneDestroyedRegions()
+        {
+            foreach (Win32.HWND stale in _appliedRegions.Keys.Where(h => !Win32.IsWindow(h)).ToList())
+                _ = _appliedRegions.Remove(stale);
+            foreach (Win32.HWND stale in _failedRegions.Keys.Where(h => !Win32.IsWindow(h)).ToList())
+                _ = _failedRegions.Remove(stale);
         }
 
         public void Clear()

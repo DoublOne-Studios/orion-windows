@@ -312,6 +312,16 @@ namespace Orion
 
         private bool FocusAddressBar()
         {
+            // The sidebar layout keeps the address bar in the pane. With the
+            // pane closed (by the user or for fullscreen) there is nothing
+            // visible to type into, so the command bar takes the location
+            // instead, navigating the current tab like the address bar would.
+            if (IsSidebarLayout && !ViewModel.ShowSidebar)
+            {
+                ShowCommandPalette(null, replaceCurrentTab: true);
+                return true;
+            }
+
             _isEditingAddressBar = true;
             RevealEditableAddressBar();
             bool ok = AddressBarTextBox.Focus(FocusState.Keyboard);
@@ -334,11 +344,12 @@ namespace Orion
         private void AddressBarTextBox_GotFocus(object sender, RoutedEventArgs e)
         {
             HideAddressBarClearButton();
-            if (_isEditingAddressBar || !IsSidebarLayout)
-            {
-                RevealEditableAddressBar();
-                AddressBarTextBox.SelectAll();
-            }
+            // Any focus (Tab key, focus restore, Ctrl+L, pointer) means
+            // editing: the box must never take typing while it is hidden
+            // under the sidebar layout's display overlay.
+            _isEditingAddressBar = true;
+            RevealEditableAddressBar();
+            AddressBarTextBox.SelectAll();
         }
 
         private void AddressBarTextBox_LostFocus(object sender, RoutedEventArgs e)

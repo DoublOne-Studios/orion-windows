@@ -43,8 +43,10 @@ REPO_URL = "https://github.com/DoublOne-Studios/orion-windows"
 CHANNEL = "win"
 
 # User-facing names for the installer and portable zip, replacing vpk's
-# "<packId>-<channel>-Setup.exe". No version in the name, so
-# .../releases/latest/download/OrionBrowser-Setup.exe stays a stable link.
+# "<packId>-<channel>-Setup.exe". No version in the name, so once there is a
+# stable release .../releases/latest/download/OrionBrowser-Setup.exe is a
+# stable link (GitHub's /releases/latest skips prereleases, so until then it
+# 404s: link to the release page instead).
 # Safe to rename: the updater only reads releases.<channel>.json and the
 # .nupkg files; vpk upload follows assets.<channel>.json, rewritten to match.
 FRIENDLY_NAMES = {
@@ -77,6 +79,23 @@ def github_token() -> str:
         sys.exit("No GitHub token: set GITHUB_TOKEN or run `gh auth login`.")
 
 
+def check_upload_preconditions() -> None:
+    """--upload tags HEAD on GitHub: refuse when the build would not be HEAD
+    (uncommitted changes) or GitHub does not have HEAD (not pushed)."""
+    dirty = subprocess.run(["git", "status", "--porcelain", "--untracked-files=no"],
+                           check=True, capture_output=True, text=True).stdout.strip()
+    if dirty:
+        sys.exit("Refusing to upload: uncommitted changes would be built but not tagged.\n" + dirty)
+    subprocess.run(["git", "fetch", "--quiet", "origin"], check=True)
+    head = subprocess.run(["git", "rev-parse", "HEAD"], check=True,
+                          capture_output=True, text=True).stdout.strip()
+    on_remote = subprocess.run(["git", "branch", "-r", "--contains", head],
+                               check=True, capture_output=True, text=True).stdout.strip()
+    if not on_remote:
+        sys.exit(f"Refusing to upload: HEAD {head[:10]} is not pushed to origin, "
+                 "so GitHub cannot tag it. Push first.")
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -92,6 +111,9 @@ def main() -> int:
 
     version = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
     payload = ROOT / "publish" / f"orion-win-{version}"
+
+    if args.upload:
+        check_upload_preconditions()
 
     if not args.skip_build:
         run(["cmd", "/c", str(ROOT / "publish.bat")])

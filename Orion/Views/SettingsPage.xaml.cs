@@ -48,6 +48,7 @@ namespace Orion
         public SettingsPage()
         {
             InitializeComponent();
+            ApplyReducedMotion();
             InitializeProfilesData();
             // Another profile's process can mutate the registry (create,
             // rename, delete, ...); keep this page's profile UI truthful.

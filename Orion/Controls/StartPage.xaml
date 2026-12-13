@@ -42,9 +42,26 @@
                     <SolidColorBrush x:Key="StartPageTitleTextBrush" Color="#23252B" />
                     <SolidColorBrush x:Key="StartPageLabelBrush" Color="#4A4F5C" />
                     <SolidColorBrush x:Key="StartPageMutedBrush" Color="#6B7080" />
-                    <SolidColorBrush x:Key="StartPageFaintBrush" Color="#7D8290" />
+                    <!--  #666B78 on the page is 5.1:1 (the dark theme's #7D8290 was 3.7:1 here)  -->
+                    <SolidColorBrush x:Key="StartPageFaintBrush" Color="#666B78" />
                     <SolidColorBrush x:Key="StartPageIconBrush" Color="#6B7080" />
                     <SolidColorBrush x:Key="StartPageKeyStrokeBrush" Color="#24000000" />
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="HighContrast">
+                    <SolidColorBrush x:Key="StartPageSurfaceBrush" Color="{ThemeResource SystemColorWindowColor}" />
+                    <SolidColorBrush x:Key="StartPageSearchBrush" Color="{ThemeResource SystemColorWindowColor}" />
+                    <SolidColorBrush x:Key="StartPageSearchStrokeBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+                    <SolidColorBrush x:Key="StartPageTileBrush" Color="{ThemeResource SystemColorWindowColor}" />
+                    <SolidColorBrush x:Key="StartPageTileHoverBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+                    <SolidColorBrush x:Key="StartPageTileStrokeBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+                    <SolidColorBrush x:Key="StartPageRowHoverBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+                    <SolidColorBrush x:Key="StartPageTextBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+                    <SolidColorBrush x:Key="StartPageTitleTextBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+                    <SolidColorBrush x:Key="StartPageLabelBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+                    <SolidColorBrush x:Key="StartPageMutedBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+                    <SolidColorBrush x:Key="StartPageFaintBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+                    <SolidColorBrush x:Key="StartPageIconBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+                    <SolidColorBrush x:Key="StartPageKeyStrokeBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
                 </ResourceDictionary>
             </ResourceDictionary.ThemeDictionaries>
 
@@ -130,17 +147,27 @@
                                 <Thickness x:Key="TextControlBorderThemeThicknessFocused">0</Thickness>
                             </TextBox.Resources>
                         </TextBox>
+                        <!--
+                            Hint for the command bar, which searches into this tab
+                            just like the box. Nothing binds Ctrl+L to this box (it
+                            focuses the address field), so the old Ctrl+L hint was
+                            wrong. The host can pass the user's own binding via
+                            StartPage.SearchShortcutHint.
+                        -->
                         <Border
+                            x:Name="SearchShortcutHintBorder"
                             Grid.Column="2"
                             Padding="7,3"
                             VerticalAlignment="Center"
+                            AutomationProperties.AccessibilityView="Raw"
                             BorderBrush="{ThemeResource StartPageKeyStrokeBrush}"
                             BorderThickness="1"
                             CornerRadius="6">
                             <TextBlock
+                                x:Name="SearchShortcutHintText"
                                 FontSize="12"
                                 Foreground="{ThemeResource StartPageMutedBrush}"
-                                Text="Ctrl+L" />
+                                Text="Ctrl+K" />
                         </Border>
                     </Grid>
                 </Border>

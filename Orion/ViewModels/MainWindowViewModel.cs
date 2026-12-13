@@ -97,7 +97,7 @@ namespace Orion
         [NotifyPropertyChangedFor(nameof(HorizontalTabsVisibility))]
         [NotifyPropertyChangedFor(nameof(CompactTabsVisibility))]
         [NotifyPropertyChangedFor(nameof(BookmarkBarVisibility))]
-        public partial TabLayout TabLayout { get; set; } = TabLayout.standard;
+        public partial TabLayout TabLayout { get; set; } = TabLayout.vertical;
 
         partial void OnTabLayoutChanged(TabLayout value) =>
             OrionBackend.SetIntSetting(ActiveProfileId, "settings::tabs::tab_layout", "settings::tabs",
@@ -1409,11 +1409,53 @@ namespace Orion
             return SearchEngines.Get(engine);
         }
 
-        public static string NormalizeUrl(string input, string searchUrlTemplate = SearchEngines.DefaultUrlTemplate)
+        public static string NormalizeUrl(string input, string searchUrlTemplate = SearchEngines.DefaultUrlTemplate) =>
+            TryResolveAddress(input) ?? searchUrlTemplate.Replace("%s", Uri.EscapeDataString(input));
+
+        /// <summary>Schemes typed text may name directly; any other "word:" prefix is not an address.</summary>
+        private static readonly HashSet<string> AddressSchemes = new(StringComparer.OrdinalIgnoreCase)
         {
-            return Uri.TryCreate(input, UriKind.Absolute, out _) ? input
-                : input.Contains('.') && !input.Contains(' ') ? "https://" + input
-                : searchUrlTemplate.Replace("%s", Uri.EscapeDataString(input));
+            "http", "https", "file", "about", "orion", "mailto", "view-source", "data", "ftp",
+            "chrome-extension", "moz-extension",
+        };
+
+        /// <summary>
+        /// The URL typed text should open, or null when it is a search. Absolute
+        /// URIs count only with a known scheme or a "scheme://host" form, so
+        /// "todo: buy milk" and "re:invent" search. localhost, host:port and
+        /// IPv6 literals open over http (local servers); other text with a dot
+        /// and no spaces opens over https.
+        /// </summary>
+        public static string? TryResolveAddress(string input)
+        {
+            string text = input.Trim();
+            if (text.Length == 0)
+                return null;
+
+            if (Uri.TryCreate(text, UriKind.Absolute, out Uri? absolute)
+                && (AddressSchemes.Contains(absolute.Scheme)
+                    || (text.Contains("://", StringComparison.Ordinal) && absolute.Host.Length > 0)))
+            {
+                return text;
+            }
+
+            if (text.Any(char.IsWhiteSpace))
+                return null;
+
+            int end = text.IndexOfAny(['/', '?', '#']);
+            string authority = end < 0 ? text : text[..end];
+            if (authority.Length == 0 || !Uri.TryCreate("http://" + text, UriKind.Absolute, out Uri? withHttp))
+                return null;
+
+            // localhost, an explicit port, or an IPv6 literal: a local server, over http.
+            if (authority.Contains(':') || withHttp.Host.Equals("localhost", StringComparison.OrdinalIgnoreCase))
+            {
+                return "http://" + text;
+            }
+
+            return text.Contains('.') && withHttp.Host.Contains('.') && !withHttp.Host.EndsWith('.')
+                ? "https://" + text
+                : null;
         }
 
         private static async Task LoadCachedFaviconAsync(BrowserTab tab)

@@ -26,6 +26,12 @@ namespace Orion
             /// so web pages cannot override them (e.g. Ctrl+T, Ctrl+W, Ctrl+N).
             /// </summary>
             public bool IsReserved { get; init; }
+            /// <summary>
+            /// Still runs while the command bar is open. Every other shortcut
+            /// is declined then, so keys typed into the bar (Ctrl+W, Ctrl+D,
+            /// Ctrl+Tab, ...) never act on the tabs and pages behind it.
+            /// </summary>
+            public bool WorksInCommandPalette { get; init; }
             public KeyboardAccelerator? Accelerator { get; set; }
         }
 
@@ -68,9 +74,9 @@ namespace Orion
             // Ctrl+T opens the command bar in new-tab mode (Enter on an empty
             // query still opens a plain new tab); Ctrl+K opens it to replace
             // the current page. The + buttons create a tab directly.
-            Shortcuts["NewTab"] = new() { Key = VirtualKey.T, Modifiers = VirtualKeyModifiers.Control, DisplayName = "New Tab", IsReserved = true, Action = () => ShowCommandPalette() };
+            Shortcuts["NewTab"] = new() { Key = VirtualKey.T, Modifiers = VirtualKeyModifiers.Control, DisplayName = "New Tab", IsReserved = true, WorksInCommandPalette = true, Action = () => ShowCommandPalette() };
             // Page-first: web apps commonly bind Ctrl+K to their own search.
-            Shortcuts["CommandBar"] = new() { Key = VirtualKey.K, Modifiers = VirtualKeyModifiers.Control, DisplayName = "Command Bar", Action = () => ShowCommandPalette(replaceCurrentTab: true) };
+            Shortcuts["CommandBar"] = new() { Key = VirtualKey.K, Modifiers = VirtualKeyModifiers.Control, DisplayName = "Command Bar", WorksInCommandPalette = true, Action = () => ShowCommandPalette(replaceCurrentTab: true) };
             Shortcuts["CloseTab"] = new() { Key = VirtualKey.W, Modifiers = VirtualKeyModifiers.Control, DisplayName = "Close Tab", IsReserved = true, Action = () => { BrowserTab? tab = ViewModel.ActiveTab; if (tab != null) CloseTab(tab); } };
             Shortcuts["AddBookmark"] = new() { Key = VirtualKey.D, Modifiers = VirtualKeyModifiers.Control, DisplayName = "Add Bookmark", Action = () => _ = ShowAddBookmarkDialog() };
             Shortcuts["NewWindow"] = new() { Key = VirtualKey.N, Modifiers = VirtualKeyModifiers.Control, DisplayName = "New Window", IsReserved = true, Action = () => MainWindow.OpenForProfile(ViewModel.ActiveProfile) };
@@ -180,7 +186,7 @@ namespace Orion
                     // While a recorder captures, or when the entry's gate says
                     // off, decline (Handled stays false) so the keystroke
                     // keeps routing — to the recorder, a text box, the page.
-                    if (ShortcutRecorderBox.AnyCapturing || entry.IsEnabled?.Invoke() == false)
+                    if (ShortcutRecorderBox.AnyCapturing || !IsShortcutAvailable(entry))
                         return;
                     entry.Action();
                     e.Handled = true;
@@ -212,7 +218,7 @@ namespace Orion
                 var accel = new KeyboardAccelerator { Key = combo.Key, Modifiers = combo.Modifiers };
                 accel.Invoked += (s, e) =>
                 {
-                    if (ShortcutRecorderBox.AnyCapturing)
+                    if (ShortcutRecorderBox.AnyCapturing || IsCommandPaletteOpen)
                         return;
                     e.Handled = EntityShortcuts.Dispatch(combo, ViewModel);
                 };
@@ -233,13 +239,35 @@ namespace Orion
             if (ShortcutsByKeyCombo.TryGetValue((vk, modifiers), out ShortcutEntry? entry)
                 && entry.Action != null
                 && (!reservedOnly || entry.IsReserved)
-                && entry.IsEnabled?.Invoke() != false)
+                && IsShortcutAvailable(entry))
             {
                 entry.Action();
                 return true;
             }
             // Entity shortcuts (tab groups / profiles) are page-first, never reserved.
-            return !reservedOnly && EntityShortcuts.Dispatch(new KeyCombo(vk, modifiers), ViewModel);
+            return !reservedOnly && !IsCommandPaletteOpen && EntityShortcuts.Dispatch(new KeyCombo(vk, modifiers), ViewModel);
+        }
+
+        private bool IsShortcutAvailable(ShortcutEntry entry) =>
+            (!IsCommandPaletteOpen || entry.WorksInCommandPalette) && entry.IsEnabled?.Invoke() != false;
+
+        /// <summary>
+        /// The command bar's hook for key combos it does not use itself: runs
+        /// the built-in shortcut bound to the combo if it works inside the bar
+        /// (New Tab / Command Bar, at their current bindings).
+        /// </summary>
+        private bool DispatchCommandPaletteShortcut(VirtualKey vk, VirtualKeyModifiers modifiers)
+        {
+            if (ShortcutRecorderBox.AnyCapturing
+                || !ShortcutsByKeyCombo.TryGetValue((vk, modifiers), out ShortcutEntry? entry)
+                || entry.Action == null
+                || !entry.WorksInCommandPalette
+                || entry.IsEnabled?.Invoke() == false)
+            {
+                return false;
+            }
+            entry.Action();
+            return true;
         }
 
         /// <summary>

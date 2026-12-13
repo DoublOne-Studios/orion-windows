@@ -38,7 +38,6 @@ namespace Orion
                 ("Search", SearchContent),
                 ("Websites", WebsitesGrid),
                 ("Advanced", AdvancedContent),
-                ("Plus", PlusContent),
                 ("Extensions", ExtensionsContent),
                 ("About", AboutContent),
             };
@@ -76,6 +75,21 @@ namespace Orion
                         yield return row.Description.Trim();
                     foreach (string text in CollectSearchableText(row.Content))
                         yield return text;
+                    yield break;
+                case RadioButton { Tag: string radioLabel } radio:
+                    // Layout thumbnails carry their visible label in Tag.
+                    if (IsSearchableLabel(radioLabel))
+                        yield return radioLabel.Trim();
+                    foreach (string text in CollectSearchableText(radio.Content))
+                        yield return text;
+                    yield break;
+                case ItemsControl { ItemsSource: null } list:
+                    // Declared item lists, e.g. the website settings categories.
+                    foreach (object item in list.Items)
+                    {
+                        foreach (string text in CollectSearchableText(item))
+                            yield return text;
+                    }
                     yield break;
                 case TextBlock textBlock:
                     if (IsSearchableLabel(textBlock.Text))

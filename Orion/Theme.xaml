@@ -86,6 +86,9 @@
             <SolidColorBrush x:Key="OrionChromeStrokeBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
             <SolidColorBrush x:Key="OrionTileFillBrush" Color="{ThemeResource SystemColorWindowColor}" />
             <SolidColorBrush x:Key="OrionTileFillHoverBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <SolidColorBrush x:Key="OrionTileHoverOverlayBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <SolidColorBrush x:Key="OrionTilePressedOverlayBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <!--  TreeViewItem keys are intentionally not overridden here: High Contrast uses the system's own row colours  -->
             <SolidColorBrush x:Key="OrionRowHoverBrush" Color="{ThemeResource SystemColorHighlightColor}" />
             <SolidColorBrush x:Key="OrionRowPressedBrush" Color="{ThemeResource SystemColorHighlightColor}" />
             <SolidColorBrush x:Key="OrionRowSelectedBrush" Color="{ThemeResource SystemColorHighlightColor}" />
