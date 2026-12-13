@@ -53,6 +53,7 @@ namespace Orion
             _classicSplitPaneBackground = SidebarSplitView.PaneBackground;
             ViewModel.PropertyChanged += OnSidebarLayoutViewModelChanged;
             ViewModel.TabGroups.CollectionChanged += (_, _) => RefreshSpaceDots();
+            SpaceColors.Changed += OnSpaceStyleChanged;
             SettingsPageContent.CategoryChanged += (_, _) =>
             {
                 UpdateSidebarAddressDisplay();
@@ -146,10 +147,18 @@ namespace Orion
         /// <summary>Detaches from the observed group, tab and view model (window close).</summary>
         private void CleanupSidebarLayout()
         {
+            SpaceColors.Changed -= OnSpaceStyleChanged;
             ViewModel.PropertyChanged -= OnSidebarLayoutViewModelChanged;
             ObserveActiveGroupForPinned(null);
             ObserveActiveTabForChrome(null);
             UnobservePinnedTabs();
+        }
+
+        private void OnSpaceStyleChanged(long groupId)
+        {
+            if (ViewModel.ActiveGroup?.Model.Id == groupId)
+                UpdateSpaceTint();
+            RefreshSpaceDots();
         }
 
         private void OnActiveGroupTabsChangedForPinned(object? sender, NotifyCollectionChangedEventArgs e)
@@ -742,21 +751,11 @@ namespace Orion
                         Foreground = new SolidColorBrush(swatchColor),
                         FontSize = 12,
                     };
-                    item.Click += (_, _) =>
-                    {
-                        SpaceColors.SetColorOverride(groupId, idx);
-                        UpdateSpaceTint();
-                        RefreshSpaceDots();
-                    };
+                    item.Click += (_, _) => SpaceColors.SetColorOverride(groupId, idx);
                     colorMenu.Items.Add(item);
                 }
                 var resetColor = new MenuFlyoutItem { Text = "Default Color" };
-                resetColor.Click += (_, _) =>
-                {
-                    SpaceColors.SetColorOverride(groupId, null);
-                    UpdateSpaceTint();
-                    RefreshSpaceDots();
-                };
+                resetColor.Click += (_, _) => SpaceColors.SetColorOverride(groupId, null);
                 colorMenu.Items.Add(new MenuFlyoutSeparator());
                 colorMenu.Items.Add(resetColor);
                 flyout.Items.Add(colorMenu);
@@ -767,19 +766,11 @@ namespace Orion
                 {
                     string chosen = e;
                     var item = new MenuFlyoutItem { Text = chosen };
-                    item.Click += (_, _) =>
-                    {
-                        SpaceColors.SetEmojiOverride(groupId, chosen);
-                        RefreshSpaceDots();
-                    };
+                    item.Click += (_, _) => SpaceColors.SetEmojiOverride(groupId, chosen);
                     iconMenu.Items.Add(item);
                 }
                 var clearIcon = new MenuFlyoutItem { Text = "Use Dot" };
-                clearIcon.Click += (_, _) =>
-                {
-                    SpaceColors.SetEmojiOverride(groupId, null);
-                    RefreshSpaceDots();
-                };
+                clearIcon.Click += (_, _) => SpaceColors.SetEmojiOverride(groupId, null);
                 iconMenu.Items.Add(new MenuFlyoutSeparator());
                 iconMenu.Items.Add(clearIcon);
                 flyout.Items.Add(iconMenu);

@@ -719,6 +719,9 @@ namespace Orion
             // Restore active tab on the saved group
             savedVm.ActiveTab = previousActive ?? savedGroup.FlattenedTabs.FirstOrDefault();
 
+            // Preserve any custom space color/emoji assigned while unsaved
+            SpaceColors.CopyOverrides(unsaved.Id, newId);
+
             // Add to TabGroups (triggers shared group sync)
             TabGroups.Add(savedVm);
 

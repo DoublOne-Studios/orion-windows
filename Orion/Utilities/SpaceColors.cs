@@ -29,43 +29,60 @@ namespace Orion
             public Dictionary<long, string> Emojis { get; set; } = [];
         }
 
-        private static SpaceStyleStore? _store;
+        private static readonly Dictionary<long, SpaceStyleStore> _storesByProfile = [];
 
-        private static string StorePath =>
+        public static event Action<long>? Changed;
+
+        private static long CurrentProfileId()
+        {
+            try { return OrionBackend.GetCurrentProfileId(); }
+            catch { return 0; }
+        }
+
+        private static string StorePathForProfile(long profileId) =>
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "Orion", "space_styles.json");
+                "Orion", $"space_styles_{profileId}.json");
 
         private static SpaceStyleStore LoadStore()
         {
-            if (_store != null)
-                return _store;
+            long profileId = CurrentProfileId();
+            if (_storesByProfile.TryGetValue(profileId, out SpaceStyleStore? cached))
+                return cached;
+
+            SpaceStyleStore? loaded = null;
             try
             {
-                if (File.Exists(StorePath))
+                string path = StorePathForProfile(profileId);
+                if (File.Exists(path))
                 {
-                    string json = File.ReadAllText(StorePath);
-                    _store = JsonSerializer.Deserialize<SpaceStyleStore>(json) ?? new SpaceStyleStore();
-                    return _store;
+                    string json = File.ReadAllText(path);
+                    loaded = JsonSerializer.Deserialize<SpaceStyleStore>(json);
                 }
             }
             catch
             {
                 // Ignore corrupt/unreadable preference file and fall back to defaults.
             }
-            _store = new SpaceStyleStore();
-            return _store;
+
+            loaded ??= new SpaceStyleStore();
+            loaded.Colors ??= [];
+            loaded.Emojis ??= [];
+            _storesByProfile[profileId] = loaded;
+            return loaded;
         }
 
         private static void SaveStore()
         {
-            if (_store == null)
+            long profileId = CurrentProfileId();
+            if (!_storesByProfile.TryGetValue(profileId, out SpaceStyleStore? store))
                 return;
             try
             {
-                string? dir = Path.GetDirectoryName(StorePath);
+                string path = StorePathForProfile(profileId);
+                string? dir = Path.GetDirectoryName(path);
                 if (!string.IsNullOrEmpty(dir))
                     _ = Directory.CreateDirectory(dir);
-                File.WriteAllText(StorePath, JsonSerializer.Serialize(_store));
+                File.WriteAllText(path, JsonSerializer.Serialize(store));
             }
             catch
             {
@@ -95,6 +112,7 @@ namespace Orion
             else
                 _ = store.Colors.Remove(groupId);
             SaveStore();
+            Changed?.Invoke(groupId);
         }
 
         public static string? GetEmoji(long groupId)
@@ -113,6 +131,30 @@ namespace Orion
             else
                 _ = store.Emojis.Remove(groupId);
             SaveStore();
+            Changed?.Invoke(groupId);
+        }
+
+        public static void CopyOverrides(long fromGroupId, long toGroupId)
+        {
+            if (fromGroupId == toGroupId)
+                return;
+            SpaceStyleStore store = LoadStore();
+            bool copied = false;
+            if (store.Colors.TryGetValue(fromGroupId, out int colorIndex))
+            {
+                store.Colors[toGroupId] = colorIndex;
+                copied = true;
+            }
+            if (store.Emojis.TryGetValue(fromGroupId, out string? emoji) && !string.IsNullOrWhiteSpace(emoji))
+            {
+                store.Emojis[toGroupId] = emoji;
+                copied = true;
+            }
+            if (copied)
+            {
+                SaveStore();
+                Changed?.Invoke(toGroupId);
+            }
         }
 
         /// <summary>Opaque mix of <paramref name="accent"/> into <paramref name="baseColor"/>, like CSS color-mix.</summary>
