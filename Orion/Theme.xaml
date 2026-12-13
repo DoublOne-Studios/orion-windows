@@ -93,20 +93,25 @@
         </ResourceDictionary>
     </ResourceDictionary.ThemeDictionaries>
 
+    <!--  Bundled Phosphor Icons font families (MIT)  -->
+    <FontFamily x:Key="OrionIconFont">ms-appx:///Assets/Fonts/Phosphor.ttf#Phosphor</FontFamily>
+    <FontFamily x:Key="OrionIconFillFont">ms-appx:///Assets/Fonts/Phosphor-Fill.ttf#Phosphor-Fill</FontFamily>
+
     <!--  Section label ("Pinned", "Today")  -->
     <Style x:Key="OrionSectionLabelStyle" TargetType="TextBlock">
-        <Setter Property="FontSize" Value="12" />
+        <Setter Property="FontSize" Value="11.5" />
         <Setter Property="FontWeight" Value="SemiBold" />
         <Setter Property="Foreground" Value="{ThemeResource OrionTextTertiaryBrush}" />
     </Style>
 
-    <!--  Favourite tile: 48px rounded square with the site icon  -->
+    <!--  Favourite tile: rounded square with the site badge / icon  -->
     <Style x:Key="OrionFavoriteTileStyle" TargetType="Button">
         <Setter Property="Background" Value="{ThemeResource OrionTileFillBrush}" />
-        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="BorderBrush" Value="{ThemeResource OrionChromeStrokeBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
         <Setter Property="CornerRadius" Value="10" />
         <Setter Property="Padding" Value="0" />
-        <Setter Property="Height" Value="44" />
+        <Setter Property="Height" Value="46" />
         <Setter Property="HorizontalAlignment" Value="Stretch" />
         <Setter Property="Template">
             <Setter.Value>
@@ -114,6 +119,8 @@
                     <Grid
                         x:Name="RootGrid"
                         Background="{TemplateBinding Background}"
+                        BorderBrush="{TemplateBinding BorderBrush}"
+                        BorderThickness="{TemplateBinding BorderThickness}"
                         CornerRadius="{TemplateBinding CornerRadius}"
                         RenderTransformOrigin="0.5,0.5">
                         <Grid.RenderTransform>
@@ -155,12 +162,12 @@
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="Foreground" Value="{ThemeResource OrionTextSecondaryBrush}" />
         <Setter Property="BorderThickness" Value="0" />
-        <Setter Property="Width" Value="32" />
-        <Setter Property="Height" Value="32" />
+        <Setter Property="Width" Value="30" />
+        <Setter Property="Height" Value="30" />
         <Setter Property="Padding" Value="0" />
-        <Setter Property="CornerRadius" Value="8" />
-        <Setter Property="FontFamily" Value="Segoe Fluent Icons,Segoe MDL2 Assets" />
-        <Setter Property="FontSize" Value="14" />
+        <Setter Property="CornerRadius" Value="7" />
+        <Setter Property="FontFamily" Value="{StaticResource OrionIconFont}" />
+        <Setter Property="FontSize" Value="15" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">

@@ -30,7 +30,7 @@ namespace Orion
         /// <summary>Fades each section in from 8 px below, one after another.</summary>
         private void PlayEntrance()
         {
-            UIElement[] sections = [GreetingText, SearchBox, FavoritesGrid, ListsGrid];
+            UIElement[] sections = [SearchBox, FavoritesGrid, ListsGrid];
             if (!AnimationsEnabled)
             {
                 foreach (UIElement section in sections)

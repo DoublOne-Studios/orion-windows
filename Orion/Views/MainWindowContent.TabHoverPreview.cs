@@ -68,9 +68,13 @@ namespace Orion
         /// </summary>
         private void Tab_PointerEntered(object sender, PointerRoutedEventArgs _e)
         {
-            if (!_tabHoverPreviewEnabled || sender is not FrameworkElement element)
+            if (sender is not FrameworkElement element)
                 return;
             if ((element.Tag as BrowserTab ?? element.DataContext as BrowserTab) is not BrowserTab tab)
+                return;
+
+            tab.IsPointerHovered = true;
+            if (!_tabHoverPreviewEnabled)
                 return;
 
             _hoverPreviewTab = tab;
@@ -99,6 +103,11 @@ namespace Orion
         /// <summary>Also wired to PointerCaptureLost (drag start).</summary>
         private void Tab_PointerExited(object sender, PointerRoutedEventArgs _e)
         {
+            if (sender is FrameworkElement element
+                && (element.Tag as BrowserTab ?? element.DataContext as BrowserTab) is BrowserTab tab)
+            {
+                tab.IsPointerHovered = false;
+            }
             if (ReferenceEquals(sender, _hoverPreviewAnchor))
                 HideTabHoverPreview();
         }

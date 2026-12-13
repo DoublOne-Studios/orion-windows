@@ -29,7 +29,7 @@ namespace Orion
             // Calculate available height for the tab list
             // Account for: PaneHeader, FooterMenuItems, and some padding
             double paneHeaderHeight = SidebarPaneHeader.ActualHeight;
-            double footerMenuItemsHeight = SidebarNewTabRow.ActualHeight + SidebarNavButtons.ActualHeight;
+            double footerMenuItemsHeight = SidebarNewTabRow.ActualHeight + SidebarFooterGrid.ActualHeight;
             double padding = 8;
 
             double availableHeight = SidebarSplitView.ActualHeight - paneHeaderHeight - footerMenuItemsHeight - padding;
@@ -83,7 +83,7 @@ namespace Orion
                 _sidebarNavButtons[page] = button;
             }
 
-            var settingsButton = CreateSidebarFooterButton("\uE713", "Settings");
+            var settingsButton = CreateSidebarFooterButton(PhosphorIcons.Gear, "Settings");
             settingsButton.Margin = new Thickness(8, 0, 0, 0);
             settingsButton.Click += (s, e) => OpenSettingsTab();
             SidebarNavButtons.Children.Add(settingsButton);
@@ -111,11 +111,16 @@ namespace Orion
             var button = new Button
             {
                 Style = Application.Current.Resources["OrionChromeIconButtonStyle"] as Style,
-                Width = 34,
-                Height = 34,
+                Width = 32,
+                Height = 32,
                 Padding = new Thickness(0),
                 HorizontalContentAlignment = HorizontalAlignment.Center,
-                Content = new FontIcon { FontSize = 15, Glyph = glyph },
+                Content = new FontIcon
+                {
+                    FontFamily = PhosphorIcons.RegularFont,
+                    FontSize = 15,
+                    Glyph = glyph,
+                },
             };
             ToolTipService.SetToolTip(button, name);
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, name);

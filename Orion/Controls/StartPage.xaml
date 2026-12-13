@@ -78,25 +78,14 @@
             <StackPanel
                 MaxWidth="760"
                 Margin="40,0,40,56"
-                Padding="0,80,0,0"
+                Padding="0,120,0,0"
                 HorizontalAlignment="Stretch"
-                Spacing="40">
-
-                <!--  Greeting  -->
-                <TextBlock
-                    x:Name="GreetingText"
-                    Margin="0,0,0,-16"
-                    HorizontalAlignment="Center"
-                    FontFamily="Segoe UI Variable Display"
-                    FontSize="30"
-                    FontWeight="SemiBold"
-                    Foreground="{ThemeResource StartPageTextBrush}"
-                    Text="Hello" />
+                Spacing="42">
 
                 <!--  Search  -->
                 <Border
                     x:Name="SearchBox"
-                    Height="56"
+                    Height="54"
                     Padding="18,0,14,0"
                     Background="{ThemeResource StartPageSearchBrush}"
                     BorderBrush="{ThemeResource StartPageSearchStrokeBrush}"
@@ -111,9 +100,10 @@
                         </Grid.ColumnDefinitions>
                         <FontIcon
                             VerticalAlignment="Center"
+                            FontFamily="{StaticResource OrionIconFont}"
                             FontSize="17"
                             Foreground="{ThemeResource StartPageIconBrush}"
-                            Glyph="&#xE721;" />
+                            Glyph="&#xE30C;" />
                         <TextBox
                             x:Name="SearchTextBox"
                             Grid.Column="1"
@@ -122,7 +112,7 @@
                             AutomationProperties.Name="Search or type a web address"
                             Background="Transparent"
                             BorderThickness="0"
-                            FontSize="17"
+                            FontSize="16"
                             GotFocus="SearchTextBox_GotFocus"
                             KeyDown="SearchTextBox_KeyDown"
                             LostFocus="SearchTextBox_LostFocus"

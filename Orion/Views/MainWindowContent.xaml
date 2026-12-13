@@ -86,6 +86,9 @@
         <!--  Flat vertical tab template (no nesting)  -->
         <DataTemplate x:Key="FlatVerticalTabTemplate" x:DataType="models:BrowserTab">
             <TreeViewItem
+                MinHeight="34"
+                Margin="0,1"
+                CornerRadius="8"
                 IsExpanded="False"
                 PointerCaptureLost="Tab_PointerExited"
                 PointerEntered="Tab_PointerEntered"
@@ -93,66 +96,71 @@
                 PointerPressed="VerticalTab_PointerPressed"
                 RightTapped="VerticalTab_RightTapped">
                 <Grid
-                    Height="28"
-                    Padding="0,0"
-                    CornerRadius="4">
+                    Height="34"
+                    Margin="-18,0,0,0"
+                    Padding="0,0,4,0"
+                    CornerRadius="8">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <Border
-                        Width="20"
-                        Height="20"
-                        Margin="0,0,8,0"
+                        Width="19"
+                        Height="19"
+                        Margin="0,0,10,0"
                         VerticalAlignment="Center"
-                        Background="{ThemeResource ControlFillColorDefaultBrush}"
-                        CornerRadius="4"
+                        Background="{x:Bind SiteBadgeBrush, Mode=OneWay}"
+                        CornerRadius="5"
                         Visibility="{x:Bind FaviconVisibility, Mode=OneWay}">
                         <Grid>
                             <TextBlock
                                 HorizontalAlignment="Center"
                                 VerticalAlignment="Center"
-                                FontFamily="Segoe MDL2 Assets"
-                                FontSize="10"
-                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                Text="&#xE71B;"
-                                Visibility="{x:Bind FaviconImageVisibility, Mode=OneWay}" />
+                                FontSize="10.5"
+                                FontWeight="Bold"
+                                Foreground="#FFFFFFFF"
+                                Text="{x:Bind SiteBadgeText, Mode=OneWay}"
+                                Visibility="{x:Bind SiteBadgeTextVisibility, Mode=OneWay}" />
                             <Image
-                                Width="16"
-                                Height="16"
+                                Width="14"
+                                Height="14"
                                 HorizontalAlignment="Center"
                                 VerticalAlignment="Center"
                                 Source="{x:Bind FaviconImage, Mode=OneWay}"
                                 Stretch="UniformToFill"
-                                Visibility="{x:Bind FaviconImageVisibility, Mode=OneWay}" />
+                                Visibility="{x:Bind SiteFaviconVisibility, Mode=OneWay}" />
                             <ProgressRing
-                                Width="16"
-                                Height="16"
+                                Width="13"
+                                Height="13"
                                 IsActive="{x:Bind ShowsLoadingIndicator, Mode=OneWay}" />
                         </Grid>
                     </Border>
                     <TextBlock
                         Grid.Column="1"
-                        Padding="0,4,0,0"
                         VerticalAlignment="Center"
                         FontSize="13"
-                        FontWeight="SemiBold"
                         Opacity="{x:Bind TitleOpacity, Mode=OneWay}"
                         Text="{x:Bind Title, Mode=OneWay}"
                         TextTrimming="CharacterEllipsis"
                         Visibility="{x:Bind TitleVisibility, Mode=OneWay}" />
                     <Button
                         Grid.Column="2"
-                        Width="20"
-                        Height="20"
+                        Width="22"
+                        Height="22"
                         Padding="0"
                         VerticalAlignment="Center"
+                        Background="Transparent"
+                        BorderThickness="0"
                         Click="VerticalTabClose_Click"
-                        CornerRadius="4"
+                        CornerRadius="5"
                         Tag="{x:Bind}"
-                        Visibility="{x:Bind CloseButtonVisibility, Mode=OneWay}">
-                        <FontIcon FontSize="10" Glyph="&#xE711;" />
+                        Visibility="{x:Bind HoverCloseButtonVisibility, Mode=OneWay}">
+                        <FontIcon
+                            FontFamily="{StaticResource OrionIconFont}"
+                            FontSize="11"
+                            Glyph="&#xE4F6;"
+                            Opacity="0.7" />
                     </Button>
                 </Grid>
             </TreeViewItem>
@@ -192,105 +200,131 @@
             Background="Transparent"
             Visibility="{x:Bind ViewModel.TitleBarVisibility, Mode=OneWay}">
             <TitleBar.LeftHeader>
-                <StackPanel x:Name="TitleLeftHeader" Orientation="Horizontal">
-                    <!--  Sidebar layout: flat sidebar toggle  -->
-                    <Button
-                        x:Name="FlatSidebarToggleButton"
-                        Margin="2,0,2,0"
-                        AutomationProperties.Name="Toggle sidebar"
-                        Click="FlatSidebarToggle_Click"
-                        Style="{StaticResource NavigationButtonStyle}"
-                        ToolTipService.ToolTip="Toggle sidebar (Ctrl+B)"
-                        Visibility="Collapsed">
-                        <FontIcon FontSize="15" Glyph="&#xE90C;" />
-                    </Button>
+                <Grid x:Name="TitleLeftHeader">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
 
-                    <!--  Sidebar Toggle Button  -->
-                    <ToggleSplitButton
-                        x:Name="PaneToggleButton"
-                        Height="36"
-                        Margin="0,0,4,0"
-                        IsChecked="{x:Bind ViewModel.ShowSidebar, Mode=TwoWay}"
-                        ToolTipService.ToolTip="Toggle sidebar">
-                        <ToggleSplitButton.Flyout>
-                            <MenuFlyout x:Name="SidebarContextMenu" />
-                        </ToggleSplitButton.Flyout>
-                        <FontIcon
-                            FontFamily="Segoe MDL2 Assets"
-                            FontSize="16"
-                            Glyph="&#xE90C;" />
-                    </ToggleSplitButton>
-
-                    <!--  Profile Button  -->
-                    <Button
-                        x:Name="ProfileButton"
-                        Height="36"
-                        Margin="0,0,4,0"
-                        Padding="8,0"
-                        Click="ProfileButton_Click"
-                        ToolTipService.ToolTip="{x:Bind ViewModel.ActiveProfileName, Mode=OneWay}">
-                        <StackPanel Orientation="Horizontal" Spacing="4">
-                            <TextBlock
-                                VerticalAlignment="Center"
-                                FontFamily="Segoe UI Emoji"
-                                FontSize="14"
-                                Foreground="{x:Bind ViewModel.ActiveProfileIconForeground, Mode=OneWay}"
-                                Text="{x:Bind ViewModel.ActiveProfileDisplayIcon, Mode=OneWay}"
-                                Visibility="{x:Bind ViewModel.ProfileIconVisibility, Mode=OneWay}" />
-                            <TextBlock
-                                VerticalAlignment="Center"
-                                FontSize="12"
-                                Text="{x:Bind ViewModel.ActiveProfileName, Mode=OneWay}"
-                                Visibility="{x:Bind ViewModel.ProfileNameVisibility, Mode=OneWay}" />
-                        </StackPanel>
-                    </Button>
-
-                    <!--  Tab Group Switcher Button  -->
-                    <Button
-                        x:Name="TabGroupSwitcherButton"
-                        Height="36"
-                        Margin="0,0,4,0"
-                        Padding="8,0"
-                        Click="TabGroupSwitcherButton_Click"
-                        ToolTipService.ToolTip="Switch tab group">
-                        <StackPanel Orientation="Horizontal" Spacing="6">
+                    <!--  Left cluster: Sidebar toggle (+ classic Profile & Group switcher)  -->
+                    <StackPanel Grid.Column="0" Orientation="Horizontal">
+                        <!--  Sidebar layout: flat sidebar toggle  -->
+                        <Button
+                            x:Name="FlatSidebarToggleButton"
+                            Margin="6,0,2,0"
+                            AutomationProperties.Name="Toggle sidebar"
+                            Click="FlatSidebarToggle_Click"
+                            Style="{StaticResource OrionChromeIconButtonStyle}"
+                            ToolTipService.ToolTip="Toggle sidebar (Ctrl+B)"
+                            Visibility="Collapsed">
                             <FontIcon
-                                FontFamily="Segoe MDL2 Assets"
-                                FontSize="14"
-                                Glyph="&#xE8B7;" />
-                            <TextBlock
-                                VerticalAlignment="Center"
-                                FontSize="13"
-                                Text="{x:Bind ViewModel.ActiveGroupName, Mode=OneWay}" />
+                                FontFamily="{StaticResource OrionIconFont}"
+                                FontSize="16"
+                                Glyph="&#xEAB6;" />
+                        </Button>
+
+                        <!--  Classic Sidebar Toggle Button  -->
+                        <ToggleSplitButton
+                            x:Name="PaneToggleButton"
+                            Height="36"
+                            Margin="0,0,4,0"
+                            IsChecked="{x:Bind ViewModel.ShowSidebar, Mode=TwoWay}"
+                            ToolTipService.ToolTip="Toggle sidebar">
+                            <ToggleSplitButton.Flyout>
+                                <MenuFlyout x:Name="SidebarContextMenu" />
+                            </ToggleSplitButton.Flyout>
                             <FontIcon
-                                FontFamily="Segoe MDL2 Assets"
-                                FontSize="8"
-                                Glyph="&#xE70D;" />
-                        </StackPanel>
-                    </Button>
+                                FontFamily="{StaticResource OrionIconFont}"
+                                FontSize="16"
+                                Glyph="&#xEAB6;" />
+                        </ToggleSplitButton>
 
-                    <!--  Back Button  -->
-                    <Button
-                        x:Name="BackButton"
-                        Width="36"
-                        Height="36"
-                        Margin="0,0,4,0"
-                        Command="{x:Bind ViewModel.ActiveTabViewModel.GoBackCommand, Mode=OneWay}"
-                        Content="&#xE72B;"
-                        FontFamily="Segoe MDL2 Assets"
-                        ToolTipService.ToolTip="Back" />
+                        <!--  Profile Button (classic layout)  -->
+                        <Button
+                            x:Name="ProfileButton"
+                            Height="36"
+                            Margin="0,0,4,0"
+                            Padding="8,0"
+                            Click="ProfileButton_Click"
+                            ToolTipService.ToolTip="{x:Bind ViewModel.ActiveProfileName, Mode=OneWay}">
+                            <StackPanel Orientation="Horizontal" Spacing="4">
+                                <TextBlock
+                                    VerticalAlignment="Center"
+                                    FontFamily="Segoe UI Emoji"
+                                    FontSize="14"
+                                    Foreground="{x:Bind ViewModel.ActiveProfileIconForeground, Mode=OneWay}"
+                                    Text="{x:Bind ViewModel.ActiveProfileDisplayIcon, Mode=OneWay}"
+                                    Visibility="{x:Bind ViewModel.ProfileIconVisibility, Mode=OneWay}" />
+                                <TextBlock
+                                    VerticalAlignment="Center"
+                                    FontSize="12"
+                                    Text="{x:Bind ViewModel.ActiveProfileName, Mode=OneWay}"
+                                    Visibility="{x:Bind ViewModel.ProfileNameVisibility, Mode=OneWay}" />
+                            </StackPanel>
+                        </Button>
 
-                    <!--  Forward Button  -->
-                    <Button
-                        x:Name="ForwardButton"
-                        Width="36"
-                        Height="36"
-                        Margin="0,0,0,0"
-                        Command="{x:Bind ViewModel.ActiveTabViewModel.GoForwardCommand, Mode=OneWay}"
-                        Content="&#xE72A;"
-                        FontFamily="Segoe MDL2 Assets"
-                        ToolTipService.ToolTip="Forward" />
-                </StackPanel>
+                        <!--  Tab Group Switcher Button (classic layout)  -->
+                        <Button
+                            x:Name="TabGroupSwitcherButton"
+                            Height="36"
+                            Margin="0,0,4,0"
+                            Padding="8,0"
+                            Click="TabGroupSwitcherButton_Click"
+                            ToolTipService.ToolTip="Switch tab group">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <FontIcon
+                                    FontFamily="{StaticResource OrionIconFont}"
+                                    FontSize="14"
+                                    Glyph="&#xE0F6;" />
+                                <TextBlock
+                                    VerticalAlignment="Center"
+                                    FontSize="13"
+                                    Text="{x:Bind ViewModel.ActiveGroupName, Mode=OneWay}" />
+                                <FontIcon
+                                    FontFamily="{StaticResource OrionIconFont}"
+                                    FontSize="10"
+                                    Glyph="&#xE136;" />
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
+
+                    <!--  Navigation cluster: sits at the right edge of the sidebar header in sidebar mode  -->
+                    <StackPanel
+                        x:Name="TitleNavCluster"
+                        Grid.Column="2"
+                        Margin="0,0,6,0"
+                        Orientation="Horizontal"
+                        Spacing="2">
+                        <Button
+                            x:Name="BackButton"
+                            Width="30"
+                            Height="30"
+                            Command="{x:Bind ViewModel.ActiveTabViewModel.GoBackCommand, Mode=OneWay}"
+                            Content="&#xE058;"
+                            FontFamily="{StaticResource OrionIconFont}"
+                            ToolTipService.ToolTip="Back" />
+                        <Button
+                            x:Name="ForwardButton"
+                            Width="30"
+                            Height="30"
+                            Command="{x:Bind ViewModel.ActiveTabViewModel.GoForwardCommand, Mode=OneWay}"
+                            Content="&#xE06C;"
+                            FontFamily="{StaticResource OrionIconFont}"
+                            ToolTipService.ToolTip="Forward" />
+                        <Button
+                            x:Name="TopRefreshButton"
+                            Width="30"
+                            Height="30"
+                            Click="RefreshButton_Click"
+                            Content="&#xE036;"
+                            FontFamily="{StaticResource OrionIconFont}"
+                            IsEnabled="{x:Bind ViewModel.ActiveTabViewModel.HasNativeWebView, Mode=OneWay}"
+                            Style="{StaticResource OrionChromeIconButtonStyle}"
+                            ToolTipService.ToolTip="Reload"
+                            Visibility="Collapsed" />
+                    </StackPanel>
+                </Grid>
             </TitleBar.LeftHeader>
 
             <!--  Address Bar  -->
@@ -449,27 +483,90 @@
                                 Background="{ThemeResource OrionChromeFillBrush}"
                                 BorderBrush="{ThemeResource OrionChromeStrokeBrush}"
                                 BorderThickness="1"
-                                CornerRadius="4">
-                                <Grid>
+                                CornerRadius="4"
+                                Tapped="AddressPill_Tapped">
+                                <Grid Padding="4,0">
                                     <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
-                                    <!--  URL Input  -->
-                                    <TextBox
-                                        x:Name="AddressBarTextBox"
+                                    <!--  Sidebar layout: inline search / lock / settings icon  -->
+                                    <Button
+                                        x:Name="AddressInlineIconButton"
                                         Grid.Column="0"
+                                        Width="28"
+                                        Height="28"
+                                        Margin="2,0,2,0"
+                                        Padding="0"
                                         VerticalAlignment="Center"
                                         Background="Transparent"
                                         BorderThickness="0"
+                                        Click="AddressInlineIconButton_Click"
+                                        CornerRadius="6"
+                                        IsTabStop="False"
+                                        ToolTipService.ToolTip="Site settings"
+                                        Visibility="Collapsed">
+                                        <FontIcon
+                                            x:Name="AddressInlineIcon"
+                                            FontFamily="{StaticResource OrionIconFont}"
+                                            FontSize="14"
+                                            Foreground="{ThemeResource OrionTextTertiaryBrush}"
+                                            Glyph="&#xE30C;" />
+                                    </Button>
+
+                                    <!--  URL Input  -->
+                                    <TextBox
+                                        x:Name="AddressBarTextBox"
+                                        Grid.Column="1"
+                                        Padding="6,0"
+                                        VerticalAlignment="Center"
+                                        Background="Transparent"
+                                        BorderThickness="0"
+                                        FontSize="13.5"
                                         GotFocus="AddressBarTextBox_GotFocus"
                                         KeyDown="AddressBarTextBox_KeyDown"
+                                        LostFocus="AddressBarTextBox_LostFocus"
                                         PlaceholderText="Search or enter address"
-                                        PreviewKeyDown="AddressBarTextBox_PreviewKeyDown" />
-                                    <!--  Refresh Button  -->
+                                        PreviewKeyDown="AddressBarTextBox_PreviewKeyDown"
+                                        TextChanged="AddressBarTextBox_TextChanged">
+                                        <TextBox.Resources>
+                                            <SolidColorBrush x:Key="TextControlBackground" Color="Transparent" />
+                                            <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="Transparent" />
+                                            <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="Transparent" />
+                                            <SolidColorBrush x:Key="TextControlBorderBrush" Color="Transparent" />
+                                            <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="Transparent" />
+                                            <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="Transparent" />
+                                            <Thickness x:Key="TextControlBorderThemeThicknessFocused">0</Thickness>
+                                        </TextBox.Resources>
+                                    </TextBox>
+
+                                    <!--  Sidebar layout: formatted host + muted /path display when unfocused  -->
+                                    <Grid
+                                        x:Name="AddressDisplayOverlay"
+                                        Grid.Column="1"
+                                        Padding="4,0,8,0"
+                                        VerticalAlignment="Center"
+                                        IsHitTestVisible="False"
+                                        Visibility="Collapsed">
+                                        <TextBlock
+                                            FontSize="13.5"
+                                            MaxLines="1"
+                                            TextTrimming="CharacterEllipsis">
+                                            <Run
+                                                x:Name="AddressPrimaryRun"
+                                                FontWeight="SemiBold"
+                                                Foreground="{ThemeResource OrionTextPrimaryBrush}" />
+                                            <Run
+                                                x:Name="AddressSecondaryRun"
+                                                Foreground="{ThemeResource OrionTextTertiaryBrush}" />
+                                        </TextBlock>
+                                    </Grid>
+
+                                    <!--  Refresh Button (classic layout)  -->
                                     <Button
                                         x:Name="RefreshButton"
-                                        Grid.Column="1"
+                                        Grid.Column="2"
                                         Width="30"
                                         Height="30"
                                         Padding="0"
@@ -479,9 +576,9 @@
                                         IsEnabled="{x:Bind ViewModel.ActiveTabViewModel.HasNativeWebView, Mode=OneWay}"
                                         ToolTipService.ToolTip="Refresh">
                                         <FontIcon
-                                            FontFamily="Segoe MDL2 Assets"
-                                            FontSize="12"
-                                            Glyph="&#xE72C;" />
+                                            FontFamily="{StaticResource OrionIconFont}"
+                                            FontSize="13"
+                                            Glyph="&#xE036;" />
                                     </Button>
                                 </Grid>
                             </Border>
@@ -493,12 +590,11 @@
                         x:Name="PageTitleText"
                         Grid.Column="0"
                         Grid.ColumnSpan="2"
-                        Margin="12,0"
+                        Margin="4,0,12,0"
                         VerticalAlignment="Center"
-                        FontSize="13"
-                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                        FontSize="12.5"
+                        Foreground="{ThemeResource OrionTextTertiaryBrush}"
                         IsHitTestVisible="False"
-                        Text="{x:Bind ViewModel.ActiveTab.Title, Mode=OneWay, FallbackValue=''}"
                         TextTrimming="CharacterEllipsis"
                         Visibility="Collapsed" />
 
@@ -506,25 +602,39 @@
                     <StackPanel
                         x:Name="TitleTrailingButtons"
                         Grid.Column="2"
-                        Orientation="Horizontal">
+                        Orientation="Horizontal"
+                        Spacing="2">
                         <!--  Bookmark Button  -->
                         <Button
                             x:Name="TitleBookmarkButton"
-                            Width="36"
-                            Height="36"
+                            Width="32"
+                            Height="32"
                             Background="Transparent"
                             BorderThickness="0"
                             Click="BookmarkButton_Click"
-                            FontFamily="Segoe MDL2 Assets"
-                            FontSize="16"
                             ToolTipService.ToolTip="Bookmark this page">
                             <FontIcon
-                                FontFamily="Segoe MDL2 Assets"
-                                FontSize="14"
-                                Glyph="&#xE734;" />
+                                FontFamily="{StaticResource OrionIconFont}"
+                                FontSize="15"
+                                Glyph="&#xE46A;" />
                         </Button>
 
-                        <!--  New Tab Button  -->
+                        <!--  Copy Link Button (sidebar layout)  -->
+                        <Button
+                            x:Name="TitleCopyLinkButton"
+                            Width="32"
+                            Height="32"
+                            Click="CopyLinkButton_Click"
+                            Style="{StaticResource OrionChromeIconButtonStyle}"
+                            ToolTipService.ToolTip="Copy page link"
+                            Visibility="Collapsed">
+                            <FontIcon
+                                FontFamily="{StaticResource OrionIconFont}"
+                                FontSize="15"
+                                Glyph="&#xE2E6;" />
+                        </Button>
+
+                        <!--  New Tab Button (classic layout)  -->
                         <Button
                             x:Name="TitleNewTabButton"
                             Width="36"
@@ -532,16 +642,14 @@
                             Background="Transparent"
                             BorderThickness="0"
                             Click="NewTab_Click"
-                            FontFamily="Segoe MDL2 Assets"
-                            FontSize="16"
                             ToolTipService.ToolTip="New tab">
                             <FontIcon
-                                FontFamily="Segoe MDL2 Assets"
-                                FontSize="14"
-                                Glyph="&#xE710;" />
+                                FontFamily="{StaticResource OrionIconFont}"
+                                FontSize="15"
+                                Glyph="&#xE3D4;" />
                         </Button>
 
-                        <!--  History Button  -->
+                        <!--  History Button (classic layout)  -->
                         <Button
                             x:Name="TitleHistoryButton"
                             Width="36"
@@ -549,13 +657,11 @@
                             Background="Transparent"
                             BorderThickness="0"
                             Click="SidebarHistory_Click"
-                            FontFamily="Segoe MDL2 Assets"
-                            FontSize="16"
                             ToolTipService.ToolTip="History">
                             <FontIcon
-                                FontFamily="Segoe MDL2 Assets"
-                                FontSize="14"
-                                Glyph="&#xE81C;" />
+                                FontFamily="{StaticResource OrionIconFont}"
+                                FontSize="15"
+                                Glyph="&#xE1A0;" />
                         </Button>
                     </StackPanel>
 
@@ -605,18 +711,17 @@
                     <!--  Downloads Button  -->
                     <Button
                         x:Name="DownloadsButton"
-                        Width="36"
-                        Height="36"
-                        Margin="8,0,4,0"
+                        Width="32"
+                        Height="32"
+                        Margin="4,0,2,0"
                         Click="DownloadsButton_Click"
-                        FontFamily="Segoe MDL2 Assets"
                         ToolTipService.ToolTip="Downloads">
                         <Grid>
                             <FontIcon
                                 x:Name="DownloadsIcon"
-                                FontFamily="Segoe MDL2 Assets"
-                                FontSize="14"
-                                Glyph="&#xE896;" />
+                                FontFamily="{StaticResource OrionIconFont}"
+                                FontSize="15"
+                                Glyph="&#xE20C;" />
                             <TextBlock
                                 x:Name="DownloadProgressText"
                                 HorizontalAlignment="Center"
@@ -632,45 +737,42 @@
                     <!--  Extensions Button  -->
                     <Button
                         x:Name="ExtensionsButton"
-                        Width="36"
-                        Height="36"
-                        Margin="0,0,4,0"
+                        Width="32"
+                        Height="32"
+                        Margin="0,0,2,0"
                         Click="ExtensionsButton_Click"
-                        FontFamily="Segoe MDL2 Assets"
                         ToolTipService.ToolTip="Extensions">
                         <FontIcon
-                            FontFamily="Segoe MDL2 Assets"
-                            FontSize="14"
-                            Glyph="&#xE74C;" />
+                            FontFamily="{StaticResource OrionIconFont}"
+                            FontSize="15"
+                            Glyph="&#xE596;" />
                     </Button>
 
                     <!--  Tab Overview Button  -->
                     <Button
                         x:Name="TabOverviewButton"
-                        Width="36"
-                        Height="36"
-                        Margin="0,0,4,0"
+                        Width="32"
+                        Height="32"
+                        Margin="0,0,2,0"
                         Click="TabOverviewButton_Click"
-                        FontFamily="Segoe MDL2 Assets"
                         ToolTipService.ToolTip="Tab overview">
                         <FontIcon
-                            FontFamily="Segoe MDL2 Assets"
-                            FontSize="14"
-                            Glyph="&#xF0E2;" />
+                            FontFamily="{StaticResource OrionIconFont}"
+                            FontSize="15"
+                            Glyph="&#xE464;" />
                     </Button>
 
                     <!--  Menu Button  -->
                     <Button
                         x:Name="MenuButton"
-                        Width="36"
-                        Height="36"
-                        Margin="0,0,0,0"
-                        FontFamily="Segoe MDL2 Assets"
+                        Width="32"
+                        Height="32"
+                        Margin="0,0,4,0"
                         ToolTipService.ToolTip="Menu">
                         <FontIcon
-                            FontFamily="Segoe MDL2 Assets"
-                            FontSize="14"
-                            Glyph="&#xE700;" />
+                            FontFamily="{StaticResource OrionIconFont}"
+                            FontSize="15"
+                            Glyph="&#xE2F0;" />
                     </Button>
                 </StackPanel>
             </TitleBar.RightHeader>
@@ -681,7 +783,7 @@
             Grid.Row="1"
             DisplayMode="Inline"
             IsPaneOpen="{x:Bind ViewModel.ShowSidebar, Mode=TwoWay}"
-            OpenPaneLength="280"
+            OpenPaneLength="260"
             PaneClosed="SplitView_PaneClosed"
             PaneOpened="SplitView_PaneOpened"
             PanePlacement="Left">
@@ -884,30 +986,22 @@
                     <StackPanel
                         x:Name="SidebarPaneHeader"
                         Grid.Row="0"
-                        Padding="0,8,0,0"
+                        Padding="0,4,0,4"
                         Spacing="8">
                         <!--  Sidebar layout: the address cluster is moved here in code  -->
                         <Border
                             x:Name="SidebarAddressHost"
-                            Margin="8,0"
+                            Margin="10,0"
                             Visibility="Collapsed" />
 
-                        <!--  Sidebar layout: favourites (bookmarks-bar sites as tiles)  -->
-                        <VariableSizedWrapGrid
+                        <!--  Sidebar layout: 4x2 uniform grid of favourite tiles  -->
+                        <Grid
                             x:Name="FavoritesPanel"
-                            Margin="8,2,8,2"
+                            Margin="10,2,10,0"
                             HorizontalAlignment="Stretch"
-                            ItemHeight="50"
-                            ItemWidth="63"
-                            MaximumRowsOrColumns="4"
-                            Orientation="Horizontal"
-                            Visibility="Collapsed">
-                            <VariableSizedWrapGrid.ChildrenTransitions>
-                                <TransitionCollection>
-                                    <EntranceThemeTransition IsStaggeringEnabled="True" />
-                                </TransitionCollection>
-                            </VariableSizedWrapGrid.ChildrenTransitions>
-                        </VariableSizedWrapGrid>
+                            ColumnSpacing="6"
+                            RowSpacing="6"
+                            Visibility="Collapsed" />
                         <!--  Sidebar Header (shows group name, "Tab Groups", or "Bookmarks")  -->
                         <Grid x:Name="SidebarTitleRow" Padding="8,0">
                             <Grid.ColumnDefinitions>
@@ -1014,16 +1108,29 @@
                             <!--  Tabs panel (vertical tabs + group buttons)  -->
                             <ScrollViewer
                                 x:Name="VerticalTabScrollViewer"
-                                Padding="4,0"
+                                Padding="6,0"
                                 HorizontalScrollBarVisibility="Disabled"
                                 VerticalScrollBarVisibility="Auto"
                                 Visibility="{x:Bind ViewModel.SidebarTabsModeVisibility, Mode=OneWay}">
-                                <StackPanel Orientation="Vertical" Spacing="4">
+                                <StackPanel Orientation="Vertical" Spacing="2">
+                                    <!--  Sidebar layout: "Pinned" section above Today  -->
+                                    <StackPanel
+                                        x:Name="PinnedSection"
+                                        Margin="0,6,0,2"
+                                        Spacing="2"
+                                        Visibility="Collapsed">
+                                        <TextBlock
+                                            Margin="8,0,0,4"
+                                            Style="{StaticResource OrionSectionLabelStyle}"
+                                            Text="Pinned" />
+                                        <StackPanel x:Name="PinnedTabsPanel" Spacing="1" />
+                                    </StackPanel>
+
                                     <!--  Sidebar layout: "Today" divider above the tab tree  -->
                                     <Grid
                                         x:Name="TodayDivider"
-                                        Margin="6,6,6,2"
-                                        ColumnSpacing="8"
+                                        Margin="6,8,6,4"
+                                        ColumnSpacing="10"
                                         Visibility="Collapsed">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*" />
@@ -1044,6 +1151,47 @@
                                             VerticalAlignment="Center"
                                             Fill="{ThemeResource OrionDividerBrush}" />
                                     </Grid>
+
+                                    <!--  Sidebar layout: "+ New tab    Ctrl+T" inline row below Today  -->
+                                    <Button
+                                        x:Name="SidebarInlineNewTabButton"
+                                        Height="34"
+                                        Margin="2,0,2,2"
+                                        Padding="10,0,10,0"
+                                        HorizontalAlignment="Stretch"
+                                        HorizontalContentAlignment="Stretch"
+                                        Click="SidebarInlineNewTab_Click"
+                                        CornerRadius="8"
+                                        Foreground="{ThemeResource OrionTextSecondaryBrush}"
+                                        Style="{StaticResource SidebarNavButtonStyle}"
+                                        Visibility="Collapsed">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <FontIcon
+                                                Width="19"
+                                                Margin="0,0,10,0"
+                                                VerticalAlignment="Center"
+                                                FontFamily="{StaticResource OrionIconFont}"
+                                                FontSize="14"
+                                                Glyph="&#xE3D4;" />
+                                            <TextBlock
+                                                Grid.Column="1"
+                                                VerticalAlignment="Center"
+                                                FontSize="13"
+                                                Text="New tab" />
+                                            <TextBlock
+                                                Grid.Column="2"
+                                                VerticalAlignment="Center"
+                                                FontSize="11.5"
+                                                Foreground="{ThemeResource OrionTextTertiaryBrush}"
+                                                Text="Ctrl+T" />
+                                        </Grid>
+                                    </Button>
+
                                     <!--  Vertical tabs (visible in vertical mode)  -->
                                     <TreeView
                                         x:Name="VerticalTabStrip"
@@ -1068,54 +1216,48 @@
                                                     RightTapped="VerticalTab_RightTapped">
                                                     <Grid
                                                         Height="34"
-                                                        Padding="0,0"
+                                                        Margin="{x:Bind VerticalTabContentMargin, Mode=OneWay}"
+                                                        Padding="0,0,4,0"
                                                         CornerRadius="8">
                                                         <Grid.ColumnDefinitions>
                                                             <ColumnDefinition Width="Auto" />
                                                             <ColumnDefinition Width="*" />
                                                             <ColumnDefinition Width="Auto" />
                                                         </Grid.ColumnDefinitions>
-                                                        <Grid.RowDefinitions>
-                                                            <RowDefinition Height="Auto" />
-                                                            <RowDefinition Height="Auto" />
-                                                        </Grid.RowDefinitions>
-                                                        <!--  Favicon  -->
+                                                        <!--  Coloured rounded-square site badge / favicon  -->
                                                         <Border
-                                                            Grid.RowSpan="2"
-                                                            Width="20"
-                                                            Height="20"
+                                                            Width="19"
+                                                            Height="19"
                                                             Margin="0,0,10,0"
                                                             VerticalAlignment="Center"
-                                                            Background="Transparent"
-                                                            CornerRadius="4"
+                                                            Background="{x:Bind SiteBadgeBrush, Mode=OneWay}"
+                                                            CornerRadius="5"
                                                             Visibility="{x:Bind FaviconVisibility, Mode=OneWay}">
                                                             <Grid>
                                                                 <TextBlock
                                                                     HorizontalAlignment="Center"
                                                                     VerticalAlignment="Center"
-                                                                    FontFamily="Segoe MDL2 Assets"
-                                                                    FontSize="10"
-                                                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                                                    Text="&#xE71B;"
-                                                                    Visibility="{x:Bind FaviconImageVisibility, Mode=OneWay}" />
+                                                                    FontSize="10.5"
+                                                                    FontWeight="Bold"
+                                                                    Foreground="#FFFFFFFF"
+                                                                    Text="{x:Bind SiteBadgeText, Mode=OneWay}"
+                                                                    Visibility="{x:Bind SiteBadgeTextVisibility, Mode=OneWay}" />
                                                                 <Image
-                                                                    Width="16"
-                                                                    Height="16"
+                                                                    Width="14"
+                                                                    Height="14"
                                                                     HorizontalAlignment="Center"
                                                                     VerticalAlignment="Center"
                                                                     Source="{x:Bind FaviconImage, Mode=OneWay}"
                                                                     Stretch="UniformToFill"
-                                                                    Visibility="{x:Bind FaviconImageVisibility, Mode=OneWay}" />
+                                                                    Visibility="{x:Bind SiteFaviconVisibility, Mode=OneWay}" />
                                                                 <ProgressRing
-                                                                    Width="16"
-                                                                    Height="16"
+                                                                    Width="13"
+                                                                    Height="13"
                                                                     IsActive="{x:Bind ShowsLoadingIndicator, Mode=OneWay}" />
                                                             </Grid>
                                                         </Border>
                                                         <!--  Title  -->
                                                         <TextBlock
-                                                            Grid.Row="0"
-                                                            Grid.RowSpan="2"
                                                             Grid.Column="1"
                                                             VerticalAlignment="Center"
                                                             FontSize="13"
@@ -1123,29 +1265,24 @@
                                                             Text="{x:Bind Title, Mode=OneWay}"
                                                             TextTrimming="CharacterEllipsis"
                                                             Visibility="{x:Bind TitleVisibility, Mode=OneWay}" />
-                                                        <!--  URL  -->
-                                                        <!--
-                                                    <TextBlock
-                                                        Grid.Row="1"
-                                                        Grid.Column="1"
-                                                        VerticalAlignment="Center"
-                                                        FontSize="11"
-                                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                                        Text="{x:Bind Url, Mode=OneWay}"
-                                                        TextTrimming="CharacterEllipsis" />-->
-                                                        <!--  Close button (hidden for pinned tabs)  -->
+                                                        <!--  Hover-only close button  -->
                                                         <Button
-                                                            Grid.RowSpan="2"
                                                             Grid.Column="2"
-                                                            Width="20"
-                                                            Height="20"
+                                                            Width="22"
+                                                            Height="22"
                                                             Padding="0"
                                                             VerticalAlignment="Center"
+                                                            Background="Transparent"
+                                                            BorderThickness="0"
                                                             Click="VerticalTabClose_Click"
-                                                            CornerRadius="4"
+                                                            CornerRadius="5"
                                                             Tag="{x:Bind}"
-                                                            Visibility="{x:Bind CloseButtonVisibility, Mode=OneWay}">
-                                                            <FontIcon FontSize="10" Glyph="&#xE711;" />
+                                                            Visibility="{x:Bind HoverCloseButtonVisibility, Mode=OneWay}">
+                                                            <FontIcon
+                                                                FontFamily="{StaticResource OrionIconFont}"
+                                                                FontSize="11"
+                                                                Glyph="&#xE4F6;"
+                                                                Opacity="0.7" />
                                                         </Button>
                                                     </Grid>
                                                 </TreeViewItem>
@@ -1318,25 +1455,66 @@
                         </Button>
                     </StackPanel>
 
-                    <!--  Footer Navigation Items (populated programmatically from SidebarPage enum)  -->
-                    <Grid Grid.Row="3" Padding="8,4,8,10">
+                    <!--  Footer Navigation Items  -->
+                    <Grid
+                        x:Name="SidebarFooterGrid"
+                        Grid.Row="3"
+                        Padding="10,4,10,10"
+                        ContextFlyout="{x:Bind SidebarContextMenu}">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
+
+                        <!--  Classic layout: all sidebar page buttons  -->
                         <StackPanel
                             x:Name="SidebarNavButtons"
+                            Grid.ColumnSpan="3"
                             Orientation="Horizontal"
                             Spacing="2" />
-                        <!--  Sidebar layout: one dot per space (tab group), filled in code  -->
+
+                        <!--  Sidebar layout: Downloads (left), Space dots (center), Settings (right)  -->
+                        <Button
+                            x:Name="SidebarDownloadsFooterButton"
+                            Grid.Column="0"
+                            Width="30"
+                            Height="30"
+                            AutomationProperties.Name="Downloads"
+                            Click="DownloadsButton_Click"
+                            Style="{StaticResource OrionChromeIconButtonStyle}"
+                            ToolTipService.ToolTip="Downloads (Ctrl+J)"
+                            Visibility="Collapsed">
+                            <FontIcon
+                                FontFamily="{StaticResource OrionIconFont}"
+                                FontSize="15"
+                                Glyph="&#xE20C;" />
+                        </Button>
+
                         <StackPanel
                             x:Name="SpaceDotsPanel"
                             Grid.Column="1"
-                            HorizontalAlignment="Right"
+                            HorizontalAlignment="Center"
                             VerticalAlignment="Center"
                             Orientation="Horizontal"
                             Spacing="2"
                             Visibility="Collapsed" />
+
+                        <Button
+                            x:Name="SidebarSettingsFooterButton"
+                            Grid.Column="2"
+                            Width="30"
+                            Height="30"
+                            AutomationProperties.Name="Settings"
+                            Click="SidebarSettingsFooter_Click"
+                            Style="{StaticResource OrionChromeIconButtonStyle}"
+                            ToolTipService.ToolTip="Settings (Ctrl+,)"
+                            Visibility="Collapsed">
+                            <FontIcon
+                                FontFamily="{StaticResource OrionIconFont}"
+                                FontSize="15"
+                                Glyph="&#xE270;" />
+                        </Button>
                     </Grid>
                 </Grid>
             </SplitView.Pane>

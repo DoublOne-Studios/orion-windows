@@ -26,12 +26,12 @@ namespace Orion
 
         public static string Glyph(this SidebarPage page) => page switch
         {
-            SidebarPage.not_set => "\uE8A5",
-            SidebarPage.windows => "\uE8B7",
-            SidebarPage.tabs => "\uE7C3",
-            SidebarPage.bookmarks => "\uE734",
-            SidebarPage.reading_list => "\uE736",
-            _ => "\uE8A5",
+            SidebarPage.not_set => PhosphorIcons.File,
+            SidebarPage.windows => PhosphorIcons.Browsers,
+            SidebarPage.tabs => PhosphorIcons.Tabs,
+            SidebarPage.bookmarks => PhosphorIcons.Star,
+            SidebarPage.reading_list => PhosphorIcons.BookOpen,
+            _ => PhosphorIcons.File,
         };
     }
 
@@ -842,7 +842,7 @@ namespace Orion
 
         private static string? InternalPageTitle(string url)
         {
-            if (url.StartsWith("orion://newtab")) return "Start Page";
+            if (url.StartsWith("orion://newtab")) return "New tab";
             if (url.StartsWith("orion://settings")) return "Settings";
             if (url.StartsWith("orion://downloads")) return "Downloads";
             return null;

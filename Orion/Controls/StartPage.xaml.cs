@@ -60,9 +60,20 @@ namespace Orion
         // Refresh
         // ------------------------------------------------------------------
 
+        private static readonly (string Title, string Url)[] DefaultStarterSites =
+        [
+            ("Kagi", "https://kagi.com/"),
+            ("GitHub", "https://github.com/"),
+            ("Wikipedia", "https://en.wikipedia.org/"),
+            ("Hacker News", "https://news.ycombinator.com/"),
+            ("MDN", "https://developer.mozilla.org/"),
+            ("Orion", "https://doubl.one/orion"),
+            ("WinUI", "https://learn.microsoft.com/windows/apps/winui/"),
+            ("Lobsters", "https://lobste.rs/"),
+        ];
+
         private void Refresh()
         {
-            GreetingText.Text = GreetingFor(DateTime.Now);
             long profileId = OrionBackend.GetCurrentProfileId();
 
             List<HistoryEntry> history = [];
@@ -126,6 +137,12 @@ namespace Orion
                 HistoryEntry latest = group.First();
                 Uri uri = new(latest.Address);
                 sites.Add(new SiteItem(ShortSiteName(group.Key), $"{uri.Scheme}://{uri.Host}/"));
+            }
+
+            if (sites.Count == 0)
+            {
+                foreach ((string title, string url) in DefaultStarterSites)
+                    sites.Add(new SiteItem(title, url));
             }
 
             return sites.Take(MaxFavorites).ToList();
@@ -236,15 +253,16 @@ namespace Orion
 
         private Button CreateListRow(string title, string meta, string url, bool thumbnail)
         {
-            FrameworkElement icon = CreateSiteIcon(title, url, 20, 5, 10);
+            FrameworkElement icon = CreateSiteIcon(title, url, 20, 5, 10.5);
             FrameworkElement leading = thumbnail
                 ? new Border
                 {
-                    Width = 56,
-                    Height = 44,
+                    Width = 52,
+                    Height = 38,
                     CornerRadius = new CornerRadius(8),
                     Background = new SolidColorBrush(Thumb(HostOf(url))),
-                    Child = icon,
+                    BorderBrush = ThemeBrush("StartPageTileStrokeBrush"),
+                    BorderThickness = new Thickness(1),
                 }
                 : icon;
 
@@ -306,7 +324,6 @@ namespace Orion
         /// </summary>
         private static FrameworkElement CreateSiteIcon(string title, string url, double size, double radius, double fontSize)
         {
-            string host = HostOf(url);
             var badge = new Border
             {
                 Width = size,
@@ -314,10 +331,10 @@ namespace Orion
                 CornerRadius = new CornerRadius(radius),
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center,
-                Background = new SolidColorBrush(BadgeColors[StableHash(host) % BadgeColors.Length]),
+                Background = SiteBadges.BrushFor(url, title),
                 Child = new TextBlock
                 {
-                    Text = Initial(title, host),
+                    Text = SiteBadges.InitialFor(title, url),
                     FontSize = fontSize,
                     FontWeight = Microsoft.UI.Text.FontWeights.Bold,
                     Foreground = new SolidColorBrush(Microsoft.UI.Colors.White),
@@ -327,8 +344,8 @@ namespace Orion
             };
             var image = new Image
             {
-                Width = size,
-                Height = size,
+                Width = Math.Round(size * 0.68),
+                Height = Math.Round(size * 0.68),
                 Stretch = Stretch.Uniform,
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center,
@@ -351,7 +368,9 @@ namespace Orion
                 if (source == null)
                     return;
                 image.Source = source;
-                badge.Visibility = Visibility.Collapsed;
+                if (badge.Child is UIElement letter)
+                    letter.Visibility = Visibility.Collapsed;
+                badge.Background = new SolidColorBrush(Color.FromArgb(0x28, 0xFF, 0xFF, 0xFF));
             }
             catch (Exception ex)
             {

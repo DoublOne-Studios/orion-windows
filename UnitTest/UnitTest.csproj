@@ -42,6 +42,8 @@
              Link="Models/%(Filename)%(Extension)" />
     <Compile Include="../Orion/ViewModels/*.cs" Link="ViewModels/%(Filename)%(Extension)" />
     <Compile Include="../Orion/Adapters/*.cs"   Link="Adapters/%(Filename)%(Extension)" />
+    <Compile Include="../Orion/Utilities/PhosphorIcons.cs;../Orion/Utilities/SiteBadges.cs;../Orion/Utilities/SpaceColors.cs"
+             Link="Utilities/%(Filename)%(Extension)" />
     <Compile Include="../Orion/Interop/Generated/NativeTypes.cs" Link="Generated/NativeTypes.cs" />
   </ItemGroup>
 </Project>

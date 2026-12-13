@@ -20,6 +20,7 @@ namespace Orion
         OpenAddress,
         SearchWeb,
         NewTab,
+        NewTabInSpace,
         NewWindow,
         ReopenClosedTab,
         Settings,
@@ -50,6 +51,12 @@ namespace Orion
 
         /// <summary>Dim right-aligned text: an action's shortcut, a tab's group name.</summary>
         public string Detail { get; init; } = "";
+
+        /// <summary>Optional subtitle override (e.g. "host · yesterday" or "Bookmarks › Travel").</summary>
+        public string Subtitle { get; init; } = "";
+
+        /// <summary>Optional space dot colour for NewTabInSpace actions.</summary>
+        public Windows.UI.Color? DotColor { get; init; }
 
         /// <summary>History visits folded into this entry by PrepareHistory.</summary>
         public int Visits { get; init; } = 1;
@@ -91,11 +98,12 @@ namespace Orion
         public const int DefaultMaxTotal = 12;
 
         public const int OpenAddressScore = 100;
-        public const int SearchWebScore = 30;
-        public const int SearchWebScoreForAddress = 20;
+        public const int SearchWebScore = 8;
+        public const int SearchWebScoreForAddress = 6;
+        public const int SpaceFallbackActionScore = 5;
 
-        private const int TabBonus = 8;
-        private const int BookmarkBonus = 6;
+        private const int TabBonus = 10;
+        private const int BookmarkBonus = 7;
         private const int MaxVisitBonus = 6;
         private const int TitleStartsWithQueryBonus = 25;
         private const int HostStartsWithQueryBonus = 30;
@@ -162,11 +170,12 @@ namespace Orion
         /// Folds raw visits (most recent first) into one candidate per page,
         /// keeping the most recent title and counting visits.
         /// </summary>
-        public static List<CommandPaletteCandidate> PrepareHistory(IEnumerable<(string Title, string Url)> visits)
+        public static List<CommandPaletteCandidate> PrepareHistory(
+            IEnumerable<(string Title, string Url, string RelativeWhen)> visits)
         {
             var result = new List<CommandPaletteCandidate>();
             var indexByKey = new Dictionary<string, int>();
-            foreach ((string title, string url) in visits)
+            foreach ((string title, string url, string when) in visits)
             {
                 if (IsBlankPage(url))
                     continue;
@@ -177,11 +186,20 @@ namespace Orion
                     continue;
                 }
                 indexByKey[key] = result.Count;
+                string host = SiteBadges.HostOf(url);
+                string baseSub = host.Length > 0 ? host : DisplayUrl(url);
+                string subtitle = when.Length > 0 ? $"{baseSub} · {when}" : baseSub;
                 result.Add(new CommandPaletteCandidate(CommandPaletteKind.History,
-                    string.IsNullOrWhiteSpace(title) ? DisplayUrl(url) : title, url));
+                    string.IsNullOrWhiteSpace(title) ? DisplayUrl(url) : title, url)
+                {
+                    Subtitle = subtitle,
+                });
             }
             return result;
         }
+
+        public static List<CommandPaletteCandidate> PrepareHistory(IEnumerable<(string Title, string Url)> visits) =>
+            PrepareHistory(visits.Select(v => (v.Title, v.Url, "")));
 
         public static IReadOnlyList<CommandPaletteGroupResult> Rank(
             string query,
@@ -279,18 +297,29 @@ namespace Orion
                         MainWindowViewModel.NormalizeUrl(query, options.SearchUrlTemplate))
                     {
                         Action = CommandPaletteAction.OpenAddress,
-                        Glyph = "",
+                        Glyph = PhosphorIcons.GlobeSimple,
                     },
                     OpenAddressScore));
             }
+            actionMatches.AddRange(Top(actions, query, tokens, perGroup, exclude: null));
             actionMatches.Add(new CommandPaletteMatch(
-                new CommandPaletteCandidate(CommandPaletteKind.Action, query, SearchUrl(query, options.SearchUrlTemplate))
+                new CommandPaletteCandidate(CommandPaletteKind.Action, $"Search the web for \u201c{query}\u201d",
+                    SearchUrl(query, options.SearchUrlTemplate))
                 {
                     Action = CommandPaletteAction.SearchWeb,
-                    Glyph = "",
+                    Glyph = PhosphorIcons.MagnifyingGlass,
                 },
                 isAddress ? SearchWebScoreForAddress : SearchWebScore));
-            actionMatches.AddRange(Top(actions, query, tokens, perGroup, exclude: null));
+
+            // Keep an "Open a new tab in <space>" companion under Actions, like the prototype board.
+            foreach (CommandPaletteCandidate spaceAction in actions.Where(a => a.Action == CommandPaletteAction.NewTabInSpace))
+            {
+                if (actionMatches.All(m => !ReferenceEquals(m.Candidate, spaceAction)))
+                {
+                    actionMatches.Add(new CommandPaletteMatch(spaceAction, SpaceFallbackActionScore));
+                    break;
+                }
+            }
             actionMatches = [.. actionMatches.OrderByDescending(m => m.Score).Take(perGroup)];
 
             var groups = new List<CommandPaletteGroupResult>
@@ -300,11 +329,19 @@ namespace Orion
                 new(CommandPaletteKind.Bookmark, bookmarkMatches),
                 new(CommandPaletteKind.Action, actionMatches),
             };
-            // OrderBy is stable: ties keep the canonical group order.
+            int BestNonFallbackScore() => Math.Max(
+                tabMatches.Count > 0 ? tabMatches[0].Score : 0,
+                Math.Max(
+                    historyMatches.Count > 0 ? historyMatches[0].Score : 0,
+                    bookmarkMatches.Count > 0 ? bookmarkMatches[0].Score : 0));
+
+            bool actionsLead = actionMatches.Count > 0
+                && actionMatches[0].Candidate.Action is not (CommandPaletteAction.SearchWeb or CommandPaletteAction.NewTabInSpace)
+                && actionMatches[0].Score >= BestNonFallbackScore();
+
             return [.. groups
                 .Where(g => g.Matches.Count > 0)
-                .OrderByDescending(g => g.Matches[0].Score)
-                .ThenBy(g => Array.IndexOf(CanonicalOrder, g.Kind))];
+                .OrderBy(g => actionsLead && g.Kind == CommandPaletteKind.Action ? -1 : Array.IndexOf(CanonicalOrder, g.Kind))];
         }
 
         private static List<CommandPaletteMatch> Top(
@@ -371,22 +408,22 @@ namespace Orion
             int best = 0;
             int wordStart = WordPrefixIndex(title, token);
             if (wordStart == 0)
-                best = 30;
+                best = 36;
             else if (wordStart > 0)
-                best = 24;
+                best = 28;
             else if (token.Length >= 2 && title.Contains(token, StringComparison.OrdinalIgnoreCase))
-                best = 10;
+                best = 16;
 
             if (host.Length > 0)
             {
                 if (host.StartsWith(token, StringComparison.Ordinal))
-                    best = Math.Max(best, 30);
+                    best = Math.Max(best, 34);
                 else if (host.Contains("." + token, StringComparison.Ordinal))
-                    best = Math.Max(best, 22);
+                    best = Math.Max(best, 24);
                 else if (token.Length >= 2 && host.Contains(token, StringComparison.Ordinal))
-                    best = Math.Max(best, 12);
+                    best = Math.Max(best, 14);
                 else if (token.Length >= 3 && rest.Contains(token, StringComparison.Ordinal))
-                    best = Math.Max(best, 6);
+                    best = Math.Max(best, 8);
             }
             return best;
         }

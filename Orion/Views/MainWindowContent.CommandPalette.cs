@@ -71,12 +71,18 @@ namespace Orion
                 try
                 {
                     long profileId = ViewModel.ActiveProfileId;
+                    DateTime now = DateTime.Now;
                     List<CommandPaletteCandidate> history = CommandPaletteSearch.PrepareHistory(
                         OrionBackend.GetHistoryForMenu(profileId, CommandPaletteHistoryLimit)
-                            .Select(h => (h.Website, h.Address)));
+                            .Select(h => (h.Website, h.Address, StartPage.RelativeTime(h.VisitedAt, now))));
+                    Dictionary<long, BookmarkEntry> folders = OrionBackend.GetBookmarkFolders(profileId)
+                        .ToDictionary(f => f.Id);
                     List<CommandPaletteCandidate> bookmarks = [.. OrionBackend.GetBookmarks(profileId)
                         .Where(b => !b.IsFolder && b.Url.Length > 0)
-                        .Select(b => new CommandPaletteCandidate(CommandPaletteKind.Bookmark, b.Title, b.Url))];
+                        .Select(b => new CommandPaletteCandidate(CommandPaletteKind.Bookmark, b.Title, b.Url)
+                        {
+                            Subtitle = FormatBookmarkLocation(b, folders),
+                        })];
                     _commandPaletteViewModel.SetLibrary(history, bookmarks);
                 }
                 catch (Exception ex)
@@ -86,13 +92,29 @@ namespace Orion
             });
         }
 
-        /// <summary>The space (profile) colour, or the default violet for emoji profile icons.</summary>
+        /// <summary>The active space colour, falling back to the profile colour or default violet.</summary>
         private Windows.UI.Color CommandPaletteAccent()
         {
+            if (IsSidebarLayout && ViewModel.ActiveGroup is { } activeGroup)
+                return SpaceColors.For(activeGroup.Model.Id);
             Windows.UI.Color color = ViewModel.ActiveProfile.IconForeground is SolidColorBrush brush
                 ? brush.Color
                 : Microsoft.UI.Colors.Black;
             return color == Microsoft.UI.Colors.Black ? Windows.UI.Color.FromArgb(0xFF, 0x8B, 0x7C, 0xFF) : color;
+        }
+
+        private static string FormatBookmarkLocation(BookmarkEntry bookmark, Dictionary<long, BookmarkEntry> folders)
+        {
+            if (bookmark.ParentFolderId != 0 && folders.TryGetValue(bookmark.ParentFolderId, out BookmarkEntry? folder))
+            {
+                if (folder.FolderType == 2)
+                    return "Favorites";
+                if (folder.FolderType == 1)
+                    return "Bookmarks";
+                return $"Bookmarks \u203a {folder.Title}";
+            }
+            string host = SiteBadges.HostOf(bookmark.Url);
+            return host.Length > 0 ? host : CommandPaletteSearch.DisplayUrl(bookmark.Url);
         }
 
         /// <summary>Every tab in this window, the active group's first; other groups' tabs name their group.</summary>
@@ -128,20 +150,38 @@ namespace Orion
                     Detail = shortcut != null && Shortcuts.ContainsKey(shortcut) ? ShortcutText(shortcut) : "",
                 };
 
-            return
-            [
-                action(CommandPaletteAction.NewTab, "New tab", "", "open blank start page", null),
-                action(CommandPaletteAction.ReopenClosedTab, "Reopen closed tab", "", "undo restore last", "UndoCloseTab"),
-                action(CommandPaletteAction.Settings, "Settings", "", "preferences options", "Settings"),
-                action(CommandPaletteAction.Downloads, "Downloads", "", "files", "ShowDownloads"),
-                action(CommandPaletteAction.History, "History", "", "library visited", "ShowHistory"),
+            var list = new List<CommandPaletteCandidate>
+            {
+                action(CommandPaletteAction.NewTab, "New tab", PhosphorIcons.Plus, "open blank start page", null),
+                action(CommandPaletteAction.ReopenClosedTab, "Reopen closed tab", PhosphorIcons.ArrowCounterClockwise, "undo restore last", "UndoCloseTab"),
+                action(CommandPaletteAction.Settings, "Settings", PhosphorIcons.Gear, "preferences options", "Settings"),
+                action(CommandPaletteAction.Downloads, "Downloads", PhosphorIcons.DownloadSimple, "files", "ShowDownloads"),
+                action(CommandPaletteAction.History, "History", PhosphorIcons.ClockCounterClockwise, "library visited", "ShowHistory"),
                 action(CommandPaletteAction.ToggleSidebar, ViewModel.ShowSidebar ? "Hide sidebar" : "Show sidebar",
-                    "", "toggle sidebar panel tabs", "ShowSidebar"),
-                action(CommandPaletteAction.TabOverview, "Tab overview", "", "all tabs grid", "TabOverview"),
-                action(CommandPaletteAction.AddBookmark, "Bookmark this page", "", "add star favorite save", "AddBookmark"),
-                action(CommandPaletteAction.FindInPage, "Find in page", "", "search text", "Find"),
-                action(CommandPaletteAction.NewWindow, "New window", "", "open", "NewWindow"),
-            ];
+                    PhosphorIcons.Sidebar, "toggle sidebar panel tabs", "ShowSidebar"),
+                action(CommandPaletteAction.TabOverview, "Tab overview", PhosphorIcons.SquaresFour, "all tabs grid", "TabOverview"),
+                action(CommandPaletteAction.AddBookmark, "Bookmark this page", PhosphorIcons.Star, "add star favorite save", "AddBookmark"),
+                action(CommandPaletteAction.FindInPage, "Find in page", PhosphorIcons.MagnifyingGlass, "search text", "Find"),
+                action(CommandPaletteAction.NewWindow, "New window", PhosphorIcons.AppWindow, "open", "NewWindow"),
+            };
+
+            foreach (TabGroupViewModel group in ViewModel.TabGroups)
+            {
+                if (ReferenceEquals(group, ViewModel.ActiveGroup))
+                    continue;
+                string spaceName = group.DisplayName.EndsWith("space", StringComparison.OrdinalIgnoreCase)
+                    ? group.DisplayName
+                    : $"{group.DisplayName} space";
+                list.Add(new CommandPaletteCandidate(CommandPaletteKind.Action, $"Open a new tab in {spaceName}", "")
+                {
+                    Action = CommandPaletteAction.NewTabInSpace,
+                    Tag = group.Model,
+                    DotColor = SpaceColors.For(group.Model.Id),
+                    Keywords = $"space group {group.DisplayName}",
+                });
+            }
+
+            return list;
         }
 
         /// <summary>Favicons for the shown rows: tabs use their live icon, pages the favicon cache.</summary>
@@ -197,7 +237,7 @@ namespace Orion
                 return;
             }
 
-            RunCommandPaletteAction(c.Action);
+            RunCommandPaletteAction(c);
         }
 
         private void OpenCommandPaletteUrl(string url, bool newTab)
@@ -212,11 +252,16 @@ namespace Orion
             FocusActivePageSoon();
         }
 
-        private void RunCommandPaletteAction(CommandPaletteAction action)
+        private void RunCommandPaletteAction(CommandPaletteCandidate candidate)
         {
-            switch (action)
+            switch (candidate.Action)
             {
                 case CommandPaletteAction.NewTab:
+                    CreateNewTab(ViewModel.ResolveNewTabUrl());
+                    break;
+                case CommandPaletteAction.NewTabInSpace:
+                    if (candidate.Tag is TabGroup targetGroup)
+                        ViewModel.SelectTabGroup(targetGroup);
                     CreateNewTab(ViewModel.ResolveNewTabUrl());
                     break;
                 case CommandPaletteAction.NewWindow:
@@ -280,6 +325,8 @@ namespace Orion
         /// </summary>
         private void FocusActivePageSoon()
         {
+            _isEditingAddressBar = false;
+            UpdateSidebarAddressDisplay();
             _ = DispatcherQueue.TryEnqueue(() =>
             {
                 NativeWebView? webView = ViewModel.ActiveTabViewModel?.NativeWebView;

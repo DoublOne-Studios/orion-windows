@@ -1,5 +1,6 @@
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Input;
+using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
@@ -12,6 +13,7 @@ using System.ComponentModel;
 using Windows.System;
 using Windows.UI;
 using Windows.UI.Core;
+using Windows.UI.Text;
 
 namespace Orion
 {
@@ -25,10 +27,12 @@ namespace Orion
     /// </summary>
     public sealed partial class CommandPalette : UserControl
     {
-        private const double MaxCardWidth = 680;
-        private const double MaxCardTop = 120;
-        private static readonly TimeSpan QueryDebounce = TimeSpan.FromMilliseconds(80);
-        private static readonly TimeSpan OpenDuration = TimeSpan.FromMilliseconds(140);
+        private const double MaxCardWidth = 640;
+        private const double MaxCardTop = 128;
+        private static readonly TimeSpan QueryDebounce = TimeSpan.FromMilliseconds(60);
+        private static readonly TimeSpan OpenDuration = TimeSpan.FromMilliseconds(130);
+        private static readonly SolidColorBrush SubtleFaviconWellBrush =
+            new(Color.FromArgb(0x22, 0xFF, 0xFF, 0xFF));
 
         private readonly CollectionViewSource _groupedSource = new()
         {
@@ -39,6 +43,7 @@ namespace Orion
         private Microsoft.UI.Dispatching.DispatcherQueueTimer? _debounce;
         private XamlRoot? _root;
         private bool _settingText;
+        private string _openedInitialText = "";
 
         /// <summary>Raised after the bar closed because a row was chosen; alternate = Ctrl was held.</summary>
         public event Action<CommandPaletteItem, bool>? ItemInvoked;
@@ -71,6 +76,7 @@ namespace Orion
         public void Open(XamlRoot root, string initialText = "")
         {
             _root = root;
+            _openedInitialText = initialText;
             PalettePopup.XamlRoot = root;
             root.Changed += Root_Changed;
 
@@ -86,11 +92,9 @@ namespace Orion
             PalettePopup.IsOpen = true;
             PlayOpenAnimation();
 
-            _ = DispatcherQueue.TryEnqueue(() =>
-            {
-                if (IsOpen)
-                    FocusInput();
-            });
+            // Focus synchronously if already realized; PalettePopup_Opened handles
+            // the first open without calling SelectAll() over newly typed input.
+            EnsureSearchFocused();
         }
 
         /// <summary>Moves focus back to the query with its text selected.</summary>
@@ -98,6 +102,53 @@ namespace Orion
         {
             _ = SearchBox.Focus(FocusState.Programmatic);
             SearchBox.SelectAll();
+        }
+
+        private void PalettePopup_Opened(object? sender, object e)
+        {
+            HideBuiltInClearButton();
+            EnsureSearchFocused();
+        }
+
+        private void SearchBox_Loaded(object sender, RoutedEventArgs e)
+        {
+            HideBuiltInClearButton();
+            EnsureSearchFocused();
+        }
+
+        private void EnsureSearchFocused()
+        {
+            if (!IsOpen)
+                return;
+            if (SearchBox.FocusState == FocusState.Unfocused)
+                _ = SearchBox.Focus(FocusState.Programmatic);
+            if (_openedInitialText.Length > 0 && SearchBox.Text == _openedInitialText)
+                SearchBox.SelectAll();
+        }
+
+        /// <summary>Collapses WinUI TextBox's internal clear ('x') button so it doesn't crowd the Esc chip.</summary>
+        private void HideBuiltInClearButton()
+        {
+            if (FindDescendantByName(SearchBox, "DeleteButton") is UIElement deleteBtn)
+            {
+                deleteBtn.Visibility = Visibility.Collapsed;
+                deleteBtn.IsHitTestVisible = false;
+                deleteBtn.Opacity = 0;
+            }
+        }
+
+        private static DependencyObject? FindDescendantByName(DependencyObject root, string name)
+        {
+            int count = VisualTreeHelper.GetChildrenCount(root);
+            for (int i = 0; i < count; i++)
+            {
+                DependencyObject child = VisualTreeHelper.GetChild(root, i);
+                if (child is FrameworkElement fe && fe.Name == name)
+                    return child;
+                if (FindDescendantByName(child, name) is { } found)
+                    return found;
+            }
+            return null;
         }
 
         public void Close()
@@ -125,7 +176,15 @@ namespace Orion
 
         public static double SelectionOpacity(bool selected) => selected ? 1 : 0;
 
+        public static FontWeight TitleWeight(bool selected) =>
+            selected ? FontWeights.SemiBold : FontWeights.Normal;
+
+        public static Brush BadgeBackground(ImageSource? favicon, SolidColorBrush badgeBrush) =>
+            favicon != null ? SubtleFaviconWellBrush : badgeBrush;
+
         public static Visibility VisibleIf(bool value) => value ? Visibility.Visible : Visibility.Collapsed;
+
+        public static Visibility VisibleIfNot(bool value) => !value ? Visibility.Visible : Visibility.Collapsed;
 
         public static Visibility VisibleIfNull(ImageSource? source) =>
             source == null ? Visibility.Visible : Visibility.Collapsed;
@@ -145,6 +204,7 @@ namespace Orion
 
         private void SearchBox_TextChanged(object sender, TextChangedEventArgs e)
         {
+            HideBuiltInClearButton();
             if (_settingText)
                 return;
             if (_debounce == null)
@@ -213,7 +273,6 @@ namespace Orion
 
         private void UpdateChrome()
         {
-            ModeChipText.Text = ViewModel.ModeText;
             EnterHintRun.Text = "to " + ViewModel.EnterHintText;
             AlternateHintRun.Text = ViewModel.AlternateHintText;
             ScopeChipText.Text = ViewModel.ScopeText;
@@ -291,6 +350,12 @@ namespace Orion
             }
         }
 
+        private void EscChip_Tapped(object sender, TappedRoutedEventArgs e)
+        {
+            e.Handled = true;
+            Dismiss();
+        }
+
         private void Scrim_Tapped(object sender, TappedRoutedEventArgs e) => Dismiss();
 
         // Stops taps inside the card from reaching the scrim's close handler.
@@ -311,20 +376,20 @@ namespace Orion
             Card.Width = Math.Max(240, Math.Min(MaxCardWidth, width - 48));
             double top = Math.Min(MaxCardTop, Math.Max(16, height * 0.14));
             Card.Margin = new Thickness(0, top, 0, 0);
-            // Input row 56 + divider 1 + footer 34 + a bottom gap.
-            ResultsList.MaxHeight = Math.Max(120, height - top - 56 - 1 - 34 - 32);
+            ResultsList.MaxHeight = Math.Max(120, height - top - 54 - 1 - 34 - 32);
         }
 
-        /// <summary>Surface: 8% space colour over a neutral base; selection: the space colour, translucent.</summary>
+        /// <summary>Surface: 10% space colour over a dark violet-slate base; selection: translucent space colour.</summary>
         private void ApplyColors(bool light)
         {
-            Color baseColor = light ? Color.FromArgb(0xFF, 0xFA, 0xFA, 0xFC) : Color.FromArgb(0xFF, 0x1C, 0x1D, 0x23);
-            SetBrush("PaletteSurfaceBrush", Mix(baseColor, Accent, 0.08));
-            SetBrush("PaletteStrokeBrush", light ? Color.FromArgb(0x1A, 0, 0, 0) : Color.FromArgb(0x1F, 0xFF, 0xFF, 0xFF));
+            Color baseColor = light ? Color.FromArgb(0xFF, 0xFA, 0xFA, 0xFC) : Color.FromArgb(0xFF, 0x1D, 0x1D, 0x26);
+            SetBrush("PaletteSurfaceBrush", Mix(baseColor, Accent, 0.10));
+            SetBrush("PaletteStrokeBrush", light ? Color.FromArgb(0x1A, 0, 0, 0) : Color.FromArgb(0x22, 0xFF, 0xFF, 0xFF));
             SetBrush("PaletteDividerBrush", light ? Color.FromArgb(0x12, 0, 0, 0) : Color.FromArgb(0x14, 0xFF, 0xFF, 0xFF));
-            SetBrush("PaletteChipBrush", light ? Color.FromArgb(0x10, 0, 0, 0) : Color.FromArgb(0x14, 0xFF, 0xFF, 0xFF));
-            SetBrush("PaletteSelectionBrush", WithAlpha(Accent, light ? (byte)0x26 : (byte)0x38));
-            SetBrush("PaletteSelectionStrokeBrush", WithAlpha(Accent, light ? (byte)0x40 : (byte)0x55));
+            SetBrush("PaletteChipBrush", light ? Color.FromArgb(0x0D, 0, 0, 0) : Color.FromArgb(0x0E, 0xFF, 0xFF, 0xFF));
+            SetBrush("PaletteChipStrokeBrush", light ? Color.FromArgb(0x22, 0, 0, 0) : Color.FromArgb(0x24, 0xFF, 0xFF, 0xFF));
+            SetBrush("PaletteSelectionBrush", WithAlpha(Accent, light ? (byte)0x26 : (byte)0x3D));
+            SetBrush("PaletteSelectionStrokeBrush", WithAlpha(Accent, light ? (byte)0x40 : (byte)0x66));
             SetBrush("PaletteAccentBrush", Accent);
         }
 
@@ -341,7 +406,7 @@ namespace Orion
             (byte)Math.Round((a.G * (1 - t)) + (b.G * t)),
             (byte)Math.Round((a.B * (1 - t)) + (b.B * t)));
 
-        /// <summary>Fade + scale 0.98→1 over 140 ms; skipped when Windows animations are off.</summary>
+        /// <summary>Fade + scale 0.98→1 over 130 ms; skipped when Windows animations are off.</summary>
         private void PlayOpenAnimation()
         {
             Card.Opacity = 1;
@@ -353,7 +418,7 @@ namespace Orion
             var ease = new ExponentialEase { EasingMode = EasingMode.EaseOut, Exponent = 5 };
             var storyboard = new Storyboard();
             AddAnimation(storyboard, Card, "Opacity", 0, 1, OpenDuration, ease);
-            AddAnimation(storyboard, Scrim, "Opacity", 0, 1, TimeSpan.FromMilliseconds(120), null);
+            AddAnimation(storyboard, Scrim, "Opacity", 0, 1, TimeSpan.FromMilliseconds(110), null);
             AddAnimation(storyboard, CardScale, "ScaleX", 0.98, 1, OpenDuration, ease);
             AddAnimation(storyboard, CardScale, "ScaleY", 0.98, 1, OpenDuration, ease);
             storyboard.Begin();

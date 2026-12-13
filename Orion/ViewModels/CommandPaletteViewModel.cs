@@ -17,6 +17,18 @@ namespace Orion
         public string Glyph { get; } = glyph;
         public string Detail => Candidate.Detail;
 
+        /// <summary>Site rows (tabs, history, bookmarks) render a coloured rounded-square badge.</summary>
+        public bool UsesSiteBadge => Kind is CommandPaletteKind.Tab or CommandPaletteKind.History or CommandPaletteKind.Bookmark;
+        public bool HasDot => !UsesSiteBadge && Candidate.DotColor != null;
+        public bool UsesGlyph => !UsesSiteBadge && Candidate.DotColor == null;
+
+        private SolidColorBrush? _badgeBrush;
+        private SolidColorBrush? _dotBrush;
+
+        public SolidColorBrush BadgeBrush => _badgeBrush ??= SiteBadges.BrushFor(Candidate.Url, Title);
+        public string BadgeText { get; } = SiteBadges.InitialFor(title, candidate.Url);
+        public SolidColorBrush DotBrush => _dotBrush ??= new SolidColorBrush(Candidate.DotColor ?? Microsoft.UI.Colors.Transparent);
+
         /// <summary>Keyboard selection (the row Enter acts on), not ListView selection.</summary>
         [ObservableProperty]
         public partial bool IsSelected { get; set; }
@@ -246,20 +258,28 @@ namespace Orion
 
         private CommandPaletteItem CreateItem(CommandPaletteCandidate c)
         {
+            string fallbackSub = c.Subtitle.Length > 0 ? c.Subtitle : CommandPaletteSearch.DisplayUrl(c.Url);
             (string title, string subtitle, string glyph) = c.Kind switch
             {
-                CommandPaletteKind.Tab => (DisplayTitle(c), CommandPaletteSearch.DisplayUrl(c.Url), Glyph(c, "")),
-                CommandPaletteKind.History => (DisplayTitle(c), CommandPaletteSearch.DisplayUrl(c.Url), Glyph(c, "")),
-                CommandPaletteKind.Bookmark => (DisplayTitle(c), CommandPaletteSearch.DisplayUrl(c.Url), Glyph(c, "")),
+                CommandPaletteKind.Tab => (DisplayTitle(c), TabSubtitle(c), Glyph(c, PhosphorIcons.Browsers)),
+                CommandPaletteKind.History => (DisplayTitle(c), fallbackSub, Glyph(c, PhosphorIcons.ClockCounterClockwise)),
+                CommandPaletteKind.Bookmark => (DisplayTitle(c), fallbackSub, Glyph(c, PhosphorIcons.Star)),
                 _ => c.Action switch
                 {
-                    CommandPaletteAction.SearchWeb => (c.Title,
-                        SearchEngineName.Length > 0 ? $"Search with {SearchEngineName}" : "Search the web", Glyph(c, "")),
-                    CommandPaletteAction.OpenAddress => (c.Title, "Go to address", Glyph(c, "")),
-                    _ => (c.Title, "", Glyph(c, "")),
+                    CommandPaletteAction.SearchWeb => (c.Title, "", Glyph(c, PhosphorIcons.MagnifyingGlass)),
+                    CommandPaletteAction.OpenAddress => (c.Title, "Open address", Glyph(c, PhosphorIcons.GlobeSimple)),
+                    _ => (c.Title, c.Subtitle, Glyph(c, PhosphorIcons.Sparkle)),
                 },
             };
             return new CommandPaletteItem(c, title, subtitle, glyph);
+        }
+
+        private static string TabSubtitle(CommandPaletteCandidate c)
+        {
+            if (c.Subtitle.Length > 0)
+                return c.Subtitle;
+            string host = SiteBadges.HostOf(c.Url);
+            return host.Length > 0 ? host : CommandPaletteSearch.DisplayUrl(c.Url);
         }
 
         private static string DisplayTitle(CommandPaletteCandidate c) =>
