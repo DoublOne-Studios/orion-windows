@@ -95,7 +95,7 @@ namespace Orion
             ViewModel.ShowBookmarkBar = OrionBackend.GetBoolSetting(pid,
                 "settings::appearance::show_bookmarks_bar", "settings::appearance", "show_bookmarks_bar", true);
             ViewModel.TabLayout = (TabLayout)OrionBackend.GetIntSetting(pid,
-                "settings::tabs::tab_layout", "settings::tabs", "tab_layout", (int)TabLayout.standard);
+                "settings::tabs::tab_layout", "settings::tabs", "tab_layout", (int)TabLayout.vertical);
             ViewModel.ProfileDisplayMode = (ProfileDisplayMode)OrionBackend.GetIntSetting(pid,
                 "settings::appearance::profile_display_mode", "settings::appearance", "profile_display_mode",
                 (int)ProfileDisplayMode.IconOnly);
@@ -105,6 +105,8 @@ namespace Orion
                 "settings::tabs::show_favicons_inside_tabs", "settings::tabs", "show_favicons_inside_tabs", true);
             ViewModel.ShowWebsiteTitlesInTabs = OrionBackend.GetBoolSetting(pid,
                 "settings::tabs::always_show_website_titles_in_tabs", "settings::tabs", "always_show_website_titles_in_tabs", true);
+
+            InitializeSidebarLayout();
 
             // Set up scroll viewer height constraint
             SidebarSplitView.SizeChanged += SplitView_SizeChanged;
@@ -196,6 +198,7 @@ namespace Orion
             {
                 // Fall back to empty bar if core module not available
             }
+            RefreshFavorites();
         }
 
         private Button CreateBookmarkBarButton(BookmarkTreeNode node)

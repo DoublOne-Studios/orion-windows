@@ -7,69 +7,198 @@
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     mc:Ignorable="d">
 
-    <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-        <StackPanel
-            MaxWidth="500"
-            Margin="50,20,50,20"
-            HorizontalAlignment="Center"
-            Spacing="15">
+    <UserControl.Resources>
+        <ResourceDictionary>
+            <!--
+                Page surface and text colours from the NewTab board. "Default"
+                is the dark theme; "Light" mirrors it on a near-white page.
+            -->
+            <ResourceDictionary.ThemeDictionaries>
+                <ResourceDictionary x:Key="Default">
+                    <SolidColorBrush x:Key="StartPageSurfaceBrush" Color="#15161B" />
+                    <SolidColorBrush x:Key="StartPageSearchBrush" Color="#1F2027" />
+                    <SolidColorBrush x:Key="StartPageSearchStrokeBrush" Color="#17FFFFFF" />
+                    <SolidColorBrush x:Key="StartPageTileBrush" Color="#0EFFFFFF" />
+                    <SolidColorBrush x:Key="StartPageTileHoverBrush" Color="#1CFFFFFF" />
+                    <SolidColorBrush x:Key="StartPageTileStrokeBrush" Color="#0FFFFFFF" />
+                    <SolidColorBrush x:Key="StartPageRowHoverBrush" Color="#0FFFFFFF" />
+                    <SolidColorBrush x:Key="StartPageTextBrush" Color="#ECEEF3" />
+                    <SolidColorBrush x:Key="StartPageTitleTextBrush" Color="#E3E5EA" />
+                    <SolidColorBrush x:Key="StartPageLabelBrush" Color="#B7BBC6" />
+                    <SolidColorBrush x:Key="StartPageMutedBrush" Color="#8A8F9C" />
+                    <SolidColorBrush x:Key="StartPageFaintBrush" Color="#7D8290" />
+                    <SolidColorBrush x:Key="StartPageIconBrush" Color="#9FA4B1" />
+                    <SolidColorBrush x:Key="StartPageKeyStrokeBrush" Color="#1FFFFFFF" />
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="Light">
+                    <SolidColorBrush x:Key="StartPageSurfaceBrush" Color="#FBFBFC" />
+                    <SolidColorBrush x:Key="StartPageSearchBrush" Color="#FFFFFF" />
+                    <SolidColorBrush x:Key="StartPageSearchStrokeBrush" Color="#1A000000" />
+                    <SolidColorBrush x:Key="StartPageTileBrush" Color="#0A000000" />
+                    <SolidColorBrush x:Key="StartPageTileHoverBrush" Color="#14000000" />
+                    <SolidColorBrush x:Key="StartPageTileStrokeBrush" Color="#0D000000" />
+                    <SolidColorBrush x:Key="StartPageRowHoverBrush" Color="#0A000000" />
+                    <SolidColorBrush x:Key="StartPageTextBrush" Color="#1B1C21" />
+                    <SolidColorBrush x:Key="StartPageTitleTextBrush" Color="#23252B" />
+                    <SolidColorBrush x:Key="StartPageLabelBrush" Color="#4A4F5C" />
+                    <SolidColorBrush x:Key="StartPageMutedBrush" Color="#6B7080" />
+                    <SolidColorBrush x:Key="StartPageFaintBrush" Color="#7D8290" />
+                    <SolidColorBrush x:Key="StartPageIconBrush" Color="#6B7080" />
+                    <SolidColorBrush x:Key="StartPageKeyStrokeBrush" Color="#24000000" />
+                </ResourceDictionary>
+            </ResourceDictionary.ThemeDictionaries>
 
-            <!--  Favorites  -->
-            <TextBlock
-                FontSize="16"
-                FontWeight="SemiBold"
-                Text="Favorites" />
+            <!--  Chrome-free button: tiles and rows draw their own surfaces.  -->
+            <Style x:Key="StartPagePlainButtonStyle" TargetType="Button">
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="BorderThickness" Value="0" />
+                <Setter Property="Padding" Value="0" />
+                <Setter Property="UseSystemFocusVisuals" Value="True" />
+                <Setter Property="FocusVisualMargin" Value="-2" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Button">
+                            <ContentPresenter
+                                Padding="{TemplateBinding Padding}"
+                                HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"
+                                AutomationProperties.AccessibilityView="Raw"
+                                Background="Transparent"
+                                Content="{TemplateBinding Content}"
+                                ContentTemplate="{TemplateBinding ContentTemplate}" />
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+        </ResourceDictionary>
+    </UserControl.Resources>
 
-            <StackPanel Orientation="Horizontal" Spacing="15">
-                <Button
-                    Width="110"
-                    Height="110"
-                    Padding="0"
-                    HorizontalContentAlignment="Center"
-                    VerticalContentAlignment="Center"
-                    Click="Favorite_Click"
-                    CornerRadius="8"
-                    Tag="https://orionfeedback.org/">
-                    <StackPanel HorizontalAlignment="Center" Spacing="4">
+    <Grid Background="{ThemeResource StartPageSurfaceBrush}">
+        <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+            <StackPanel
+                MaxWidth="760"
+                Margin="40,0,40,56"
+                Padding="0,80,0,0"
+                HorizontalAlignment="Stretch"
+                Spacing="40">
+
+                <!--  Greeting  -->
+                <TextBlock
+                    x:Name="GreetingText"
+                    Margin="0,0,0,-16"
+                    HorizontalAlignment="Center"
+                    FontFamily="Segoe UI Variable Display"
+                    FontSize="30"
+                    FontWeight="SemiBold"
+                    Foreground="{ThemeResource StartPageTextBrush}"
+                    Text="Hello" />
+
+                <!--  Search  -->
+                <Border
+                    x:Name="SearchBox"
+                    Height="56"
+                    Padding="18,0,14,0"
+                    Background="{ThemeResource StartPageSearchBrush}"
+                    BorderBrush="{ThemeResource StartPageSearchStrokeBrush}"
+                    BorderThickness="1"
+                    CornerRadius="14"
+                    Tapped="SearchBox_Tapped">
+                    <Grid ColumnSpacing="12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
                         <FontIcon
-                            HorizontalAlignment="Center"
-                            FontSize="32"
-                            Glyph="&#xE774;" />
-                        <TextBlock
-                            HorizontalAlignment="Center"
-                            MaxLines="2"
-                            Text="Orion Feedback"
-                            TextAlignment="Center"
-                            TextTrimming="CharacterEllipsis"
-                            TextWrapping="Wrap" />
-                    </StackPanel>
-                </Button>
+                            VerticalAlignment="Center"
+                            FontSize="17"
+                            Foreground="{ThemeResource StartPageIconBrush}"
+                            Glyph="&#xE721;" />
+                        <TextBox
+                            x:Name="SearchTextBox"
+                            Grid.Column="1"
+                            Padding="0,0,0,0"
+                            VerticalAlignment="Center"
+                            AutomationProperties.Name="Search or type a web address"
+                            Background="Transparent"
+                            BorderThickness="0"
+                            FontSize="17"
+                            GotFocus="SearchTextBox_GotFocus"
+                            KeyDown="SearchTextBox_KeyDown"
+                            LostFocus="SearchTextBox_LostFocus"
+                            PlaceholderText="Search or type a web address">
+                            <TextBox.Resources>
+                                <SolidColorBrush x:Key="TextControlBackground" Color="Transparent" />
+                                <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="Transparent" />
+                                <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="Transparent" />
+                                <SolidColorBrush x:Key="TextControlBorderBrush" Color="Transparent" />
+                                <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="Transparent" />
+                                <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="Transparent" />
+                                <Thickness x:Key="TextControlBorderThemeThicknessFocused">0</Thickness>
+                            </TextBox.Resources>
+                        </TextBox>
+                        <Border
+                            Grid.Column="2"
+                            Padding="7,3"
+                            VerticalAlignment="Center"
+                            BorderBrush="{ThemeResource StartPageKeyStrokeBrush}"
+                            BorderThickness="1"
+                            CornerRadius="6">
+                            <TextBlock
+                                FontSize="12"
+                                Foreground="{ThemeResource StartPageMutedBrush}"
+                                Text="Ctrl+L" />
+                        </Border>
+                    </Grid>
+                </Border>
 
-                <Button
-                    Width="110"
-                    Height="110"
-                    Padding="0"
-                    HorizontalContentAlignment="Center"
-                    VerticalContentAlignment="Center"
-                    Click="Favorite_Click"
-                    CornerRadius="8"
-                    Tag="https://help.kagi.com/orion/">
-                    <StackPanel HorizontalAlignment="Center" Spacing="4">
-                        <FontIcon
-                            HorizontalAlignment="Center"
-                            FontSize="32"
-                            Glyph="&#xE736;" />
+                <!--  Favourites: bookmarks-bar sites, then most visited (filled in code)  -->
+                <Grid x:Name="FavoritesGrid" HorizontalAlignment="Stretch" />
+
+                <!--  Pick up where you left off / Reading list  -->
+                <Grid x:Name="ListsGrid" ColumnSpacing="40">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+
+                    <StackPanel Spacing="2">
                         <TextBlock
-                            HorizontalAlignment="Center"
-                            MaxLines="2"
-                            Text="Orion User Guide"
-                            TextAlignment="Center"
-                            TextTrimming="CharacterEllipsis"
-                            TextWrapping="Wrap" />
+                            Margin="10,0,0,8"
+                            FontSize="13"
+                            FontWeight="SemiBold"
+                            Foreground="{ThemeResource StartPageMutedBrush}"
+                            Text="Pick up where you left off" />
+                        <StackPanel x:Name="RecentList" Spacing="2" />
+                        <TextBlock
+                            x:Name="RecentEmptyText"
+                            Margin="10,4,0,0"
+                            FontSize="13"
+                            Foreground="{ThemeResource StartPageFaintBrush}"
+                            Text="Pages you visit will show up here."
+                            TextWrapping="Wrap"
+                            Visibility="Collapsed" />
                     </StackPanel>
-                </Button>
+
+                    <StackPanel Grid.Column="1" Spacing="2">
+                        <TextBlock
+                            Margin="10,0,0,8"
+                            FontSize="13"
+                            FontWeight="SemiBold"
+                            Foreground="{ThemeResource StartPageMutedBrush}"
+                            Text="Reading list" />
+                        <StackPanel x:Name="ReadingList" Spacing="2" />
+                        <TextBlock
+                            x:Name="ReadingEmptyText"
+                            Margin="10,4,0,0"
+                            FontSize="13"
+                            Foreground="{ThemeResource StartPageFaintBrush}"
+                            Text="Save a page for later from the page menu, and it waits here."
+                            TextWrapping="Wrap"
+                            Visibility="Collapsed" />
+                    </StackPanel>
+                </Grid>
             </StackPanel>
-
-        </StackPanel>
-    </ScrollViewer>
+        </ScrollViewer>
+    </Grid>
 </UserControl>

@@ -96,11 +96,12 @@ namespace Orion
         [ObservableProperty]
         [NotifyPropertyChangedFor(nameof(HorizontalTabsVisibility))]
         [NotifyPropertyChangedFor(nameof(CompactTabsVisibility))]
+        [NotifyPropertyChangedFor(nameof(BookmarkBarVisibility))]
         public partial TabLayout TabLayout { get; set; } = TabLayout.standard;
 
         partial void OnTabLayoutChanged(TabLayout value) =>
             OrionBackend.SetIntSetting(ActiveProfileId, "settings::tabs::tab_layout", "settings::tabs",
-                "tab_layout", (int)value, (int)TabLayout.standard);
+                "tab_layout", (int)value, (int)TabLayout.vertical);
 
         [ObservableProperty]
         [NotifyPropertyChangedFor(nameof(BookmarkBarVisibility))]
@@ -614,10 +615,12 @@ namespace Orion
             TabLayout == TabLayout.compact ? Visibility.Visible : Visibility.Collapsed;
 
         /// <summary>
-        /// Visibility for the bookmark bar.
+        /// Visibility for the bookmark bar. The sidebar (vertical) layout shows
+        /// the bar's sites as favourites tiles in the sidebar instead.
         /// </summary>
         public Visibility BookmarkBarVisibility =>
-            ShowBookmarkBar && !IsChromeHiddenForFullscreen ? Visibility.Visible : Visibility.Collapsed;
+            ShowBookmarkBar && !IsChromeHiddenForFullscreen && TabLayout != TabLayout.vertical
+                ? Visibility.Visible : Visibility.Collapsed;
 
         /// <summary>
         /// Visibility for vertical tab list in the sidebar (always visible when sidebar shows tabs).

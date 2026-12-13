@@ -161,7 +161,7 @@
 
     <Grid
         x:Name="RootGrid"
-        Background="{ThemeResource ApplicationPageBackgroundThemeBrush}"
+        Background="Transparent"
         KeyboardAcceleratorPlacementMode="Hidden">
         <Grid.RowDefinitions>
             <!--  Custom Title Bar with Address Bar  -->
@@ -170,14 +170,41 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
+        <!--
+            Space tint: a translucent wash of the active tab group's colour over
+            the window's Mica backdrop. The colour is set by
+            MainWindowContent.SidebarLayout.cs; BrushTransition cross-fades it
+            when switching spaces.
+        -->
+        <Grid
+            x:Name="SpaceTintLayer"
+            Grid.RowSpan="2"
+            IsHitTestVisible="False">
+            <Grid.BackgroundTransition>
+                <BrushTransition Duration="0:0:0.35" />
+            </Grid.BackgroundTransition>
+        </Grid>
+
         <!--  Custom Title Bar with Address Bar (outside SplitView so it always spans full width)  -->
         <controls:StretchTitleBar
             x:Name="AppTitleBar"
             Grid.Row="0"
-            Background="{ThemeResource LayerFillColorDefaultBrush}"
+            Background="Transparent"
             Visibility="{x:Bind ViewModel.TitleBarVisibility, Mode=OneWay}">
             <TitleBar.LeftHeader>
-                <StackPanel Orientation="Horizontal">
+                <StackPanel x:Name="TitleLeftHeader" Orientation="Horizontal">
+                    <!--  Sidebar layout: flat sidebar toggle  -->
+                    <Button
+                        x:Name="FlatSidebarToggleButton"
+                        Margin="2,0,2,0"
+                        AutomationProperties.Name="Toggle sidebar"
+                        Click="FlatSidebarToggle_Click"
+                        Style="{StaticResource NavigationButtonStyle}"
+                        ToolTipService.ToolTip="Toggle sidebar (Ctrl+B)"
+                        Visibility="Collapsed">
+                        <FontIcon FontSize="15" Glyph="&#xE90C;" />
+                    </Button>
+
                     <!--  Sidebar Toggle Button  -->
                     <ToggleSplitButton
                         x:Name="PaneToggleButton"
@@ -275,179 +302,214 @@
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition x:Name="CompactTabsColumn" Width="0" />
                     </Grid.ColumnDefinitions>
-                    <!--  Website Settings Button  -->
-                    <Button
-                        x:Name="WebsiteSettingsButton"
-                        Grid.Column="0"
-                        Width="36"
-                        Height="36"
-                        Margin="0,0,4,0"
-                        Background="Transparent"
-                        BorderThickness="0"
-                        ToolTipService.ToolTip="Website settings">
-                        <FontIcon
-                            FontFamily="Segoe MDL2 Assets"
-                            FontSize="14"
-                            Glyph="&#xE774;" />
-                        <Button.Flyout>
-                            <MenuFlyout Placement="BottomEdgeAlignedLeft">
-                                <MenuFlyoutItem Click="WebsiteInfo_Click" Text="Site Information">
-                                    <MenuFlyoutItem.Icon>
-                                        <FontIcon Glyph="&#xE946;" />
-                                    </MenuFlyoutItem.Icon>
-                                </MenuFlyoutItem>
-                                <MenuFlyoutSeparator />
-                                <MenuFlyoutItem Click="WebsitePermissions_Click" Text="Permissions">
-                                    <MenuFlyoutItem.Icon>
-                                        <FontIcon Glyph="&#xE8D7;" />
-                                    </MenuFlyoutItem.Icon>
-                                </MenuFlyoutItem>
-                                <MenuFlyoutItem Click="WebsiteCookies_Click" Text="Cookies">
-                                    <MenuFlyoutItem.Icon>
-                                        <FontIcon Glyph="&#xED43;" />
-                                    </MenuFlyoutItem.Icon>
-                                </MenuFlyoutItem>
-                                <MenuFlyoutSeparator />
-                                <ToggleMenuFlyoutItem
-                                    x:Name="EnableContentBlockersToggle"
-                                    IsChecked="True"
-                                    Text="Enable Content Blockers">
-                                    <ToggleMenuFlyoutItem.Icon>
-                                        <FontIcon Glyph="&#xE83F;" />
-                                    </ToggleMenuFlyoutItem.Icon>
-                                </ToggleMenuFlyoutItem>
-                                <ToggleMenuFlyoutItem
-                                    x:Name="EnableITPToggle"
-                                    IsChecked="True"
-                                    Text="Enable Intelligent Tracking Prevention">
-                                    <ToggleMenuFlyoutItem.Icon>
-                                        <FontIcon Glyph="&#xE72E;" />
-                                    </ToggleMenuFlyoutItem.Icon>
-                                </ToggleMenuFlyoutItem>
-                                <ToggleMenuFlyoutItem x:Name="BlockWebFontsToggle" Text="Block Web Fonts">
-                                    <ToggleMenuFlyoutItem.Icon>
-                                        <FontIcon Glyph="&#xE8D2;" />
-                                    </ToggleMenuFlyoutItem.Icon>
-                                </ToggleMenuFlyoutItem>
-                                <ToggleMenuFlyoutItem
-                                    x:Name="EnableJavaScriptToggle"
-                                    IsChecked="True"
-                                    Text="Enable JavaScript">
-                                    <ToggleMenuFlyoutItem.Icon>
-                                        <FontIcon Glyph="&#xE943;" />
-                                    </ToggleMenuFlyoutItem.Icon>
-                                </ToggleMenuFlyoutItem>
-                                <ToggleMenuFlyoutItem
-                                    x:Name="EnableCookiesToggle"
-                                    IsChecked="True"
-                                    Text="Enable Cookies">
-                                    <ToggleMenuFlyoutItem.Icon>
-                                        <FontIcon Glyph="&#xED43;" />
-                                    </ToggleMenuFlyoutItem.Icon>
-                                </ToggleMenuFlyoutItem>
-                                <ToggleMenuFlyoutItem x:Name="EnableReaderModeToggle" Text="Enable Reader Mode">
-                                    <ToggleMenuFlyoutItem.Icon>
-                                        <FontIcon Glyph="&#xE736;" />
-                                    </ToggleMenuFlyoutItem.Icon>
-                                </ToggleMenuFlyoutItem>
-                                <ToggleMenuFlyoutItem
-                                    x:Name="EnablePageTweaksToggle"
-                                    IsChecked="True"
-                                    Text="Enable Page Tweaks">
-                                    <ToggleMenuFlyoutItem.Icon>
-                                        <FontIcon Glyph="&#xE790;" />
-                                    </ToggleMenuFlyoutItem.Icon>
-                                </ToggleMenuFlyoutItem>
-                                <MenuFlyoutSeparator />
-                                <MenuFlyoutSubItem Text="Page Zoom">
-                                    <MenuFlyoutSubItem.Icon>
-                                        <FontIcon Glyph="&#xE71E;" />
-                                    </MenuFlyoutSubItem.Icon>
-                                    <RadioMenuFlyoutItem
-                                        Click="PageZoom_Click"
-                                        GroupName="Zoom"
-                                        Tag="50"
-                                        Text="50%" />
-                                    <RadioMenuFlyoutItem
-                                        Click="PageZoom_Click"
-                                        GroupName="Zoom"
-                                        Tag="75"
-                                        Text="75%" />
-                                    <RadioMenuFlyoutItem
-                                        Click="PageZoom_Click"
-                                        GroupName="Zoom"
-                                        IsChecked="True"
-                                        Tag="100"
-                                        Text="100%" />
-                                    <RadioMenuFlyoutItem
-                                        Click="PageZoom_Click"
-                                        GroupName="Zoom"
-                                        Tag="125"
-                                        Text="125%" />
-                                    <RadioMenuFlyoutItem
-                                        Click="PageZoom_Click"
-                                        GroupName="Zoom"
-                                        Tag="150"
-                                        Text="150%" />
-                                    <RadioMenuFlyoutItem
-                                        Click="PageZoom_Click"
-                                        GroupName="Zoom"
-                                        Tag="200"
-                                        Text="200%" />
-                                </MenuFlyoutSubItem>
-                            </MenuFlyout>
-                        </Button.Flyout>
-                    </Button>
-
-                    <!--  Address Bar Container  -->
+                    <!--
+                        Address cluster (site settings + address pill). In the
+                        sidebar layout MainWindowContent.SidebarLayout.cs moves it
+                        from TitleAddressHost into SidebarAddressHost.
+                    -->
                     <Border
-                        Grid.Column="1"
-                        Height="32"
-                        VerticalAlignment="Center"
-                        Background="{ThemeResource ControlFillColorDefaultBrush}"
-                        BorderBrush="{ThemeResource ControlStrokeColorDefaultBrush}"
-                        BorderThickness="1"
-                        CornerRadius="4">
-                        <Grid>
+                        x:Name="TitleAddressHost"
+                        Grid.Column="0"
+                        Grid.ColumnSpan="2">
+                        <Grid x:Name="AddressCluster">
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
-                            <!--  URL Input  -->
-                            <TextBox
-                                x:Name="AddressBarTextBox"
-                                Grid.Column="0"
-                                VerticalAlignment="Center"
-                                Background="Transparent"
-                                BorderThickness="0"
-                                GotFocus="AddressBarTextBox_GotFocus"
-                                KeyDown="AddressBarTextBox_KeyDown"
-                                PlaceholderText="Search or enter address"
-                                PreviewKeyDown="AddressBarTextBox_PreviewKeyDown" />
-                            <!--  Refresh Button  -->
+                            <!--  Website Settings Button  -->
                             <Button
-                                x:Name="RefreshButton"
-                                Grid.Column="1"
-                                Width="30"
-                                Height="30"
-                                Padding="0"
+                                x:Name="WebsiteSettingsButton"
+                                Grid.Column="0"
+                                Width="36"
+                                Height="36"
+                                Margin="0,0,4,0"
                                 Background="Transparent"
                                 BorderThickness="0"
-                                Click="RefreshButton_Click"
-                                IsEnabled="{x:Bind ViewModel.ActiveTabViewModel.HasNativeWebView, Mode=OneWay}"
-                                ToolTipService.ToolTip="Refresh">
+                                ToolTipService.ToolTip="Website settings">
                                 <FontIcon
                                     FontFamily="Segoe MDL2 Assets"
-                                    FontSize="12"
-                                    Glyph="&#xE72C;" />
+                                    FontSize="14"
+                                    Glyph="&#xE774;" />
+                                <Button.Flyout>
+                                    <MenuFlyout Placement="BottomEdgeAlignedLeft">
+                                        <MenuFlyoutItem Click="WebsiteInfo_Click" Text="Site Information">
+                                            <MenuFlyoutItem.Icon>
+                                                <FontIcon Glyph="&#xE946;" />
+                                            </MenuFlyoutItem.Icon>
+                                        </MenuFlyoutItem>
+                                        <MenuFlyoutSeparator />
+                                        <MenuFlyoutItem Click="WebsitePermissions_Click" Text="Permissions">
+                                            <MenuFlyoutItem.Icon>
+                                                <FontIcon Glyph="&#xE8D7;" />
+                                            </MenuFlyoutItem.Icon>
+                                        </MenuFlyoutItem>
+                                        <MenuFlyoutItem Click="WebsiteCookies_Click" Text="Cookies">
+                                            <MenuFlyoutItem.Icon>
+                                                <FontIcon Glyph="&#xED43;" />
+                                            </MenuFlyoutItem.Icon>
+                                        </MenuFlyoutItem>
+                                        <MenuFlyoutSeparator />
+                                        <ToggleMenuFlyoutItem
+                                            x:Name="EnableContentBlockersToggle"
+                                            IsChecked="True"
+                                            Text="Enable Content Blockers">
+                                            <ToggleMenuFlyoutItem.Icon>
+                                                <FontIcon Glyph="&#xE83F;" />
+                                            </ToggleMenuFlyoutItem.Icon>
+                                        </ToggleMenuFlyoutItem>
+                                        <ToggleMenuFlyoutItem
+                                            x:Name="EnableITPToggle"
+                                            IsChecked="True"
+                                            Text="Enable Intelligent Tracking Prevention">
+                                            <ToggleMenuFlyoutItem.Icon>
+                                                <FontIcon Glyph="&#xE72E;" />
+                                            </ToggleMenuFlyoutItem.Icon>
+                                        </ToggleMenuFlyoutItem>
+                                        <ToggleMenuFlyoutItem x:Name="BlockWebFontsToggle" Text="Block Web Fonts">
+                                            <ToggleMenuFlyoutItem.Icon>
+                                                <FontIcon Glyph="&#xE8D2;" />
+                                            </ToggleMenuFlyoutItem.Icon>
+                                        </ToggleMenuFlyoutItem>
+                                        <ToggleMenuFlyoutItem
+                                            x:Name="EnableJavaScriptToggle"
+                                            IsChecked="True"
+                                            Text="Enable JavaScript">
+                                            <ToggleMenuFlyoutItem.Icon>
+                                                <FontIcon Glyph="&#xE943;" />
+                                            </ToggleMenuFlyoutItem.Icon>
+                                        </ToggleMenuFlyoutItem>
+                                        <ToggleMenuFlyoutItem
+                                            x:Name="EnableCookiesToggle"
+                                            IsChecked="True"
+                                            Text="Enable Cookies">
+                                            <ToggleMenuFlyoutItem.Icon>
+                                                <FontIcon Glyph="&#xED43;" />
+                                            </ToggleMenuFlyoutItem.Icon>
+                                        </ToggleMenuFlyoutItem>
+                                        <ToggleMenuFlyoutItem x:Name="EnableReaderModeToggle" Text="Enable Reader Mode">
+                                            <ToggleMenuFlyoutItem.Icon>
+                                                <FontIcon Glyph="&#xE736;" />
+                                            </ToggleMenuFlyoutItem.Icon>
+                                        </ToggleMenuFlyoutItem>
+                                        <ToggleMenuFlyoutItem
+                                            x:Name="EnablePageTweaksToggle"
+                                            IsChecked="True"
+                                            Text="Enable Page Tweaks">
+                                            <ToggleMenuFlyoutItem.Icon>
+                                                <FontIcon Glyph="&#xE790;" />
+                                            </ToggleMenuFlyoutItem.Icon>
+                                        </ToggleMenuFlyoutItem>
+                                        <MenuFlyoutSeparator />
+                                        <MenuFlyoutSubItem Text="Page Zoom">
+                                            <MenuFlyoutSubItem.Icon>
+                                                <FontIcon Glyph="&#xE71E;" />
+                                            </MenuFlyoutSubItem.Icon>
+                                            <RadioMenuFlyoutItem
+                                                Click="PageZoom_Click"
+                                                GroupName="Zoom"
+                                                Tag="50"
+                                                Text="50%" />
+                                            <RadioMenuFlyoutItem
+                                                Click="PageZoom_Click"
+                                                GroupName="Zoom"
+                                                Tag="75"
+                                                Text="75%" />
+                                            <RadioMenuFlyoutItem
+                                                Click="PageZoom_Click"
+                                                GroupName="Zoom"
+                                                IsChecked="True"
+                                                Tag="100"
+                                                Text="100%" />
+                                            <RadioMenuFlyoutItem
+                                                Click="PageZoom_Click"
+                                                GroupName="Zoom"
+                                                Tag="125"
+                                                Text="125%" />
+                                            <RadioMenuFlyoutItem
+                                                Click="PageZoom_Click"
+                                                GroupName="Zoom"
+                                                Tag="150"
+                                                Text="150%" />
+                                            <RadioMenuFlyoutItem
+                                                Click="PageZoom_Click"
+                                                GroupName="Zoom"
+                                                Tag="200"
+                                                Text="200%" />
+                                        </MenuFlyoutSubItem>
+                                    </MenuFlyout>
+                                </Button.Flyout>
                             </Button>
+
+                            <!--  Address Bar Container  -->
+                            <Border
+                                x:Name="AddressPill"
+                                Grid.Column="1"
+                                Height="32"
+                                VerticalAlignment="Center"
+                                Background="{ThemeResource OrionChromeFillBrush}"
+                                BorderBrush="{ThemeResource OrionChromeStrokeBrush}"
+                                BorderThickness="1"
+                                CornerRadius="4">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <!--  URL Input  -->
+                                    <TextBox
+                                        x:Name="AddressBarTextBox"
+                                        Grid.Column="0"
+                                        VerticalAlignment="Center"
+                                        Background="Transparent"
+                                        BorderThickness="0"
+                                        GotFocus="AddressBarTextBox_GotFocus"
+                                        KeyDown="AddressBarTextBox_KeyDown"
+                                        PlaceholderText="Search or enter address"
+                                        PreviewKeyDown="AddressBarTextBox_PreviewKeyDown" />
+                                    <!--  Refresh Button  -->
+                                    <Button
+                                        x:Name="RefreshButton"
+                                        Grid.Column="1"
+                                        Width="30"
+                                        Height="30"
+                                        Padding="0"
+                                        Background="Transparent"
+                                        BorderThickness="0"
+                                        Click="RefreshButton_Click"
+                                        IsEnabled="{x:Bind ViewModel.ActiveTabViewModel.HasNativeWebView, Mode=OneWay}"
+                                        ToolTipService.ToolTip="Refresh">
+                                        <FontIcon
+                                            FontFamily="Segoe MDL2 Assets"
+                                            FontSize="12"
+                                            Glyph="&#xE72C;" />
+                                    </Button>
+                                </Grid>
+                            </Border>
                         </Grid>
                     </Border>
 
+                    <!--  Page title (sidebar layout: the address lives in the sidebar)  -->
+                    <TextBlock
+                        x:Name="PageTitleText"
+                        Grid.Column="0"
+                        Grid.ColumnSpan="2"
+                        Margin="12,0"
+                        VerticalAlignment="Center"
+                        FontSize="13"
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                        IsHitTestVisible="False"
+                        Text="{x:Bind ViewModel.ActiveTab.Title, Mode=OneWay, FallbackValue=''}"
+                        TextTrimming="CharacterEllipsis"
+                        Visibility="Collapsed" />
+
                     <!--  Trailing Buttons  -->
-                    <StackPanel Grid.Column="2" Orientation="Horizontal">
+                    <StackPanel
+                        x:Name="TitleTrailingButtons"
+                        Grid.Column="2"
+                        Orientation="Horizontal">
                         <!--  Bookmark Button  -->
                         <Button
+                            x:Name="TitleBookmarkButton"
                             Width="36"
                             Height="36"
                             Background="Transparent"
@@ -464,6 +526,7 @@
 
                         <!--  New Tab Button  -->
                         <Button
+                            x:Name="TitleNewTabButton"
                             Width="36"
                             Height="36"
                             Background="Transparent"
@@ -480,6 +543,7 @@
 
                         <!--  History Button  -->
                         <Button
+                            x:Name="TitleHistoryButton"
                             Width="36"
                             Height="36"
                             Background="Transparent"
@@ -687,7 +751,7 @@
                     <Grid
                         x:Name="ContentAreaGrid"
                         Grid.Row="2"
-                        Background="{ThemeResource ApplicationPageBackgroundThemeBrush}">
+                        Background="{ThemeResource OrionPageSurfaceBrush}">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="*" />
                             <RowDefinition Height="Auto" />
@@ -808,7 +872,7 @@
             </SplitView.Content>
 
             <SplitView.Pane>
-                <Grid Background="{ThemeResource LayerFillColorDefaultBrush}">
+                <Grid x:Name="SidebarPaneRoot" Background="{ThemeResource LayerFillColorDefaultBrush}">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
@@ -818,11 +882,34 @@
 
                     <!--  Pane Header  -->
                     <StackPanel
+                        x:Name="SidebarPaneHeader"
                         Grid.Row="0"
                         Padding="0,8,0,0"
                         Spacing="8">
+                        <!--  Sidebar layout: the address cluster is moved here in code  -->
+                        <Border
+                            x:Name="SidebarAddressHost"
+                            Margin="8,0"
+                            Visibility="Collapsed" />
+
+                        <!--  Sidebar layout: favourites (bookmarks-bar sites as tiles)  -->
+                        <VariableSizedWrapGrid
+                            x:Name="FavoritesPanel"
+                            Margin="8,2,8,2"
+                            HorizontalAlignment="Stretch"
+                            ItemHeight="50"
+                            ItemWidth="63"
+                            MaximumRowsOrColumns="4"
+                            Orientation="Horizontal"
+                            Visibility="Collapsed">
+                            <VariableSizedWrapGrid.ChildrenTransitions>
+                                <TransitionCollection>
+                                    <EntranceThemeTransition IsStaggeringEnabled="True" />
+                                </TransitionCollection>
+                            </VariableSizedWrapGrid.ChildrenTransitions>
+                        </VariableSizedWrapGrid>
                         <!--  Sidebar Header (shows group name, "Tab Groups", or "Bookmarks")  -->
-                        <Grid Padding="8,0">
+                        <Grid x:Name="SidebarTitleRow" Padding="8,0">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
@@ -865,7 +952,7 @@
                         </Grid>
 
                         <!--  Tab Groups row  -->
-                        <Grid>
+                        <Grid x:Name="SidebarGroupsRow">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
@@ -932,6 +1019,31 @@
                                 VerticalScrollBarVisibility="Auto"
                                 Visibility="{x:Bind ViewModel.SidebarTabsModeVisibility, Mode=OneWay}">
                                 <StackPanel Orientation="Vertical" Spacing="4">
+                                    <!--  Sidebar layout: "Today" divider above the tab tree  -->
+                                    <Grid
+                                        x:Name="TodayDivider"
+                                        Margin="6,6,6,2"
+                                        ColumnSpacing="8"
+                                        Visibility="Collapsed">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <Rectangle
+                                            Height="1"
+                                            VerticalAlignment="Center"
+                                            Fill="{ThemeResource OrionDividerBrush}" />
+                                        <TextBlock
+                                            Grid.Column="1"
+                                            Style="{StaticResource OrionSectionLabelStyle}"
+                                            Text="Today" />
+                                        <Rectangle
+                                            Grid.Column="2"
+                                            Height="1"
+                                            VerticalAlignment="Center"
+                                            Fill="{ThemeResource OrionDividerBrush}" />
+                                    </Grid>
                                     <!--  Vertical tabs (visible in vertical mode)  -->
                                     <TreeView
                                         x:Name="VerticalTabStrip"
@@ -944,6 +1056,9 @@
                                         <TreeView.ItemTemplate>
                                             <DataTemplate x:DataType="models:BrowserTab">
                                                 <TreeViewItem
+                                                    MinHeight="34"
+                                                    Margin="0,1"
+                                                    CornerRadius="8"
                                                     IsExpanded="True"
                                                     ItemsSource="{x:Bind Children, Mode=OneWay}"
                                                     PointerCaptureLost="Tab_PointerExited"
@@ -952,9 +1067,9 @@
                                                     PointerPressed="VerticalTab_PointerPressed"
                                                     RightTapped="VerticalTab_RightTapped">
                                                     <Grid
-                                                        Height="28"
+                                                        Height="34"
                                                         Padding="0,0"
-                                                        CornerRadius="4">
+                                                        CornerRadius="8">
                                                         <Grid.ColumnDefinitions>
                                                             <ColumnDefinition Width="Auto" />
                                                             <ColumnDefinition Width="*" />
@@ -969,9 +1084,9 @@
                                                             Grid.RowSpan="2"
                                                             Width="20"
                                                             Height="20"
-                                                            Margin="0,0,8,0"
+                                                            Margin="0,0,10,0"
                                                             VerticalAlignment="Center"
-                                                            Background="{ThemeResource ControlFillColorDefaultBrush}"
+                                                            Background="Transparent"
                                                             CornerRadius="4"
                                                             Visibility="{x:Bind FaviconVisibility, Mode=OneWay}">
                                                             <Grid>
@@ -1000,11 +1115,10 @@
                                                         <!--  Title  -->
                                                         <TextBlock
                                                             Grid.Row="0"
+                                                            Grid.RowSpan="2"
                                                             Grid.Column="1"
-                                                            Padding="0,4,0,0"
                                                             VerticalAlignment="Center"
                                                             FontSize="13"
-                                                            FontWeight="SemiBold"
                                                             Opacity="{x:Bind TitleOpacity, Mode=OneWay}"
                                                             Text="{x:Bind Title, Mode=OneWay}"
                                                             TextTrimming="CharacterEllipsis"
@@ -1182,30 +1296,48 @@
 
                     <!--  New Tab Button  -->
                     <StackPanel
+                        x:Name="SidebarNewTabRow"
                         Grid.Row="2"
-                        Padding="4,8"
+                        Padding="4,2"
                         Spacing="4">
                         <Button
                             x:Name="NewTabSidebarButton"
-                            Height="40"
-                            Padding="12,8"
-                            HorizontalAlignment="Stretch"
+                            Height="34"
+                            Padding="10,6"
                             Click="NewTab_Click"
-                            CornerRadius="8"
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                            Style="{StaticResource SidebarNavButtonStyle}"
                             Visibility="{x:Bind ViewModel.NewTabSidebarButtonVisibility, Mode=OneWay}">
-                            <StackPanel Orientation="Horizontal" Spacing="8">
-                                <FontIcon FontSize="16" Glyph="&#xE710;" />
-                                <TextBlock VerticalAlignment="Center" Text="New Tab" />
+                            <StackPanel Orientation="Horizontal" Spacing="10">
+                                <FontIcon FontSize="14" Glyph="&#xE710;" />
+                                <TextBlock
+                                    VerticalAlignment="Center"
+                                    FontSize="13"
+                                    Text="New tab" />
                             </StackPanel>
                         </Button>
                     </StackPanel>
 
                     <!--  Footer Navigation Items (populated programmatically from SidebarPage enum)  -->
-                    <StackPanel
-                        x:Name="SidebarNavButtons"
-                        Grid.Row="3"
-                        Padding="4,0,4,8"
-                        Spacing="2" />
+                    <Grid Grid.Row="3" Padding="8,4,8,10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel
+                            x:Name="SidebarNavButtons"
+                            Orientation="Horizontal"
+                            Spacing="2" />
+                        <!--  Sidebar layout: one dot per space (tab group), filled in code  -->
+                        <StackPanel
+                            x:Name="SpaceDotsPanel"
+                            Grid.Column="1"
+                            HorizontalAlignment="Right"
+                            VerticalAlignment="Center"
+                            Orientation="Horizontal"
+                            Spacing="2"
+                            Visibility="Collapsed" />
+                    </Grid>
                 </Grid>
             </SplitView.Pane>
         </SplitView>

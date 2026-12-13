@@ -65,7 +65,12 @@ namespace Orion
 
         private void RegisterKeyboardAccelerators()
         {
-            Shortcuts["NewTab"] = new() { Key = VirtualKey.T, Modifiers = VirtualKeyModifiers.Control, DisplayName = "New Tab", IsReserved = true, Action = () => CreateNewTab(ViewModel.ResolveNewTabUrl()) };
+            // Ctrl+T opens the command bar in new-tab mode (Enter on an empty
+            // query still opens a plain new tab); Ctrl+K opens it to replace
+            // the current page. The + buttons create a tab directly.
+            Shortcuts["NewTab"] = new() { Key = VirtualKey.T, Modifiers = VirtualKeyModifiers.Control, DisplayName = "New Tab", IsReserved = true, Action = () => ShowCommandPalette() };
+            // Page-first: web apps commonly bind Ctrl+K to their own search.
+            Shortcuts["CommandBar"] = new() { Key = VirtualKey.K, Modifiers = VirtualKeyModifiers.Control, DisplayName = "Command Bar", Action = () => ShowCommandPalette(replaceCurrentTab: true) };
             Shortcuts["CloseTab"] = new() { Key = VirtualKey.W, Modifiers = VirtualKeyModifiers.Control, DisplayName = "Close Tab", IsReserved = true, Action = () => { BrowserTab? tab = ViewModel.ActiveTab; if (tab != null) CloseTab(tab); } };
             Shortcuts["AddBookmark"] = new() { Key = VirtualKey.D, Modifiers = VirtualKeyModifiers.Control, DisplayName = "Add Bookmark", Action = () => _ = ShowAddBookmarkDialog() };
             Shortcuts["NewWindow"] = new() { Key = VirtualKey.N, Modifiers = VirtualKeyModifiers.Control, DisplayName = "New Window", IsReserved = true, Action = () => MainWindow.OpenForProfile(ViewModel.ActiveProfile) };

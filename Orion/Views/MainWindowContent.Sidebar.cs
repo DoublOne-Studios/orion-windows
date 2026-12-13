@@ -28,9 +28,9 @@ namespace Orion
 
             // Calculate available height for the tab list
             // Account for: PaneHeader, FooterMenuItems, and some padding
-            double paneHeaderHeight = 100; // Approximate height of group name + tab groups row
-            double footerMenuItemsHeight = 180; // Tabs, Tab Groups, Bookmarks, Reading List items
-            double padding = 20;
+            double paneHeaderHeight = SidebarPaneHeader.ActualHeight;
+            double footerMenuItemsHeight = SidebarNewTabRow.ActualHeight + SidebarNavButtons.ActualHeight;
+            double padding = 8;
 
             double availableHeight = SidebarSplitView.ActualHeight - paneHeaderHeight - footerMenuItemsHeight - padding;
 
@@ -75,28 +75,18 @@ namespace Orion
                 _sidebarContextMenuItems[page] = menuItem;
 
                 // Footer nav button
-                var button = new Button
-                {
-                    Height = 40,
-                    HorizontalAlignment = HorizontalAlignment.Stretch,
-                    HorizontalContentAlignment = HorizontalAlignment.Left,
-                    CornerRadius = new CornerRadius(4),
-                    Background = transparentBrush,
-                    Content = new StackPanel
-                    {
-                        Orientation = Orientation.Horizontal,
-                        Spacing = 12,
-                        Children =
-                        {
-                            new FontIcon { FontSize = 16, Glyph = page.Glyph() },
-                            new TextBlock { VerticalAlignment = VerticalAlignment.Center, Text = page.DisplayName() },
-                        },
-                    },
-                };
+                // Footer: one compact icon button per page.
+                var button = CreateSidebarFooterButton(page.Glyph(), page.DisplayName());
+                button.Background = transparentBrush;
                 button.Click += (s, e) => SetSidebarPage(page);
                 SidebarNavButtons.Children.Add(button);
                 _sidebarNavButtons[page] = button;
             }
+
+            var settingsButton = CreateSidebarFooterButton("\uE713", "Settings");
+            settingsButton.Margin = new Thickness(8, 0, 0, 0);
+            settingsButton.Click += (s, e) => OpenSettingsTab();
+            SidebarNavButtons.Children.Add(settingsButton);
 
             SidebarContextMenu.Items.Add(new MenuFlyoutSeparator());
             SidebarContextMenu.Items.Add(new MenuFlyoutItem { Text = "Sidebar Settings" });
@@ -114,6 +104,22 @@ namespace Orion
             };
             UpdateSidebarNavHighlight(activeBrush, transparentBrush);
             UpdateTabLayoutMenu();
+        }
+
+        private static Button CreateSidebarFooterButton(string glyph, string name)
+        {
+            var button = new Button
+            {
+                Style = Application.Current.Resources["OrionChromeIconButtonStyle"] as Style,
+                Width = 34,
+                Height = 34,
+                Padding = new Thickness(0),
+                HorizontalContentAlignment = HorizontalAlignment.Center,
+                Content = new FontIcon { FontSize = 15, Glyph = glyph },
+            };
+            ToolTipService.SetToolTip(button, name);
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, name);
+            return button;
         }
 
         private void UpdateSidebarNavHighlight(Brush? activeBrush, Brush transparentBrush)

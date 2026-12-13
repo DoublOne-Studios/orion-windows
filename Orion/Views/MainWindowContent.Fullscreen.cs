@@ -153,6 +153,8 @@ namespace Orion
                 else
                     _wasWindowFullscreenBeforeElement = _isFullscreen;
                 _elementFullscreenWebView = webView;
+                // Edge-to-edge video: square the page's rounded corners.
+                WebViewHost.IsContentCornerRadiusSuppressed = true;
 
                 if (!_isFullscreen)
                     EnterFullscreen();
@@ -176,6 +178,7 @@ namespace Orion
                 if (_elementFullscreenWebView != webView)
                     return;
                 _elementFullscreenWebView = null;
+                WebViewHost.IsContentCornerRadiusSuppressed = false;
                 HideFullscreenToast();
                 UnblockDisplaySleep();
                 SyncDevToolsPaneToActiveTab();
