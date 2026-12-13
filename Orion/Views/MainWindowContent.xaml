@@ -1183,7 +1183,7 @@
                                             <FontIcon
                                                 Width="19"
                                                 Margin="0,0,10,0"
-                                                VerticalAlignment="Center">
+                                                VerticalAlignment="Center"
                                                 FontFamily="{StaticResource OrionIconFont}"
                                                 FontSize="14"
                                                 Glyph="&#xE3D4;" />
