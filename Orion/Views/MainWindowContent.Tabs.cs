@@ -318,9 +318,16 @@ namespace Orion
 
         /// <summary>
         /// Closes a tab. If the last tab was closed, closes the window.
+        /// Pinned tabs are locked against accidental close (Ctrl+W, close button,
+        /// middle-click) unless <paramref name="force"/> is true (explicit menu action).
         /// </summary>
-        private void CloseTab(BrowserTab tab)
+        private void CloseTab(BrowserTab tab) => CloseTab(tab, force: false);
+
+        private void CloseTab(BrowserTab tab, bool force)
         {
+            if (!force && tab.IsPinned)
+                return;
+
             _suppressTabStripSelection = true;
             try
             {
@@ -431,8 +438,8 @@ namespace Orion
 
             flyout.Items.Add(new MenuFlyoutSeparator());
 
-            var close = new MenuFlyoutItem { Text = "Close Tab" };
-            close.Click += (s, e) => CloseTab(tab);
+            var close = new MenuFlyoutItem { Text = tab.IsPinned ? "Close Pinned Tab" : "Close Tab" };
+            close.Click += (s, e) => CloseTab(tab, force: true);
             flyout.Items.Add(close);
 
             BrowserTab[] allTabs = ViewModel.ActiveGroup?.Model.FlattenedTabs.ToArray() ?? [];
