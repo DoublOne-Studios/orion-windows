@@ -10,7 +10,7 @@
   <Identity
     Name="DoublOneStudios.DoublOneOrionBrowser"
     Publisher="CN=286A8AC4-2AFF-4F4F-876B-51FBD7DC5079"
-    Version="0.5.0.0" />
+    Version="0.6.0.0" />
 
   <mp:PhoneIdentity PhoneProductId="4864aed0-0182-42dc-b5f9-afe2c819a5ab" PhonePublisherId="00000000-0000-0000-0000-000000000000"/>
 
