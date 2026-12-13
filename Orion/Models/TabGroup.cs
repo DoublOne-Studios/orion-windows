@@ -129,6 +129,28 @@ namespace Orion
             throw new ArgumentException("Tab not found in tree", nameof(tab));
         }
 
+        /// <summary>
+        /// Non-throwing <see cref="FindParentTab"/>: false when the tab is not
+        /// in this group's tree; otherwise <paramref name="parent"/> is the
+        /// parent tab, or null at the root level.
+        /// </summary>
+        public bool TryFindParentTab(BrowserTab tab, out BrowserTab? parent)
+        {
+            parent = null;
+            if (Tabs.Contains(tab))
+                return true;
+
+            foreach (BrowserTab candidate in FlattenedTabs)
+            {
+                if (candidate.Children.Contains(tab))
+                {
+                    parent = candidate;
+                    return true;
+                }
+            }
+            return false;
+        }
+
         public void AddTab(BrowserTab tab)
         {
             Tabs.Add(tab);

@@ -30,7 +30,7 @@ namespace Orion
         /// </summary>
         private static readonly Dictionary<string, string> InternalPageTitles = new()
         {
-            [StartPageUrl] = "Start Page",
+            [StartPageUrl] = "New tab",
             ["orion://settings"] = "Settings",
             ["orion://downloads"] = "Downloads",
         };
@@ -69,23 +69,37 @@ namespace Orion
 
         [ObservableProperty]
         [NotifyPropertyChangedFor(nameof(DisplayHeader))]
+        [NotifyPropertyChangedFor(nameof(SiteBadgeBrush))]
+        [NotifyPropertyChangedFor(nameof(SiteBadgeText))]
         public partial string Title { get; set; } = "Blank Tab";
 
         [ObservableProperty]
+        [NotifyPropertyChangedFor(nameof(SiteBadgeBrush))]
+        [NotifyPropertyChangedFor(nameof(SiteBadgeText))]
+        [NotifyPropertyChangedFor(nameof(SiteBadgeTextVisibility))]
+        [NotifyPropertyChangedFor(nameof(NewTabBadgeIconVisibility))]
         public partial string Url { get; set; } = "about:blank";
 
         [ObservableProperty]
         [NotifyPropertyChangedFor(nameof(DisplayHeader))]
         [NotifyPropertyChangedFor(nameof(DisplayIsClosable))]
         [NotifyPropertyChangedFor(nameof(CloseButtonVisibility))]
+        [NotifyPropertyChangedFor(nameof(HoverCloseButtonVisibility))]
         [NotifyPropertyChangedFor(nameof(TabMaxWidth))]
         public partial bool IsPinned { get; set; }
+
+        [ObservableProperty]
+        [NotifyPropertyChangedFor(nameof(HoverCloseButtonVisibility))]
+        public partial bool IsPointerHovered { get; set; }
 
         public string DisplayHeader => IsPinned || !GlobalShowTitles ? "" : Title;
 
         public bool DisplayIsClosable => !IsPinned;
 
         public Visibility CloseButtonVisibility => IsPinned ? Visibility.Collapsed : Visibility.Visible;
+
+        public Visibility HoverCloseButtonVisibility =>
+            !IsPinned && IsPointerHovered ? Visibility.Visible : Visibility.Collapsed;
 
         public double TabMaxWidth => IsPinned || !GlobalShowTitles ? 36 : 10000;
 
@@ -106,6 +120,9 @@ namespace Orion
         [NotifyPropertyChangedFor(nameof(ShowsLoadingIndicator))]
         [NotifyPropertyChangedFor(nameof(FaviconIconSource))]
         [NotifyPropertyChangedFor(nameof(FaviconImageVisibility))]
+        [NotifyPropertyChangedFor(nameof(SiteBadgeTextVisibility))]
+        [NotifyPropertyChangedFor(nameof(NewTabBadgeIconVisibility))]
+        [NotifyPropertyChangedFor(nameof(SiteFaviconVisibility))]
         public partial bool IsLoading { get; set; }
 
         /// <summary>
@@ -174,9 +191,32 @@ namespace Orion
         /// True when the tab exists in the UI but has no live WebKit view.
         /// The tab retains its Title and Url but will reload on next activation.
         /// </summary>
+        private static SolidColorBrush? s_transparentBrush;
+
         [ObservableProperty]
         [NotifyPropertyChangedFor(nameof(FaviconIconSource))]
+        [NotifyPropertyChangedFor(nameof(SiteBadgeBrush))]
+        [NotifyPropertyChangedFor(nameof(SiteBadgeTextVisibility))]
+        [NotifyPropertyChangedFor(nameof(NewTabBadgeIconVisibility))]
+        [NotifyPropertyChangedFor(nameof(SiteFaviconVisibility))]
         public partial ImageSource? FaviconImage { get; set; }
+
+        public SolidColorBrush SiteBadgeBrush =>
+            FaviconImage != null
+                ? (s_transparentBrush ??= new SolidColorBrush(Microsoft.UI.Colors.Transparent))
+                : SiteBadges.BrushFor(Url, Title);
+
+        public string SiteBadgeText => SiteBadges.InitialFor(Title, Url);
+
+        public Visibility SiteBadgeTextVisibility =>
+            !IsLoading && FaviconImage == null && !IsNewTabUrl(Url) ? Visibility.Visible : Visibility.Collapsed;
+
+        /// <summary>Shows a centered Phosphor plus instead of a letter in new-tab badges.</summary>
+        public Visibility NewTabBadgeIconVisibility =>
+            !IsLoading && FaviconImage == null && IsNewTabUrl(Url) ? Visibility.Visible : Visibility.Collapsed;
+
+        public Visibility SiteFaviconVisibility =>
+            !IsLoading && FaviconImage != null ? Visibility.Visible : Visibility.Collapsed;
 
         public static bool GlobalShowFavicons { get; set; } = true;
         public static bool GlobalShowTitles { get; set; } = true;
@@ -224,8 +264,17 @@ namespace Orion
                 OrionBackend.UpdateTabPinned(Id, GroupId, newValue);
         }
 
+        public BrowserTab()
+        {
+            Children.CollectionChanged += (_, _) => OnPropertyChanged(nameof(VerticalTabContentMargin));
+        }
+
         // Collection of child items. Used for nested nodes in the TreeView.
         public ObservableCollection<BrowserTab> Children { get; set; } = [];
+
+        /// <summary>Pulls leaf tabs over WinUI TreeViewItem's empty chevron gutter so badges align with "+ New tab".</summary>
+        public Thickness VerticalTabContentMargin =>
+            Children.Count > 0 ? new Thickness(0) : new Thickness(-18, 0, 0, 0);
 
         public static async Task<ImageSource?> CreateFaviconImageAsync(byte[] data, string? url = null)
         {

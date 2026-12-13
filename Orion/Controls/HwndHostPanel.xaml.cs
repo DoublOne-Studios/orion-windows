@@ -3,6 +3,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Windows.Foundation;
 
 namespace Orion
@@ -29,6 +30,50 @@ namespace Orion
         /// Must be set before any HWNDs are added (typically in the View's Loaded handler).
         /// </summary>
         public Win32.HWND WindowHandle { get; set; }
+
+        // Last window region applied per HWND, as (width, height, radius) in
+        // physical pixels. LayoutUpdated fires constantly, so the region is
+        // only rebuilt when one of these changes. Radius 0 means "no region".
+        private readonly Dictionary<Win32.HWND, (int Width, int Height, int Radius)> _appliedRegions = [];
+
+        // Geometry whose SetWindowRgn failed, so LayoutUpdated does not retry
+        // (and log) the same failing call on every pass.
+        private readonly Dictionary<Win32.HWND, (int Width, int Height, int Radius)> _failedRegions = [];
+
+        public static readonly DependencyProperty ContentCornerRadiusProperty =
+            DependencyProperty.Register(
+                nameof(ContentCornerRadius), typeof(double), typeof(HwndHostPanel),
+                new PropertyMetadata(0.0, OnCornerPropertyChanged));
+
+        /// <summary>
+        /// Rounds the corners of the visible hosted HWND, in DIPs (0 = square).
+        /// Native child windows ignore XAML clipping, so this is applied as a
+        /// Win32 window region (SetWindowRgn) on the hosted HWND itself; the
+        /// engine's own child windows are clipped to it.
+        /// </summary>
+        public double ContentCornerRadius
+        {
+            get => (double)GetValue(ContentCornerRadiusProperty);
+            set => SetValue(ContentCornerRadiusProperty, value);
+        }
+
+        public static readonly DependencyProperty IsContentCornerRadiusSuppressedProperty =
+            DependencyProperty.Register(
+                nameof(IsContentCornerRadiusSuppressed), typeof(bool), typeof(HwndHostPanel),
+                new PropertyMetadata(false, OnCornerPropertyChanged));
+
+        /// <summary>
+        /// Temporarily squares the corners without losing ContentCornerRadius
+        /// (element fullscreen, where the page fills the screen edge to edge).
+        /// </summary>
+        public bool IsContentCornerRadiusSuppressed
+        {
+            get => (bool)GetValue(IsContentCornerRadiusSuppressedProperty);
+            set => SetValue(IsContentCornerRadiusSuppressedProperty, value);
+        }
+
+        private static void OnCornerPropertyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e) =>
+            ((HwndHostPanel)d).UpdatePosition();
 
         public HwndHostPanel()
         {
@@ -99,6 +144,10 @@ namespace Orion
             // Detach from parent
             if (IsAttached)
                 DetachHwnd(hwnd);
+
+            // The engine may reuse the HWND elsewhere (e.g. tab moved to
+            // another window): drop our region so it isn't clipped there.
+            ClearRegion(hwnd);
 
             _ = _hwnds.Remove(hwnd);
             return true;
@@ -283,6 +332,74 @@ namespace Orion
             // ShowWindow(SW_SHOW), which does send the message.
             _ = Win32.SetWindowPos(VisibleHwnd, Win32.HWND.Zero, x, y, width, height,
                 Win32.SWP_NOZORDER | Win32.SWP_NOACTIVATE);
+
+            double radiusDips = IsContentCornerRadiusSuppressed ? 0 : ContentCornerRadius;
+            ApplyRegion(VisibleHwnd, width, height, (int)Math.Round(Math.Max(0, radiusDips) * scale));
+        }
+
+        /// <summary>
+        /// Applies a rounded-rectangle window region to <paramref name="hwnd"/>,
+        /// or removes it when <paramref name="radius"/> is 0. Skips the
+        /// (relatively costly, repaint-triggering) SetWindowRgn when nothing
+        /// changed since the last call.
+        /// </summary>
+        private void ApplyRegion(Win32.HWND hwnd, int width, int height, int radius)
+        {
+            if (width <= 0 || height <= 0)
+                return;
+
+            bool hadRegion = _appliedRegions.TryGetValue(hwnd, out (int Width, int Height, int Radius) last);
+            if (radius <= 0)
+            {
+                if (hadRegion)
+                    ClearRegion(hwnd);
+                return;
+            }
+            if (hadRegion && last == (width, height, radius))
+                return;
+            if (_failedRegions.TryGetValue(hwnd, out (int Width, int Height, int Radius) failed)
+                && failed == (width, height, radius))
+                return;
+
+            // Region coordinates are window-relative. CreateRoundRectRgn
+            // excludes the right/bottom edge, hence +1; cx/cy are the corner
+            // ellipse's diameter.
+            IntPtr region = Win32.CreateRoundRectRgn(0, 0, width + 1, height + 1, radius * 2, radius * 2);
+            if (region == IntPtr.Zero)
+                return;
+
+            // On success the system owns the region; only free it on failure.
+            if (Win32.SetWindowRgn(hwnd, region, true) == 0)
+            {
+                _ = Win32.DeleteObject(region);
+                _failedRegions[hwnd] = (width, height, radius);
+                OrionBackend.LogWarning($"HwndHostPanel: SetWindowRgn failed for {hwnd}");
+                return;
+            }
+            _ = _failedRegions.Remove(hwnd);
+            if (!hadRegion)
+                PruneDestroyedRegions();
+            _appliedRegions[hwnd] = (width, height, radius);
+        }
+
+        private void ClearRegion(Win32.HWND hwnd)
+        {
+            _ = _failedRegions.Remove(hwnd);
+            if (_appliedRegions.Remove(hwnd))
+                _ = Win32.SetWindowRgn(hwnd, IntPtr.Zero, true);
+        }
+
+        /// <summary>
+        /// Drops bookkeeping for HWNDs the engine destroyed without a Remove()
+        /// (the system frees a window's region with the window). Runs only
+        /// when a new HWND gets a region, so it stays off the layout hot path.
+        /// </summary>
+        private void PruneDestroyedRegions()
+        {
+            foreach (Win32.HWND stale in _appliedRegions.Keys.Where(h => !Win32.IsWindow(h)).ToList())
+                _ = _appliedRegions.Remove(stale);
+            foreach (Win32.HWND stale in _failedRegions.Keys.Where(h => !Win32.IsWindow(h)).ToList())
+                _ = _failedRegions.Remove(stale);
         }
 
         public void Clear()
@@ -295,6 +412,7 @@ namespace Orion
             {
                 // Remove parent relationship
                 _ = Win32.SetParent(hwnd, IntPtr.Zero);
+                ClearRegion(hwnd);
             }
         }
 

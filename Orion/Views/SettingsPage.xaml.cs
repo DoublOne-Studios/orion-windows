@@ -14,6 +14,10 @@ namespace Orion
         private string? _activeWebsiteSetting;
         private bool _openEmojiPicker;
 
+        public event EventHandler? CategoryChanged;
+        public string CurrentCategoryDisplayName { get; private set; } = "General";
+        public string CurrentCategorySlug { get; private set; } = "general";
+
         public MainWindowViewModel? MainViewModel
         {
             get;
@@ -44,6 +48,7 @@ namespace Orion
         public SettingsPage()
         {
             InitializeComponent();
+            ApplyReducedMotion();
             InitializeProfilesData();
             // Another profile's process can mutate the registry (create,
             // rename, delete, ...); keep this page's profile UI truthful.
@@ -73,6 +78,13 @@ namespace Orion
         {
             if (args.SelectedItem is NavigationViewItem item && item.Tag is string tag)
             {
+                CurrentCategoryDisplayName = item.Content as string ?? tag;
+                CurrentCategorySlug = CurrentCategoryDisplayName
+                    .ToLowerInvariant()
+                    .Replace("&", "and", StringComparison.Ordinal)
+                    .Replace("  ", " ", StringComparison.Ordinal)
+                    .Trim()
+                    .Replace(' ', '-');
                 // Hide all content panels
                 GeneralContent.Visibility = Visibility.Collapsed;
                 AppearanceContent.Visibility = Visibility.Collapsed;
@@ -149,6 +161,7 @@ namespace Orion
                     default:
                         throw new NotImplementedException($"Unhandled settings category tag: {tag}");
                 }
+                CategoryChanged?.Invoke(this, EventArgs.Empty);
             }
         }
 

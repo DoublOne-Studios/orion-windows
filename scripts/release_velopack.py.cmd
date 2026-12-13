@@ -15,8 +15,9 @@ Steps:
   1. publish.bat -> publish\\orion-win-<VERSION>\\ (self-contained payload)
   2. vpk download github -> previous release into publish\\velopack\\, so
      vpk pack can produce a delta package against it
-  3. vpk pack -> publish\\velopack\\: <id>-win-Setup.exe, full + delta
-     .nupkg, releases.win.json, a portable zip
+  3. vpk pack -> publish\\velopack\\: full + delta .nupkg, releases.win.json,
+     the installer and a portable zip, renamed to OrionBrowser-Setup.exe and
+     OrionBrowser-Portable.zip
   4. (--upload) vpk upload github -> release tagged v<VERSION>; versions with
      a SemVer prerelease suffix (e.g. 0.5.0-beta.1) are marked prerelease
 
@@ -28,6 +29,7 @@ differ from the browser's data folder (%LocalAppData%\\com.kagi.orion), which
 an uninstall must never touch.
 """
 import argparse
+import json
 import os
 import shutil
 import subprocess
@@ -39,6 +41,18 @@ PACK_TITLE = "Orion Browser"
 PACK_AUTHORS = "DoublOne Studios"
 REPO_URL = "https://github.com/DoublOne-Studios/orion-windows"
 CHANNEL = "win"
+
+# User-facing names for the installer and portable zip, replacing vpk's
+# "<packId>-<channel>-Setup.exe". No version in the name, so once there is a
+# stable release .../releases/latest/download/OrionBrowser-Setup.exe is a
+# stable link (GitHub's /releases/latest skips prereleases, so until then it
+# 404s: link to the release page instead).
+# Safe to rename: the updater only reads releases.<channel>.json and the
+# .nupkg files; vpk upload follows assets.<channel>.json, rewritten to match.
+FRIENDLY_NAMES = {
+    "Installer": "OrionBrowser-Setup.exe",
+    "Portable": "OrionBrowser-Portable.zip",
+}
 
 ROOT = Path.cwd()
 OUT_DIR = ROOT / "publish" / "velopack"
@@ -65,6 +79,37 @@ def github_token() -> str:
         sys.exit("No GitHub token: set GITHUB_TOKEN or run `gh auth login`.")
 
 
+def git_head() -> str:
+    return subprocess.run(["git", "rev-parse", "HEAD"], check=True,
+                          capture_output=True, text=True).stdout.strip()
+
+
+def check_upload_preconditions() -> str:
+    """--upload tags HEAD on GitHub: refuse when the build would not be HEAD
+    (uncommitted or untracked source files) or origin does not have HEAD (not
+    pushed). Returns the verified HEAD, which the upload then tags."""
+    # Untracked files count (the SDK globs them into the build); ignored build
+    # output does not. external/ holds the hand-cloned orion-gtk and vcpkg.
+    dirty = subprocess.run(["git", "status", "--porcelain", "--untracked-files=all",
+                            "--", ".", ":(exclude)external"],
+                           check=True, capture_output=True, text=True).stdout.strip()
+    if dirty:
+        sys.exit("Refusing to upload: uncommitted changes would be built but not tagged.\n" + dirty)
+    origin = subprocess.run(["git", "remote", "get-url", "origin"], check=True,
+                            capture_output=True, text=True).stdout.strip()
+    repo = REPO_URL.removeprefix("https://github.com/").lower()
+    if repo not in origin.lower().replace(":", "/"):
+        sys.exit(f"Refusing to upload: origin ({origin}) is not {REPO_URL}.")
+    subprocess.run(["git", "fetch", "--quiet", "origin"], check=True)
+    head = git_head()
+    on_origin = subprocess.run(["git", "branch", "-r", "--contains", head, "--list", "origin/*"],
+                               check=True, capture_output=True, text=True).stdout.strip()
+    if not on_origin:
+        sys.exit(f"Refusing to upload: HEAD {head[:10]} is not on origin ({REPO_URL}), "
+                 "so GitHub cannot tag it. Push first.")
+    return head
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -81,8 +126,20 @@ def main() -> int:
     version = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
     payload = ROOT / "publish" / f"orion-win-{version}"
 
+    # The commit each payload was built from, kept beside (not inside) it, so
+    # --skip-build --upload can only tag the commit the bytes came from.
+    stamp = payload.with_name(payload.name + ".commit")
+    head = check_upload_preconditions() if args.upload else ""
+
     if not args.skip_build:
+        built_from = git_head()
         run(["cmd", "/c", str(ROOT / "publish.bat")])
+        stamp.write_text(built_from + "\n", encoding="utf-8")
+    elif args.upload:
+        stamped = stamp.read_text(encoding="utf-8").strip() if stamp.exists() else ""
+        if stamped != head:
+            sys.exit(f"Refusing to upload: {payload.name} was not built from HEAD {head[:10]} "
+                     f"(recorded: {stamped[:10] or 'unknown'}). Run without --skip-build.")
     if not (payload / "Orion.exe").exists():
         sys.exit(f"Missing payload: {payload}\\Orion.exe (run without --skip-build)")
 
@@ -116,20 +173,37 @@ def main() -> int:
         "--icon", str(ROOT / "Orion" / "Assets" / "orion.ico"),
         "--channel", CHANNEL,
         "--outputDir", str(OUT_DIR))
+    rename_user_facing_assets()
 
     if args.upload:
+        # Tag the verified commit the payload was built from (full SHA).
         up = ["upload", "github", "--repoUrl", REPO_URL, "--token", token,
               "--channel", CHANNEL, "--outputDir", str(OUT_DIR),
               "--tag", f"v{version}", "--releaseName", f"{PACK_TITLE} {version}",
-              "--merge"]
+              "--targetCommitish", head, "--merge"]
         if "-" in version:
             up.append("--pre")
         if args.publish:
             up.append("--publish")
         vpk(*up)
 
-    print(f"\nDone. Installer: {OUT_DIR / (PACK_ID + '-' + CHANNEL + '-Setup.exe')}")
+    print(f"\nDone. Installer: {OUT_DIR / FRIENDLY_NAMES['Installer']}")
     return 0
+
+
+def rename_user_facing_assets() -> None:
+    """Rename the installer and portable zip to FRIENDLY_NAMES and update
+    assets.<channel>.json, which vpk upload uses to pick the files."""
+    manifest = OUT_DIR / f"assets.{CHANNEL}.json"
+    assets = json.loads(manifest.read_text(encoding="utf-8-sig"))
+    for asset in assets:
+        new_name = FRIENDLY_NAMES.get(asset.get("Type", ""))
+        if not new_name or asset["RelativeFileName"] == new_name:
+            continue
+        (OUT_DIR / asset["RelativeFileName"]).replace(OUT_DIR / new_name)
+        print(f"Renamed {asset['RelativeFileName']} -> {new_name}")
+        asset["RelativeFileName"] = new_name
+    manifest.write_text(json.dumps(assets), encoding="utf-8")
 
 
 if __name__ == "__main__":

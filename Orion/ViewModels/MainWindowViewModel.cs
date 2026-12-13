@@ -26,12 +26,12 @@ namespace Orion
 
         public static string Glyph(this SidebarPage page) => page switch
         {
-            SidebarPage.not_set => "\uE8A5",
-            SidebarPage.windows => "\uE8B7",
-            SidebarPage.tabs => "\uE7C3",
-            SidebarPage.bookmarks => "\uE734",
-            SidebarPage.reading_list => "\uE736",
-            _ => "\uE8A5",
+            SidebarPage.not_set => PhosphorIcons.File,
+            SidebarPage.windows => PhosphorIcons.Browsers,
+            SidebarPage.tabs => PhosphorIcons.Tabs,
+            SidebarPage.bookmarks => PhosphorIcons.Star,
+            SidebarPage.reading_list => PhosphorIcons.BookOpen,
+            _ => PhosphorIcons.File,
         };
     }
 
@@ -96,11 +96,12 @@ namespace Orion
         [ObservableProperty]
         [NotifyPropertyChangedFor(nameof(HorizontalTabsVisibility))]
         [NotifyPropertyChangedFor(nameof(CompactTabsVisibility))]
-        public partial TabLayout TabLayout { get; set; } = TabLayout.standard;
+        [NotifyPropertyChangedFor(nameof(BookmarkBarVisibility))]
+        public partial TabLayout TabLayout { get; set; } = TabLayout.vertical;
 
         partial void OnTabLayoutChanged(TabLayout value) =>
             OrionBackend.SetIntSetting(ActiveProfileId, "settings::tabs::tab_layout", "settings::tabs",
-                "tab_layout", (int)value, (int)TabLayout.standard);
+                "tab_layout", (int)value, (int)TabLayout.vertical);
 
         [ObservableProperty]
         [NotifyPropertyChangedFor(nameof(BookmarkBarVisibility))]
@@ -614,10 +615,12 @@ namespace Orion
             TabLayout == TabLayout.compact ? Visibility.Visible : Visibility.Collapsed;
 
         /// <summary>
-        /// Visibility for the bookmark bar.
+        /// Visibility for the bookmark bar. The sidebar (vertical) layout shows
+        /// the bar's sites as favourites tiles in the sidebar instead.
         /// </summary>
         public Visibility BookmarkBarVisibility =>
-            ShowBookmarkBar && !IsChromeHiddenForFullscreen ? Visibility.Visible : Visibility.Collapsed;
+            ShowBookmarkBar && !IsChromeHiddenForFullscreen && TabLayout != TabLayout.vertical
+                ? Visibility.Visible : Visibility.Collapsed;
 
         /// <summary>
         /// Visibility for vertical tab list in the sidebar (always visible when sidebar shows tabs).
@@ -839,7 +842,7 @@ namespace Orion
 
         private static string? InternalPageTitle(string url)
         {
-            if (url.StartsWith("orion://newtab")) return "Start Page";
+            if (url.StartsWith("orion://newtab")) return "New tab";
             if (url.StartsWith("orion://settings")) return "Settings";
             if (url.StartsWith("orion://downloads")) return "Downloads";
             return null;
@@ -1406,11 +1409,56 @@ namespace Orion
             return SearchEngines.Get(engine);
         }
 
-        public static string NormalizeUrl(string input, string searchUrlTemplate = SearchEngines.DefaultUrlTemplate)
+        public static string NormalizeUrl(string input, string searchUrlTemplate = SearchEngines.DefaultUrlTemplate) =>
+            TryResolveAddress(input) ?? searchUrlTemplate.Replace("%s", Uri.EscapeDataString(input));
+
+        /// <summary>Schemes typed text may name directly; any other "word:" prefix is not an address.</summary>
+        private static readonly HashSet<string> AddressSchemes = new(StringComparer.OrdinalIgnoreCase)
         {
-            return Uri.TryCreate(input, UriKind.Absolute, out _) ? input
-                : input.Contains('.') && !input.Contains(' ') ? "https://" + input
-                : searchUrlTemplate.Replace("%s", Uri.EscapeDataString(input));
+            "http", "https", "file", "about", "orion", "mailto", "view-source", "data", "ftp",
+            "chrome-extension", "moz-extension",
+        };
+
+        /// <summary>
+        /// The URL typed text should open, or null when it is a search. Absolute
+        /// URIs count only with a known scheme or a "scheme://host" form, so
+        /// "todo: buy milk" and "re:invent" search. localhost, host:port and
+        /// IPv6 literals open over http (local servers); other text with a dot
+        /// and no spaces opens over https.
+        /// </summary>
+        public static string? TryResolveAddress(string input)
+        {
+            string text = input.Trim();
+            if (text.Length == 0)
+                return null;
+
+            if (Uri.TryCreate(text, UriKind.Absolute, out Uri? absolute)
+                && (AddressSchemes.Contains(absolute.Scheme)
+                    || (text.Contains("://", StringComparison.Ordinal) && absolute.Host.Length > 0)))
+            {
+                return text;
+            }
+
+            if (text.Any(char.IsWhiteSpace))
+                return null;
+
+            int end = text.IndexOfAny(['/', '?', '#']);
+            string authority = end < 0 ? text : text[..end];
+            if (authority.Length == 0 || !Uri.TryCreate("http://" + text, UriKind.Absolute, out Uri? withHttp))
+                return null;
+
+            // localhost, an explicit port, or an IPv6 literal: a local server, over http.
+            if (authority.Contains(':') || withHttp.Host.Equals("localhost", StringComparison.OrdinalIgnoreCase))
+            {
+                return "http://" + text;
+            }
+
+            // A fully qualified name may end in a dot ("example.com."); a lone
+            // dot or a dot-only label is not a host.
+            string host = withHttp.Host.TrimEnd('.');
+            return host.Contains('.') && !host.StartsWith('.') && !host.Contains("..", StringComparison.Ordinal)
+                ? "https://" + text
+                : null;
         }
 
         private static async Task LoadCachedFaviconAsync(BrowserTab tab)

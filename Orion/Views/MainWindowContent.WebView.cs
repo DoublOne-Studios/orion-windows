@@ -434,6 +434,7 @@ namespace Orion
                     }
                     OrionBackend.SetFavicon(pageUrl, iconUrl, data);
                     tab.FaviconImage = image;
+                    UpdateFavoriteTileIcon(pageUrl, image);
                     return;
                 }
                 catch (Exception ex)

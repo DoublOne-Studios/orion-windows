@@ -1,0 +1,340 @@
+﻿<?xml version="1.0" encoding="utf-8" ?>
+<UserControl
+    x:Class="Orion.CommandPalette"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:Orion"
+    xmlns:primitives="using:Microsoft.UI.Xaml.Controls.Primitives">
+
+    <UserControl.Resources>
+        <!--  Recolored from code per theme and space accent (ApplyColors)  -->
+        <SolidColorBrush x:Key="PaletteSurfaceBrush" Color="#FF1F1E28" />
+        <SolidColorBrush x:Key="PaletteStrokeBrush" Color="#22FFFFFF" />
+        <SolidColorBrush x:Key="PaletteDividerBrush" Color="#14FFFFFF" />
+        <SolidColorBrush x:Key="PaletteSelectionBrush" Color="#3D8B7CFF" />
+        <SolidColorBrush x:Key="PaletteSelectionStrokeBrush" Color="#668B7CFF" />
+        <SolidColorBrush x:Key="PaletteChipBrush" Color="#0FFFFFFF" />
+        <SolidColorBrush x:Key="PaletteChipStrokeBrush" Color="#22FFFFFF" />
+        <SolidColorBrush x:Key="PaletteAccentBrush" Color="#FF8B7CFF" />
+    </UserControl.Resources>
+
+    <!--
+        Unconstrained (windowed) popup so the bar renders above the native web
+        HWND; it has no backdrop, so the card is an opaque tinted surface.
+        Not in the visual tree: the host passes its XamlRoot (PopupDialog pattern).
+    -->
+    <primitives:Popup
+        x:Name="PalettePopup"
+        IsLightDismissEnabled="False"
+        Opened="PalettePopup_Opened"
+        ShouldConstrainToRootBounds="False">
+        <Grid
+            x:Name="Scrim"
+            Background="#38000000"
+            Tapped="Scrim_Tapped">
+            <Grid
+                x:Name="Card"
+                Width="640"
+                HorizontalAlignment="Center"
+                VerticalAlignment="Top"
+                Background="{StaticResource PaletteSurfaceBrush}"
+                BorderBrush="{StaticResource PaletteStrokeBrush}"
+                BorderThickness="1"
+                CornerRadius="14"
+                PreviewKeyDown="Card_PreviewKeyDown"
+                RenderTransformOrigin="0.5,0"
+                Tapped="Card_Tapped"
+                Translation="0,0,48">
+                <Grid.RenderTransform>
+                    <ScaleTransform x:Name="CardScale" />
+                </Grid.RenderTransform>
+                <Grid.Shadow>
+                    <ThemeShadow />
+                </Grid.Shadow>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="54" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <!--  Input row: search glyph, optional scope chip, query, Esc keycap  -->
+                <Grid
+                    Grid.Row="0"
+                    Padding="18,0,14,0"
+                    ColumnSpacing="10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <FontIcon
+                        Grid.Column="0"
+                        VerticalAlignment="Center"
+                        FontFamily="{StaticResource OrionIconFont}"
+                        FontSize="17"
+                        Glyph="&#xE30C;"
+                        Opacity="0.65" />
+                    <Border
+                        x:Name="ScopeChip"
+                        Grid.Column="1"
+                        Padding="8,3"
+                        VerticalAlignment="Center"
+                        Background="{StaticResource PaletteSelectionBrush}"
+                        BorderBrush="{StaticResource PaletteSelectionStrokeBrush}"
+                        BorderThickness="1"
+                        CornerRadius="6"
+                        Visibility="Collapsed">
+                        <TextBlock
+                            x:Name="ScopeChipText"
+                            FontSize="12"
+                            FontWeight="SemiBold" />
+                    </Border>
+                    <TextBox
+                        x:Name="SearchBox"
+                        Grid.Column="2"
+                        Padding="0,8"
+                        VerticalAlignment="Center"
+                        AutomationProperties.Name="Search tabs, history, bookmarks and actions"
+                        Background="Transparent"
+                        BorderThickness="0"
+                        FontSize="16"
+                        IsSpellCheckEnabled="False"
+                        IsTextPredictionEnabled="False"
+                        Loaded="SearchBox_Loaded"
+                        PlaceholderText="Search or enter address"
+                        TextChanged="SearchBox_TextChanged">
+                        <TextBox.Resources>
+                            <SolidColorBrush x:Key="TextControlBackground" Color="Transparent" />
+                            <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="Transparent" />
+                            <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="Transparent" />
+                            <SolidColorBrush x:Key="TextControlBorderBrush" Color="Transparent" />
+                            <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="Transparent" />
+                            <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="Transparent" />
+                            <Thickness x:Key="TextControlBorderThemeThicknessFocused">0</Thickness>
+                        </TextBox.Resources>
+                    </TextBox>
+                    <Border
+                        Grid.Column="3"
+                        Padding="8,3"
+                        VerticalAlignment="Center"
+                        Background="{StaticResource PaletteChipBrush}"
+                        BorderBrush="{StaticResource PaletteChipStrokeBrush}"
+                        BorderThickness="1"
+                        CornerRadius="6"
+                        Tapped="EscChip_Tapped"
+                        ToolTipService.ToolTip="Press Esc to close">
+                        <TextBlock
+                            FontSize="11.5"
+                            Opacity="0.65"
+                            Text="Esc" />
+                    </Border>
+                </Grid>
+
+                <Rectangle
+                    x:Name="ResultsDivider"
+                    Grid.Row="1"
+                    Height="1"
+                    Fill="{StaticResource PaletteDividerBrush}" />
+
+                <ListView
+                    x:Name="ResultsList"
+                    Grid.Row="2"
+                    Padding="8,4,8,8"
+                    AutomationProperties.Name="Command bar results"
+                    IsItemClickEnabled="True"
+                    IsTabStop="False"
+                    ItemClick="ResultsList_ItemClick"
+                    SelectionMode="None">
+                    <ListView.ItemContainerStyle>
+                        <Style BasedOn="{StaticResource DefaultListViewItemStyle}" TargetType="ListViewItem">
+                            <Setter Property="MinHeight" Value="38" />
+                            <Setter Property="Padding" Value="0" />
+                            <Setter Property="Margin" Value="0,1" />
+                            <Setter Property="IsTabStop" Value="False" />
+                            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                        </Style>
+                    </ListView.ItemContainerStyle>
+                    <ListView.GroupStyle>
+                        <GroupStyle>
+                            <GroupStyle.HeaderContainerStyle>
+                                <Style TargetType="ListViewHeaderItem">
+                                    <Setter Property="MinHeight" Value="0" />
+                                    <Setter Property="IsTabStop" Value="False" />
+                                    <Setter Property="Template">
+                                        <Setter.Value>
+                                            <ControlTemplate TargetType="ListViewHeaderItem">
+                                                <ContentPresenter
+                                                    Margin="10,10,10,4"
+                                                    Content="{TemplateBinding Content}"
+                                                    ContentTemplate="{TemplateBinding ContentTemplate}" />
+                                            </ControlTemplate>
+                                        </Setter.Value>
+                                    </Setter>
+                                </Style>
+                            </GroupStyle.HeaderContainerStyle>
+                            <GroupStyle.HeaderTemplate>
+                                <DataTemplate x:DataType="local:CommandPaletteGroup">
+                                    <TextBlock
+                                        FontSize="11.5"
+                                        FontWeight="SemiBold"
+                                        Opacity="0.5"
+                                        Text="{x:Bind Name}" />
+                                </DataTemplate>
+                            </GroupStyle.HeaderTemplate>
+                        </GroupStyle>
+                    </ListView.GroupStyle>
+                    <ListView.ItemTemplate>
+                        <DataTemplate x:DataType="local:CommandPaletteItem">
+                            <Grid Height="38" AutomationProperties.Name="{x:Bind AutomationName}">
+                                <!--  Keyboard selection: accent tint with a soft ring, fades between rows  -->
+                                <Border
+                                    Background="{StaticResource PaletteSelectionBrush}"
+                                    BorderBrush="{StaticResource PaletteSelectionStrokeBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="8"
+                                    Opacity="{x:Bind local:CommandPalette.SelectionOpacity(IsSelected), Mode=OneWay}">
+                                    <Border.OpacityTransition>
+                                        <ScalarTransition Duration="0:0:0.09" />
+                                    </Border.OpacityTransition>
+                                </Border>
+                                <Grid Padding="10,0,12,0" ColumnSpacing="11">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="20" />
+                                        <ColumnDefinition Width="Auto" MaxWidth="340" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+
+                                    <!--  Site badge (Tab / History / Bookmark)  -->
+                                    <Border
+                                        Grid.Column="0"
+                                        Width="20"
+                                        Height="20"
+                                        VerticalAlignment="Center"
+                                        Background="{x:Bind local:CommandPalette.BadgeBackground(Favicon, BadgeBrush), Mode=OneWay}"
+                                        CornerRadius="5"
+                                        Visibility="{x:Bind local:CommandPalette.VisibleIf(UsesSiteBadge)}">
+                                        <Grid>
+                                            <TextBlock
+                                                HorizontalAlignment="Center"
+                                                VerticalAlignment="Center"
+                                                FontSize="11"
+                                                FontWeight="Bold"
+                                                Foreground="#FFFFFFFF"
+                                                Text="{x:Bind BadgeText}"
+                                                Visibility="{x:Bind local:CommandPalette.VisibleIfNull(Favicon), Mode=OneWay}" />
+                                            <Image
+                                                Width="16"
+                                                Height="16"
+                                                HorizontalAlignment="Center"
+                                                VerticalAlignment="Center"
+                                                Source="{x:Bind Favicon, Mode=OneWay}"
+                                                Stretch="Uniform"
+                                                Visibility="{x:Bind local:CommandPalette.VisibleIfNotNull(Favicon), Mode=OneWay}" />
+                                        </Grid>
+                                    </Border>
+
+                                    <!--  Space dot (NewTabInSpace)  -->
+                                    <Ellipse
+                                        Grid.Column="0"
+                                        Width="8"
+                                        Height="8"
+                                        HorizontalAlignment="Center"
+                                        VerticalAlignment="Center"
+                                        Fill="{x:Bind DotBrush}"
+                                        Visibility="{x:Bind local:CommandPalette.VisibleIf(HasDot)}" />
+
+                                    <!--  Phosphor icon (Action)  -->
+                                    <FontIcon
+                                        Grid.Column="0"
+                                        HorizontalAlignment="Center"
+                                        VerticalAlignment="Center"
+                                        FontFamily="{StaticResource OrionIconFont}"
+                                        FontSize="15"
+                                        Glyph="{x:Bind Glyph}"
+                                        Opacity="0.78"
+                                        Visibility="{x:Bind local:CommandPalette.VisibleIf(UsesGlyph)}" />
+
+                                    <TextBlock
+                                        Grid.Column="1"
+                                        VerticalAlignment="Center"
+                                        FontSize="13.5"
+                                        FontWeight="{x:Bind local:CommandPalette.TitleWeight(IsSelected), Mode=OneWay}"
+                                        MaxLines="1"
+                                        Text="{x:Bind Title}"
+                                        TextTrimming="CharacterEllipsis" />
+                                    <TextBlock
+                                        Grid.Column="2"
+                                        VerticalAlignment="Center"
+                                        FontSize="12.5"
+                                        MaxLines="1"
+                                        Opacity="0.5"
+                                        Text="{x:Bind Subtitle}"
+                                        TextTrimming="CharacterEllipsis" />
+                                    <TextBlock
+                                        Grid.Column="3"
+                                        VerticalAlignment="Center"
+                                        FontSize="12"
+                                        Opacity="0.48"
+                                        Text="{x:Bind Detail}"
+                                        Visibility="{x:Bind local:CommandPalette.VisibleIfNot(IsSelected), Mode=OneWay}" />
+                                    <StackPanel
+                                        Grid.Column="4"
+                                        VerticalAlignment="Center"
+                                        Orientation="Horizontal"
+                                        Spacing="4"
+                                        Visibility="{x:Bind local:CommandPalette.VisibleIf(IsSelected), Mode=OneWay}">
+                                        <TextBlock
+                                            VerticalAlignment="Center"
+                                            FontSize="12"
+                                            Opacity="0.88"
+                                            Text="{x:Bind Hint, Mode=OneWay}" />
+                                        <TextBlock
+                                            VerticalAlignment="Center"
+                                            FontSize="12"
+                                            Opacity="0.88"
+                                            Text="&#x21B5;" />
+                                    </StackPanel>
+                                </Grid>
+                            </Grid>
+                        </DataTemplate>
+                    </ListView.ItemTemplate>
+                </ListView>
+
+                <!--  Key hints  -->
+                <Grid
+                    Grid.Row="3"
+                    Height="34"
+                    Padding="18,0"
+                    BorderBrush="{StaticResource PaletteDividerBrush}"
+                    BorderThickness="0,1,0,0">
+                    <StackPanel
+                        VerticalAlignment="Center"
+                        Opacity="0.52"
+                        Orientation="Horizontal"
+                        Spacing="16">
+                        <TextBlock FontSize="11.5">
+                            <Run Text="&#x2191;&#x2193;" />
+                            <Run Text="to move" />
+                        </TextBlock>
+                        <TextBlock FontSize="11.5">
+                            <Run Text="&#x21B5;" />
+                            <Run x:Name="EnterHintRun" Text="to open" />
+                        </TextBlock>
+                        <TextBlock FontSize="11.5">
+                            <Run Text="Ctrl+&#x21B5;" />
+                            <Run x:Name="AlternateHintRun" Text="open in new tab" />
+                        </TextBlock>
+                        <TextBlock FontSize="11.5">
+                            <Run Text="Tab" />
+                            <Run Text="to filter" />
+                        </TextBlock>
+                    </StackPanel>
+                </Grid>
+            </Grid>
+        </Grid>
+    </primitives:Popup>
+</UserControl>

@@ -50,7 +50,9 @@ namespace Orion
                 if (webView != null)
                     _ = WebViewHost.Show(webView.Hwnd);
             }
-
+            _isEditingAddressBar = false;
+            UpdateSidebarAddressDisplay();
+            UpdatePageTitleDisplay();
         }
 
         /// <summary>
@@ -106,6 +108,9 @@ namespace Orion
 
             if (activeTab != null)
                 SyncDevToolsPaneToActiveTab(activeTab);
+            _isEditingAddressBar = false;
+            UpdateSidebarAddressDisplay();
+            UpdatePageTitleDisplay();
         }
 
         /// <summary>
@@ -265,6 +270,16 @@ namespace Orion
 
         private void AddressBarTextBox_KeyDown(object sender, KeyRoutedEventArgs e)
         {
+            if (e.Key == Windows.System.VirtualKey.Escape && IsSidebarLayout)
+            {
+                _isEditingAddressBar = false;
+                AddressBarTextBox.Text = BrowserTab.AddressBarTextForUrl(ViewModel.ActiveTab?.Url ?? "");
+                UpdateSidebarAddressDisplay();
+                FocusActivePageSoon();
+                e.Handled = true;
+                return;
+            }
+
             if (e.Key != Windows.System.VirtualKey.Enter)
                 return;
 
@@ -293,9 +308,108 @@ namespace Orion
                 e.Handled = true;
         }
 
-        private bool FocusAddressBar() => AddressBarTextBox.Focus(FocusState.Keyboard);
+        private bool _isEditingAddressBar;
 
-        private void AddressBarTextBox_GotFocus(object sender, RoutedEventArgs e) => AddressBarTextBox.SelectAll();
+        private bool FocusAddressBar()
+        {
+            // The sidebar layout keeps the address bar in the pane. With the
+            // pane closed (by the user or for fullscreen) there is nothing
+            // visible to type into, so the command bar takes the location
+            // instead, navigating the current tab like the address bar would.
+            if (IsSidebarLayout && !ViewModel.ShowSidebar)
+            {
+                ShowCommandPalette(null, replaceCurrentTab: true);
+                return true;
+            }
+
+            _isEditingAddressBar = true;
+            RevealEditableAddressBar();
+            bool ok = AddressBarTextBox.Focus(FocusState.Keyboard);
+            AddressBarTextBox.SelectAll();
+            return ok;
+        }
+
+        private void AddressPill_Tapped(object sender, TappedRoutedEventArgs e)
+        {
+            if (IsSidebarLayout)
+            {
+                _isEditingAddressBar = true;
+                RevealEditableAddressBar();
+                _ = AddressBarTextBox.Focus(FocusState.Pointer);
+                AddressBarTextBox.SelectAll();
+                e.Handled = true;
+            }
+        }
+
+        private void AddressBarTextBox_GotFocus(object sender, RoutedEventArgs e)
+        {
+            HideAddressBarClearButton();
+            // Any focus (Tab key, focus restore, Ctrl+L, pointer) means
+            // editing: the box must never take typing while it is hidden
+            // under the sidebar layout's display overlay.
+            _isEditingAddressBar = true;
+            RevealEditableAddressBar();
+            AddressBarTextBox.SelectAll();
+        }
+
+        private void AddressBarTextBox_LostFocus(object sender, RoutedEventArgs e)
+        {
+            _isEditingAddressBar = false;
+            UpdateSidebarAddressDisplay();
+        }
+
+        private void AddressBarTextBox_TextChanged(object sender, TextChangedEventArgs e)
+        {
+            HideAddressBarClearButton();
+            if (!_isEditingAddressBar)
+                UpdateSidebarAddressDisplay();
+        }
+
+        private void HideAddressBarClearButton()
+        {
+            static DependencyObject? Find(DependencyObject root, string name)
+            {
+                int n = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChildrenCount(root);
+                for (int i = 0; i < n; i++)
+                {
+                    DependencyObject child = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChild(root, i);
+                    if (child is FrameworkElement fe && fe.Name == name)
+                        return child;
+                    if (Find(child, name) is { } found)
+                        return found;
+                }
+                return null;
+            }
+            if (Find(AddressBarTextBox, "DeleteButton") is UIElement btn)
+            {
+                btn.Visibility = Visibility.Collapsed;
+                btn.IsHitTestVisible = false;
+            }
+        }
+
+        private void AddressInlineIconButton_Click(object sender, RoutedEventArgs e)
+        {
+            string url = ViewModel.ActiveTab?.Url ?? "";
+            if (url.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
+                || url.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+            {
+                WebsiteSettingsButton.Flyout?.ShowAt(AddressPill);
+            }
+            else
+            {
+                _ = FocusAddressBar();
+            }
+        }
+
+        private void CopyLinkButton_Click(object sender, RoutedEventArgs e)
+        {
+            string url = ViewModel.ActiveTab?.Url ?? "";
+            if (string.IsNullOrEmpty(url) || BrowserTab.IsStartPageUrl(url))
+                return;
+            var pkg = new Windows.ApplicationModel.DataTransfer.DataPackage();
+            pkg.SetText(url);
+            Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(pkg);
+        }
 
         // Shift or Ctrl held at click bypasses the cache, like Chrome's reload button.
         private void RefreshButton_Click(object sender, RoutedEventArgs e)

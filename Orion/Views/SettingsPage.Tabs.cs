@@ -74,9 +74,9 @@ namespace Orion
             UseTabSwitcherCheckBox.IsChecked = OrionBackend.GetBoolSetting(ProfileId,
                 "settings::tabs::use_tab_switcher_ui_for_ctrl_tab", "settings::tabs", "use_tab_switcher_ui_for_ctrl_tab", true);
 
-            // settings::tabs::tab_layout — enum, default: standard (1); standard=1, compact=2, vertical=3
+            // settings::tabs::tab_layout — enum, Windows default: vertical (3, the sidebar layout); standard=1, compact=2, vertical=3
             int tabLayout = OrionBackend.GetIntSetting(ProfileId,
-                "settings::tabs::tab_layout", "settings::tabs", "tab_layout", 1);
+                "settings::tabs::tab_layout", "settings::tabs", "tab_layout", 3);
             StandardTabLayoutRadio.IsChecked = tabLayout == 1;
             CompactTabLayoutRadio.IsChecked = tabLayout == 2;
             VerticalTabLayoutRadio.IsChecked = tabLayout == 3;

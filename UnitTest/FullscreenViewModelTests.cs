@@ -115,8 +115,10 @@ namespace Orion
         [Fact]
         public void BookmarkBarVisibility_CollapsedWhenChromeHidden()
         {
+            // The sidebar layout (the default) has no bookmark bar; test the top-tabs layout.
             var vm = new MainWindowViewModel(TestProfile)
             {
+                TabLayout = TabLayout.standard,
                 ShowBookmarkBar = true,
                 IsChromeHiddenForFullscreen = true
             };

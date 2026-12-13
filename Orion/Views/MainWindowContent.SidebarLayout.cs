@@ -1,0 +1,994 @@
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
+using System;
+using System.Collections.Generic;
+using System.Collections.Specialized;
+using System.ComponentModel;
+using System.Linq;
+using Windows.UI;
+
+namespace Orion
+{
+    /// <summary>
+    /// The sidebar layout (TabLayout.vertical): the address bar, favourites and
+    /// tabs live in a sidebar on the window's Mica, the top strip shrinks to
+    /// navigation buttons plus the page title, and the page sits in a rounded
+    /// frame inset from the window edges. Other layouts keep the classic chrome;
+    /// this file switches between the two by moving and restyling elements.
+    /// </summary>
+    public sealed partial class MainWindowContent
+    {
+        private const double PageFrameInset = 8;
+        private const double PageFrameRadius = 10;
+
+        private static readonly Windows.UI.ViewManagement.AccessibilitySettings s_accessibility = new();
+
+        private Brush? _classicPaneBackground;
+        private Brush? _classicSplitPaneBackground;
+        private bool _wasSidebarLayout;
+        private bool _sidebarLayoutApplied;
+        private BrowserTab? _observedSidebarTab;
+        private TabGroup? _observedSidebarGroup;
+        private readonly Dictionary<string, (Button Tile, Image Img, TextBlock Initial, Border Badge)> _favoriteTileSlots =
+            new(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>
+        /// The tab a favourite tile opened, per space and host. Kept per group
+        /// so switching spaces neither loses nor reuses another space's tab.
+        /// </summary>
+        private readonly Dictionary<TabGroup, Dictionary<string, BrowserTab>> _favoriteTabsByGroup = [];
+        private readonly System.Collections.ObjectModel.ObservableCollection<BrowserTab> _sidebarTodayTabs = [];
+
+        // Pinned rows are built in code; each rendered pinned tab is observed
+        // so its row keeps the live title (and icon) while another tab is active.
+        private readonly List<BrowserTab> _observedPinnedTabs = [];
+        private readonly Dictionary<BrowserTab, TextBlock> _pinnedTitleTexts = [];
+
+        private bool IsSidebarLayout => ViewModel.TabLayout == TabLayout.vertical;
+
+        private void InitializeSidebarLayout()
+        {
+            _classicPaneBackground = SidebarPaneRoot.Background;
+            _classicSplitPaneBackground = SidebarSplitView.PaneBackground;
+            ViewModel.PropertyChanged += OnSidebarLayoutViewModelChanged;
+            ViewModel.TabGroups.CollectionChanged += (_, _) => RefreshSpaceDots();
+            SettingsPageContent.CategoryChanged += (_, _) =>
+            {
+                UpdateSidebarAddressDisplay();
+                UpdatePageTitleDisplay();
+            };
+            ActualThemeChanged += (_, _) =>
+            {
+                UpdateSpaceTint();
+                UpdatePageFrame();
+                RefreshPinnedTabs();
+                RefreshFavoriteTileStates();
+            };
+            SidebarPaneHeader.SizeChanged += (_, _) => UpdateVerticalTabScrollViewerHeight();
+            ObserveActiveGroupForPinned(ViewModel.ActiveGroup?.Model);
+            ObserveActiveTabForChrome(ViewModel.ActiveTab);
+            ApplySidebarLayout();
+        }
+
+        private void OnSidebarLayoutViewModelChanged(object? sender, PropertyChangedEventArgs e)
+        {
+            switch (e.PropertyName)
+            {
+                case nameof(MainWindowViewModel.TabLayout):
+                    ApplySidebarLayout();
+                    break;
+                case nameof(MainWindowViewModel.ActiveGroup):
+                    ObserveActiveGroupForPinned(ViewModel.ActiveGroup?.Model);
+                    UpdateSpaceTint();
+                    RefreshSpaceDots();
+                    RefreshPinnedTabs();
+                    SyncSidebarTodayTabs();
+                    RefreshFavoriteTileStates();
+                    break;
+                case nameof(MainWindowViewModel.ActiveTab):
+                    ObserveActiveTabForChrome(ViewModel.ActiveTab);
+                    UpdateSidebarAddressDisplay();
+                    UpdatePageTitleDisplay();
+                    RefreshPinnedTabs();
+                    RefreshFavoriteTileStates();
+                    break;
+                case nameof(MainWindowViewModel.ShowSidebar):
+                case nameof(MainWindowViewModel.IsChromeHiddenForFullscreen):
+                    UpdateSidebarTitleHeaderWidth();
+                    UpdatePageFrame();
+                    break;
+            }
+        }
+
+        private void ObserveActiveTabForChrome(BrowserTab? tab)
+        {
+            if (_observedSidebarTab != null)
+                _observedSidebarTab.PropertyChanged -= OnObservedSidebarTabChanged;
+            _observedSidebarTab = tab;
+            if (tab != null)
+                tab.PropertyChanged += OnObservedSidebarTabChanged;
+        }
+
+        private void OnObservedSidebarTabChanged(object? sender, PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName is nameof(BrowserTab.Title) or nameof(BrowserTab.Url))
+            {
+                UpdateSidebarAddressDisplay();
+                UpdatePageTitleDisplay();
+            }
+            if (e.PropertyName == nameof(BrowserTab.IsPinned) || e.PropertyName == nameof(BrowserTab.FaviconImage))
+            {
+                RefreshPinnedTabs();
+                if (e.PropertyName == nameof(BrowserTab.IsPinned))
+                    SyncSidebarTodayTabs();
+            }
+        }
+
+        private void ObserveActiveGroupForPinned(TabGroup? group)
+        {
+            // Root changes arrive on Tabs; child-tab changes only through
+            // NotifyTreeChanged (FlattenedTabCollection's Reset), which the
+            // flat Today list needs too.
+            if (_observedSidebarGroup != null)
+            {
+                _observedSidebarGroup.Tabs.CollectionChanged -= OnActiveGroupTabsChangedForPinned;
+                _observedSidebarGroup.FlattenedTabCollection.CollectionChanged -= OnActiveGroupTabsChangedForPinned;
+            }
+            _observedSidebarGroup = group;
+            if (group != null)
+            {
+                group.Tabs.CollectionChanged += OnActiveGroupTabsChangedForPinned;
+                group.FlattenedTabCollection.CollectionChanged += OnActiveGroupTabsChangedForPinned;
+            }
+        }
+
+        /// <summary>Detaches from the observed group, tab and view model (window close).</summary>
+        private void CleanupSidebarLayout()
+        {
+            ViewModel.PropertyChanged -= OnSidebarLayoutViewModelChanged;
+            ObserveActiveGroupForPinned(null);
+            ObserveActiveTabForChrome(null);
+            UnobservePinnedTabs();
+        }
+
+        private void OnActiveGroupTabsChangedForPinned(object? sender, NotifyCollectionChangedEventArgs e)
+        {
+            RefreshPinnedTabs();
+            SyncSidebarTodayTabs();
+            RefreshFavoriteTileStates();
+        }
+
+        private void SyncSidebarTodayTabs()
+        {
+            if (!IsSidebarLayout || ViewModel.ActiveGroup is not { } group)
+                return;
+
+            PruneFavoriteTabs();
+            var desired = new List<BrowserTab>();
+            if (ViewModel.ShowNestedVerticalTabs)
+            {
+                // A pinned or favourite-owned tab is listed above Today; its
+                // children are promoted to top level here instead of being
+                // hidden along with it.
+                void AddVisible(BrowserTab tab)
+                {
+                    if (tab.IsPinned || IsOwnedFavorite(tab))
+                    {
+                        foreach (BrowserTab child in tab.Children)
+                            AddVisible(child);
+                    }
+                    else
+                    {
+                        desired.Add(tab);
+                    }
+                }
+                foreach (BrowserTab root in group.Model.Tabs)
+                    AddVisible(root);
+            }
+            else
+            {
+                desired.AddRange(group.Model.FlattenedTabs.Where(t => !t.IsPinned && !IsOwnedFavorite(t)));
+            }
+
+            // Mutate in place only when changed so TreeView keeps expansion/scroll state.
+            if (desired.Count == _sidebarTodayTabs.Count && !desired.Where((t, i) => !ReferenceEquals(t, _sidebarTodayTabs[i])).Any())
+                return;
+
+            _sidebarTodayTabs.Clear();
+            foreach (BrowserTab t in desired)
+                _sidebarTodayTabs.Add(t);
+        }
+
+        private void ApplySidebarLayout()
+        {
+            bool sidebar = IsSidebarLayout;
+
+            // The address cluster lives in exactly one host.
+            Border target = sidebar ? SidebarAddressHost : TitleAddressHost;
+            if (!ReferenceEquals(target.Child, AddressCluster))
+            {
+                TitleAddressHost.Child = null;
+                SidebarAddressHost.Child = null;
+                target.Child = AddressCluster;
+            }
+
+            Visibility inSidebar = sidebar ? Visibility.Visible : Visibility.Collapsed;
+            Visibility classic = sidebar ? Visibility.Collapsed : Visibility.Visible;
+
+            SidebarAddressHost.Visibility = inSidebar;
+            PageTitleText.Visibility = inSidebar;
+
+            // Title bar left: sidebar toggle + Back / Forward / Reload aligned to sidebar width
+            PaneToggleButton.Visibility = classic;
+            ProfileButton.Visibility = classic;
+            TabGroupSwitcherButton.Visibility = classic;
+            FlatSidebarToggleButton.Visibility = inSidebar;
+            TopRefreshButton.Visibility = inSidebar;
+
+            // Address bar internals
+            WebsiteSettingsButton.Visibility = classic;
+            RefreshButton.Visibility = classic;
+            AddressInlineIconButton.Visibility = inSidebar;
+
+            // Title bar right: calm action icons in sidebar mode
+            TitleNewTabButton.Visibility = classic;
+            TitleHistoryButton.Visibility = classic;
+            DownloadsButton.Visibility = classic;
+            TabOverviewButton.Visibility = classic;
+
+            // Sidebar pane sections & footer
+            SidebarTitleRow.Visibility = classic;
+            SidebarGroupsRow.Visibility = classic;
+            TodayDivider.Visibility = inSidebar;
+            SidebarInlineNewTabButton.Visibility = inSidebar;
+            SidebarNewTabRow.Visibility = classic;
+            SidebarNavButtons.Visibility = classic;
+            SidebarDownloadsFooterButton.Visibility = inSidebar;
+            SpaceDotsScroller.Visibility = inSidebar;
+            SidebarSettingsFooterButton.Visibility = inSidebar;
+
+            // Flat, borderless chrome buttons on the window background.
+            Style? flat = sidebar ? ChromeIconButtonStyle : null;
+            BackButton.Style = flat;
+            ForwardButton.Style = flat;
+            foreach (Button button in new[] { DownloadsButton, ExtensionsButton, TabOverviewButton, MenuButton, TitleBookmarkButton })
+                button.Style = flat;
+
+            AddressPill.Height = sidebar ? 38 : 32;
+            AddressPill.CornerRadius = new CornerRadius(sidebar ? 10 : 4);
+            AddressPill.BorderThickness = new Thickness(1);
+
+            // Let the Mica (and the space tint) show through the sidebar.
+            SidebarPaneRoot.Background = sidebar ? null : _classicPaneBackground;
+            SidebarSplitView.PaneBackground = sidebar
+                ? new SolidColorBrush(Microsoft.UI.Colors.Transparent)
+                : _classicSplitPaneBackground;
+
+            UpdateSidebarTitleHeaderWidth();
+
+            // Switching into the sidebar layout shows the sidebar on Tabs. At
+            // startup the persisted show/hide choice stands; only the Windows
+            // page (unreachable in this layout) is swapped for Tabs.
+            if (sidebar && !_wasSidebarLayout)
+            {
+                if (_sidebarLayoutApplied)
+                    ViewModel.ShowSidebar = true;
+                if (ViewModel.SelectedSidebarPage == SidebarPage.windows)
+                    SetSidebarPage(SidebarPage.tabs);
+            }
+            _wasSidebarLayout = sidebar;
+            _sidebarLayoutApplied = true;
+
+            RefreshFavorites();
+            RefreshPinnedTabs();
+            RefreshSpaceDots();
+            UpdateVerticalTabStripSource();
+            RefreshFavoriteTileStates();
+            UpdateSidebarAddressDisplay();
+            UpdatePageTitleDisplay();
+            UpdatePageFrame();
+            UpdateSpaceTint();
+            UpdateVerticalTabScrollViewerHeight();
+        }
+
+        private void UpdateSidebarTitleHeaderWidth()
+        {
+            TitleLeftHeader.Width = IsSidebarLayout && ViewModel.ShowSidebar
+                ? SidebarSplitView.OpenPaneLength
+                : double.NaN;
+        }
+
+        private void RevealEditableAddressBar()
+        {
+            AddressDisplayOverlay.Visibility = Visibility.Collapsed;
+            AddressBarTextBox.Opacity = 1;
+            AddressBarTextBox.IsHitTestVisible = true;
+        }
+
+        private void UpdateSidebarAddressDisplay()
+        {
+            if (!IsSidebarLayout)
+            {
+                RevealEditableAddressBar();
+                return;
+            }
+
+            string url = ViewModel.ActiveTab?.Url ?? "";
+            AddressInlineIcon.Glyph = InlineAddressGlyphFor(url);
+
+            if (_isEditingAddressBar)
+            {
+                RevealEditableAddressBar();
+                return;
+            }
+
+            (string primary, string secondary) = FormatAddressParts(url);
+            if (primary.Length == 0)
+            {
+                RevealEditableAddressBar();
+                return;
+            }
+
+            AddressPrimaryRun.Text = primary;
+            AddressSecondaryRun.Text = secondary.Length > 0 ? "  " + secondary : "";
+            AddressDisplayOverlay.Visibility = Visibility.Visible;
+            AddressBarTextBox.Opacity = 0;
+            AddressBarTextBox.IsHitTestVisible = false;
+        }
+
+        private (string Primary, string Secondary) FormatAddressParts(string url)
+        {
+            if (url.StartsWith("orion://settings", StringComparison.OrdinalIgnoreCase))
+            {
+                string slug = SettingsPageContent.CurrentCategorySlug;
+                return ("Settings", slug.Length > 0 ? "/" + slug : "");
+            }
+            return SiteBadges.SplitAddressDisplay(url);
+        }
+
+        private static string InlineAddressGlyphFor(string url)
+        {
+            if (string.IsNullOrEmpty(url) || BrowserTab.IsNewTabUrl(url))
+                return PhosphorIcons.MagnifyingGlass;
+            if (url.StartsWith("orion://settings", StringComparison.OrdinalIgnoreCase))
+                return PhosphorIcons.SlidersHorizontal;
+            if (url.StartsWith("orion://downloads", StringComparison.OrdinalIgnoreCase))
+                return PhosphorIcons.DownloadSimple;
+            if (url.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+                return PhosphorIcons.LockSimple;
+            return PhosphorIcons.GlobeSimple;
+        }
+
+        private void UpdatePageTitleDisplay()
+        {
+            BrowserTab? tab = ViewModel.ActiveTab;
+            string url = tab?.Url ?? "";
+            bool isInternal = string.IsNullOrEmpty(url) || url.StartsWith("orion://", StringComparison.OrdinalIgnoreCase) || url == "about:blank";
+
+            if (url.StartsWith("orion://settings", StringComparison.OrdinalIgnoreCase))
+            {
+                string cat = SettingsPageContent.CurrentCategoryDisplayName;
+                PageTitleText.Text = cat.Length > 0 ? $"Settings \u00b7 {cat}" : "Settings";
+            }
+            else if (BrowserTab.IsNewTabUrl(url))
+            {
+                PageTitleText.Text = "New tab";
+            }
+            else
+            {
+                PageTitleText.Text = tab?.Title ?? "";
+            }
+
+            if (IsSidebarLayout)
+            {
+                Visibility webPageOnly = isInternal ? Visibility.Collapsed : Visibility.Visible;
+                TitleBookmarkButton.Visibility = webPageOnly;
+                TitleCopyLinkButton.Visibility = webPageOnly;
+                ExtensionsButton.Visibility = webPageOnly;
+                MenuButton.Visibility = webPageOnly;
+            }
+            else
+            {
+                TitleBookmarkButton.Visibility = Visibility.Visible;
+                TitleCopyLinkButton.Visibility = Visibility.Collapsed;
+                ExtensionsButton.Visibility = Visibility.Visible;
+                MenuButton.Visibility = Visibility.Visible;
+            }
+        }
+
+        /// <summary>
+        /// The rounded, inset page frame. The web page is a native window, so
+        /// HwndHostPanel clips it to the same radius with a window region.
+        /// </summary>
+        private void UpdatePageFrame()
+        {
+            bool framed = IsSidebarLayout && !ViewModel.IsChromeHiddenForFullscreen;
+            if (framed)
+            {
+                double left = ViewModel.ShowSidebar ? 0 : PageFrameInset;
+                ContentAreaGrid.Margin = new Thickness(left, 0, PageFrameInset, PageFrameInset);
+                ContentAreaGrid.CornerRadius = new CornerRadius(PageFrameRadius);
+                ContentAreaGrid.BorderThickness = new Thickness(1);
+                ContentAreaGrid.BorderBrush = ThemeBrush("OrionFrameStrokeBrush");
+                ContentAreaGrid.Shadow ??= new ThemeShadow();
+                ContentAreaGrid.Translation = new System.Numerics.Vector3(0, 0, 16);
+                WebViewHost.ContentCornerRadius = PageFrameRadius - 1;
+            }
+            else
+            {
+                ContentAreaGrid.Margin = new Thickness(0);
+                ContentAreaGrid.CornerRadius = new CornerRadius(0);
+                ContentAreaGrid.BorderThickness = new Thickness(0);
+                ContentAreaGrid.BorderBrush = null;
+                ContentAreaGrid.Translation = System.Numerics.Vector3.Zero;
+                WebViewHost.ContentCornerRadius = 0;
+            }
+        }
+
+        /// <summary>Washes the window in the active space's colour.</summary>
+        private void UpdateSpaceTint()
+        {
+            if (!IsSidebarLayout || ViewModel.ActiveGroup is not { } group)
+            {
+                SpaceTintLayer.Background = null;
+                return;
+            }
+
+            bool light = ActualTheme == ElementTheme.Light;
+            Color baseColor = light ? Color.FromArgb(255, 0xF1, 0xF1, 0xF4) : Color.FromArgb(255, 0x10, 0x11, 0x15);
+            Color color = SpaceColors.For(group.Model.Id);
+            SpaceTintLayer.Background = new SolidColorBrush(SpaceColors.Mix(baseColor, color, light ? 0.10 : 0.14));
+        }
+
+        /// <summary>
+        /// Favourites: 4x2 uniform grid at the top of the sidebar, reading from the
+        /// bookmarks bar, then top visited hosts, then starter sites on a blank profile.
+        /// </summary>
+        private void RefreshFavorites()
+        {
+            FavoritesPanel.Children.Clear();
+            FavoritesPanel.RowDefinitions.Clear();
+            FavoritesPanel.ColumnDefinitions.Clear();
+            _favoriteTileSlots.Clear();
+
+            if (IsSidebarLayout)
+            {
+                var sites = LoadSidebarFavoriteSites();
+                if (sites.Count > 0)
+                {
+                    for (int c = 0; c < 4; c++)
+                        FavoritesPanel.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+
+                    int rows = (sites.Count + 3) / 4;
+                    for (int r = 0; r < rows; r++)
+                        FavoritesPanel.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+
+                    for (int i = 0; i < sites.Count; i++)
+                    {
+                        Button tile = CreateFavoriteTile(sites[i].Url, sites[i].Title);
+                        Grid.SetRow(tile, i / 4);
+                        Grid.SetColumn(tile, i % 4);
+                        FavoritesPanel.Children.Add(tile);
+                    }
+                }
+            }
+            FavoritesPanel.Visibility = FavoritesPanel.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+
+            // A tile that went away (bookmark edit, history cleared) releases
+            // the tab it opened, which then shows in Today again.
+            if (IsSidebarLayout)
+            {
+                SyncSidebarTodayTabs();
+                RefreshFavoriteTileStates();
+            }
+        }
+
+        private List<(string Url, string Title)> LoadSidebarFavoriteSites()
+        {
+            var sites = new List<(string Url, string Title)>();
+            var seenHosts = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            void AddUnique(string url, string title)
+            {
+                if (sites.Count >= 8 || string.IsNullOrEmpty(url))
+                    return;
+                string host = SiteBadges.HostOf(url);
+                if (host.Length > 0 && !seenHosts.Add(host))
+                    return;
+                sites.Add((url, string.IsNullOrWhiteSpace(title) ? SiteBadges.ShortSiteName(host) : title));
+            }
+
+            try
+            {
+                foreach (BookmarkTreeNode node in GetBookmarkBarNodes().Where(n => !n.IsFolder && StartPage.IsWebUrl(n.Url)))
+                    AddUnique(node.Url, node.Title);
+
+                if (sites.Count < 8)
+                {
+                    foreach (var top in OrionBackend.GetHistoryForMenu(ViewModel.ActiveProfileId, 40)
+                        .Where(h => StartPage.IsWebUrl(h.Address))
+                        .GroupBy(h => SiteBadges.HostOf(h.Address), StringComparer.OrdinalIgnoreCase)
+                        .Where(g => g.Key.Length > 0)
+                        .OrderByDescending(g => g.Count()))
+                    {
+                        if (sites.Count >= 8)
+                            break;
+                        HistoryEntry entry = top.First();
+                        string root = new Uri(entry.Address).GetLeftPart(UriPartial.Authority) + "/";
+                        AddUnique(root, SiteBadges.ShortSiteName(top.Key));
+                    }
+                }
+            }
+            catch
+            {
+                // Core module unavailable in unit test contexts.
+            }
+
+            if (sites.Count == 0)
+            {
+                foreach ((string title, string url) in StarterSites.All)
+                    AddUnique(url, title);
+            }
+
+            return sites;
+        }
+
+        /// <summary>Renders pinned tabs in a dedicated "Pinned" section above Today.</summary>
+        private void RefreshPinnedTabs()
+        {
+            PinnedTabsPanel.Children.Clear();
+            UnobservePinnedTabs();
+            if (!IsSidebarLayout || ViewModel.ActiveGroup is not { } group)
+            {
+                PinnedSection.Visibility = Visibility.Collapsed;
+                return;
+            }
+
+            // Flat Today lists every tab, so a pinned child must show here;
+            // nested Today shows children inside their (unpinned) parents.
+            IEnumerable<BrowserTab> source = ViewModel.ShowNestedVerticalTabs
+                ? group.Model.Tabs
+                : group.Model.FlattenedTabs;
+            List<BrowserTab> pinned = [.. source.Where(t => t.IsPinned)];
+            foreach (BrowserTab tab in pinned)
+            {
+                bool active = ReferenceEquals(tab, ViewModel.ActiveTab);
+                var badge = new Border
+                {
+                    Width = 19,
+                    Height = 19,
+                    CornerRadius = new CornerRadius(5),
+                    Background = tab.SiteBadgeBrush,
+                    Margin = new Thickness(0, 0, 10, 0),
+                    Child = tab.FaviconImage != null
+                        ? new Image
+                        {
+                            Width = 16,
+                            Height = 16,
+                            HorizontalAlignment = HorizontalAlignment.Center,
+                            VerticalAlignment = VerticalAlignment.Center,
+                            Source = tab.FaviconImage,
+                            Stretch = Stretch.Uniform,
+                        }
+                        : BrowserTab.IsNewTabUrl(tab.Url)
+                        ? new FontIcon
+                        {
+                            FontFamily = Application.Current.Resources["OrionIconFont"] as FontFamily,
+                            FontSize = 13,
+                            Glyph = PhosphorIcons.Plus,
+                            Foreground = new SolidColorBrush(Microsoft.UI.Colors.White),
+                            HorizontalAlignment = HorizontalAlignment.Center,
+                            VerticalAlignment = VerticalAlignment.Center,
+                        }
+                        : new TextBlock
+                        {
+                            Text = tab.SiteBadgeText,
+                            FontSize = 10.5,
+                            FontWeight = Microsoft.UI.Text.FontWeights.Bold,
+                            Foreground = new SolidColorBrush(Microsoft.UI.Colors.White),
+                            HorizontalAlignment = HorizontalAlignment.Center,
+                            VerticalAlignment = VerticalAlignment.Center,
+                        },
+                };
+                var row = new Grid();
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                row.Children.Add(badge);
+                var titleText = new TextBlock
+                {
+                    Text = tab.Title,
+                    FontSize = 13,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    TextTrimming = TextTrimming.CharacterEllipsis,
+                    Foreground = ThemeBrush(active ? "OrionTextPrimaryBrush" : "OrionTextSecondaryBrush"),
+                };
+                Grid.SetColumn(titleText, 1);
+                row.Children.Add(titleText);
+                _pinnedTitleTexts[tab] = titleText;
+                tab.PropertyChanged += OnPinnedTabChanged;
+                _observedPinnedTabs.Add(tab);
+
+                var btn = new Button
+                {
+                    Height = 33,
+                    Padding = new Thickness(10, 0, 10, 0),
+                    HorizontalAlignment = HorizontalAlignment.Stretch,
+                    HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                    CornerRadius = new CornerRadius(8),
+                    BorderThickness = new Thickness(0),
+                    Background = active ? ThemeBrush("OrionRowSelectedBrush") : new SolidColorBrush(Microsoft.UI.Colors.Transparent),
+                    Content = row,
+                };
+                BrowserTab captured = tab;
+                btn.Click += (_, _) => SwitchToTab(captured);
+                btn.ContextFlyout = BuildTabContextMenu(captured);
+                PinnedTabsPanel.Children.Add(btn);
+            }
+
+            PinnedSection.Visibility = pinned.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        private void UnobservePinnedTabs()
+        {
+            foreach (BrowserTab tab in _observedPinnedTabs)
+                tab.PropertyChanged -= OnPinnedTabChanged;
+            _observedPinnedTabs.Clear();
+            _pinnedTitleTexts.Clear();
+        }
+
+        private void OnPinnedTabChanged(object? sender, PropertyChangedEventArgs e)
+        {
+            if (sender is not BrowserTab tab)
+                return;
+            if (e.PropertyName == nameof(BrowserTab.Title))
+            {
+                if (_pinnedTitleTexts.TryGetValue(tab, out TextBlock? text))
+                    text.Text = tab.Title;
+                return;
+            }
+            // The active tab's icon and pin changes already rebuild via
+            // OnObservedSidebarTabChanged; this covers the background ones.
+            if (ReferenceEquals(tab, _observedSidebarTab))
+                return;
+            if (e.PropertyName is nameof(BrowserTab.FaviconImage) or nameof(BrowserTab.IsPinned))
+            {
+                RefreshPinnedTabs();
+                if (e.PropertyName == nameof(BrowserTab.IsPinned))
+                    SyncSidebarTodayTabs();
+            }
+        }
+
+        private void FlatSidebarToggle_Click(object sender, RoutedEventArgs e) =>
+            ViewModel.ShowSidebar = !ViewModel.ShowSidebar;
+
+        private void SidebarInlineNewTab_Click(object sender, RoutedEventArgs e) =>
+            ShowCommandPalette();
+
+        private void SidebarSettingsFooter_Click(object sender, RoutedEventArgs e) =>
+            OpenSettingsTab();
+
+        /// <summary>
+        /// Space switcher: a coloured dot per tab group in the sidebar footer, plus a '+' button.
+        /// </summary>
+        private void RefreshSpaceDots()
+        {
+            SpaceDotsPanel.Children.Clear();
+            if (!IsSidebarLayout)
+                return;
+
+            Button? activeButton = null;
+            foreach (TabGroupViewModel group in ViewModel.TabGroups)
+            {
+                bool active = ReferenceEquals(group, ViewModel.ActiveGroup);
+                Color color = SpaceColors.For(group.Model.Id);
+                var dot = new Microsoft.UI.Xaml.Shapes.Ellipse
+                {
+                    Width = active ? 9 : 7,
+                    Height = active ? 9 : 7,
+                    Fill = new SolidColorBrush(active ? color : SpaceColors.WithAlpha(color, 0x8C)),
+                };
+                var ring = new Border
+                {
+                    Padding = new Thickness(active ? 2 : 0),
+                    CornerRadius = new CornerRadius(99),
+                    BorderThickness = new Thickness(active ? 1.5 : 0),
+                    BorderBrush = active ? new SolidColorBrush(SpaceColors.WithAlpha(color, 0x80)) : null,
+                    Child = dot,
+                };
+                var button = new Button
+                {
+                    Style = ChromeIconButtonStyle,
+                    Width = 22,
+                    Height = 26,
+                    Padding = new Thickness(0),
+                    Content = ring,
+                    Tag = group,
+                };
+                ToolTipService.SetToolTip(button, group.DisplayName);
+                Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, "Space " + group.DisplayName);
+                button.Click += (_, _) => ViewModel.SelectTabGroup(group.Model);
+                button.ContextFlyout = CreateTabGroupContextMenu(group.Model, g => _ = ShowEditGroupDialog(g));
+                SpaceDotsPanel.Children.Add(button);
+                if (active)
+                    activeButton = button;
+            }
+
+            var add = new Button
+            {
+                Style = ChromeIconButtonStyle,
+                Width = 22,
+                Height = 26,
+                Padding = new Thickness(0),
+                Content = new FontIcon
+                {
+                    FontFamily = PhosphorIcons.RegularFont,
+                    FontSize = 11,
+                    Glyph = PhosphorIcons.Plus,
+                    Opacity = 0.7,
+                },
+            };
+            ToolTipService.SetToolTip(add, "New space");
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(add, "New space");
+            add.Click += (_, _) => _ = ViewModel.CreateTabGroup();
+            SpaceDotsPanel.Children.Add(add);
+
+            // Many spaces scroll inside the footer; keep the current one in view.
+            if (activeButton != null)
+                _ = DispatcherQueue.TryEnqueue(() => activeButton.StartBringIntoView());
+        }
+
+        private Style? ChromeIconButtonStyle => Application.Current.Resources["OrionChromeIconButtonStyle"] as Style;
+
+        /// <summary>
+        /// A brush from Theme.xaml for this control's current theme, including
+        /// HighContrast (falling back to Default for keys HC does not define).
+        /// </summary>
+        private Brush? ThemeBrush(string key)
+        {
+            var dictionaries = Application.Current.Resources.MergedDictionaries
+                .Select(d => d.ThemeDictionaries)
+                .FirstOrDefault(t => t.ContainsKey("Default") && ((ResourceDictionary)t["Default"]).ContainsKey(key));
+            if (dictionaries == null)
+                return null;
+            string theme = s_accessibility.HighContrast ? "HighContrast"
+                : ActualTheme == ElementTheme.Light ? "Light" : "Default";
+            if (dictionaries.TryGetValue(theme, out object? themed)
+                && themed is ResourceDictionary themedDictionary
+                && themedDictionary.TryGetValue(key, out object? brush))
+            {
+                return brush as Brush;
+            }
+            return ((ResourceDictionary)dictionaries["Default"])[key] as Brush;
+        }
+
+        private Button CreateFavoriteTile(string url, string title)
+        {
+            var initial = new TextBlock
+            {
+                Text = SiteBadges.InitialFor(title, url),
+                FontSize = 11.5,
+                FontWeight = Microsoft.UI.Text.FontWeights.Bold,
+                Foreground = new SolidColorBrush(Microsoft.UI.Colors.White),
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+            };
+            var img = new Image
+            {
+                Width = 18,
+                Height = 18,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+                Stretch = Stretch.Uniform,
+                Visibility = Visibility.Collapsed,
+            };
+            var badgeGrid = new Grid();
+            badgeGrid.Children.Add(initial);
+            badgeGrid.Children.Add(img);
+
+            var badge = new Border
+            {
+                Width = 22,
+                Height = 22,
+                CornerRadius = new CornerRadius(6),
+                Background = SiteBadges.BrushFor(url, title),
+                Child = badgeGrid,
+            };
+
+            var tile = new Button
+            {
+                Style = Application.Current.Resources["OrionFavoriteTileStyle"] as Style,
+                Content = badge,
+            };
+            ToolTipService.SetToolTip(tile, title);
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(tile, title);
+            tile.Click += (_, _) => OpenFavoriteTile(url, title);
+            tile.PointerPressed += (_, e) =>
+            {
+                if (e.GetCurrentPoint(null).Properties.IsMiddleButtonPressed)
+                {
+                    OpenLink(url, OrionBackend.OpenDisposition.NewBackgroundTab, title);
+                    e.Handled = true;
+                }
+            };
+            _ = LoadFavoriteIconAsync(url, img, initial, badge);
+            string host = SiteBadges.HostOf(url);
+            if (host.Length > 0)
+                _favoriteTileSlots[host] = (tile, img, initial, badge);
+            return tile;
+        }
+
+        private void OpenFavoriteTile(string url, string title)
+        {
+            if (MainWindowViewModel.BookmarkGestureDisposition(GetCurrentCtrlShiftModifiers()) is { } disposition)
+            {
+                OpenLink(url, disposition, title);
+                return;
+            }
+
+            if (ViewModel.ActiveGroup is not { } group)
+                return;
+
+            string host = SiteBadges.HostOf(url);
+            if (host.Length > 0 && FavoriteTabFor(group.Model, host) is { } existing)
+            {
+                SwitchToTab(existing);
+                RefreshFavoriteTileStates();
+                return;
+            }
+
+            // A tab already open on the site (from Today or Pinned) is reused
+            // rather than duplicated; it stays where it is listed.
+            if (host.Length > 0 && group.Model.FlattenedTabs.FirstOrDefault(t =>
+                string.Equals(SiteBadges.HostOf(t.Url), host, StringComparison.OrdinalIgnoreCase)) is { } open)
+            {
+                SwitchToTab(open);
+                return;
+            }
+
+            BrowserTab? created = ViewModel.CreateNewTab(url, title, activate: true);
+            if (created == null)
+                return;
+
+            if (host.Length > 0)
+            {
+                if (!_favoriteTabsByGroup.TryGetValue(group.Model, out Dictionary<string, BrowserTab>? map))
+                    _favoriteTabsByGroup[group.Model] = map = new(StringComparer.OrdinalIgnoreCase);
+                map[host] = created;
+            }
+            SyncSidebarTodayTabs();
+            RefreshFavoriteTileStates();
+            _ = DispatcherQueue.TryEnqueue(() =>
+            {
+                if (ReferenceEquals(ViewModel.ActiveTab, created))
+                    VerticalTabStrip.SelectedItem = null;
+            });
+        }
+
+        private void RefreshFavoriteTileStates()
+        {
+            if (!IsSidebarLayout)
+                return;
+
+            TabGroup? activeGroup = ViewModel.ActiveGroup?.Model;
+            BrowserTab? activeTab = ViewModel.ActiveTab;
+            bool light = ActualTheme == ElementTheme.Light;
+            Brush? restBg = ThemeBrush("OrionTileFillBrush");
+            Brush? restBorder = ThemeBrush("OrionChromeStrokeBrush");
+            Brush activeBg = new SolidColorBrush(light
+                ? Color.FromArgb(0xEC, 0xFF, 0xFF, 0xFF)
+                : Color.FromArgb(0x30, 0xFF, 0xFF, 0xFF));
+            Brush activeBorder = new SolidColorBrush(light
+                ? Color.FromArgb(0x28, 0x00, 0x00, 0x00)
+                : Color.FromArgb(0x3A, 0xFF, 0xFF, 0xFF));
+            Brush openBg = new SolidColorBrush(light
+                ? Color.FromArgb(0xB8, 0xFF, 0xFF, 0xFF)
+                : Color.FromArgb(0x18, 0xFF, 0xFF, 0xFF));
+            Brush openBorder = new SolidColorBrush(light
+                ? Color.FromArgb(0x14, 0x00, 0x00, 0x00)
+                : Color.FromArgb(0x1E, 0xFF, 0xFF, 0xFF));
+
+            foreach ((string host, (Button Tile, Image Img, TextBlock Initial, Border Badge) slot) in _favoriteTileSlots)
+            {
+                BrowserTab? favTab = activeGroup != null ? FavoriteTabFor(activeGroup, host) : null;
+                bool isActive = favTab != null && ReferenceEquals(favTab, activeTab);
+                if (isActive)
+                {
+                    slot.Tile.Background = activeBg;
+                    slot.Tile.BorderBrush = activeBorder;
+                    slot.Tile.BorderThickness = new Thickness(1);
+                }
+                else if (favTab != null)
+                {
+                    slot.Tile.Background = openBg;
+                    slot.Tile.BorderBrush = openBorder;
+                    slot.Tile.BorderThickness = new Thickness(1);
+                }
+                else
+                {
+                    slot.Tile.Background = restBg;
+                    slot.Tile.BorderBrush = restBorder;
+                    slot.Tile.BorderThickness = new Thickness(1);
+                }
+            }
+        }
+
+        /// <summary>The live tab <paramref name="group"/>'s tile for <paramref name="host"/> opened, if any.</summary>
+        private BrowserTab? FavoriteTabFor(TabGroup group, string host) =>
+            _favoriteTabsByGroup.TryGetValue(group, out Dictionary<string, BrowserTab>? map)
+                && map.TryGetValue(host, out BrowserTab? tab)
+                && group.TabExists(tab)
+                ? tab
+                : null;
+
+        /// <summary>
+        /// True when one of this window's favourite tiles owns <paramref name="tab"/>
+        /// (it is shown by the tile instead of in Today). Placement is per
+        /// window: saved spaces share BrowserTab instances across windows.
+        /// </summary>
+        private bool IsOwnedFavorite(BrowserTab tab) =>
+            _favoriteTabsByGroup.Values.Any(map => map.ContainsValue(tab));
+
+        /// <summary>
+        /// Forgets favourite tabs that were closed or moved to another space,
+        /// and those whose tile no longer exists (bookmark edit, history
+        /// cleared), so the tab shows up in Today again instead of vanishing
+        /// from the sidebar.
+        /// </summary>
+        private void PruneFavoriteTabs()
+        {
+            var live = new HashSet<TabGroup>(ViewModel.TabGroups.Select(g => g.Model));
+            foreach (TabGroup gone in _favoriteTabsByGroup.Keys.Where(g => !live.Contains(g)).ToList())
+                _ = _favoriteTabsByGroup.Remove(gone);
+
+            // Tiles exist only in the sidebar layout; elsewhere keep the
+            // mappings for when it returns.
+            bool tilesBuilt = IsSidebarLayout;
+            foreach ((TabGroup group, Dictionary<string, BrowserTab> map) in _favoriteTabsByGroup)
+            {
+                foreach (string host in map
+                    .Where(kv => !group.TabExists(kv.Value) || (tilesBuilt && !_favoriteTileSlots.ContainsKey(kv.Key)))
+                    .Select(kv => kv.Key)
+                    .ToList())
+                {
+                    _ = map.Remove(host);
+                }
+            }
+        }
+
+        internal void UpdateFavoriteTileIcon(string pageUrl, ImageSource source)
+        {
+            string host = SiteBadges.HostOf(pageUrl);
+            if (host.Length == 0 || !_favoriteTileSlots.TryGetValue(host, out (Button Tile, Image Img, TextBlock Initial, Border Badge) slot))
+                return;
+            slot.Img.Source = source;
+            slot.Img.Visibility = Visibility.Visible;
+            slot.Initial.Visibility = Visibility.Collapsed;
+            slot.Badge.Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+        }
+
+        private static async System.Threading.Tasks.Task LoadFavoriteIconAsync(
+            string url, Image img, TextBlock initial, Border badge)
+        {
+            try
+            {
+                OrionBackend.FaviconResult? result = OrionBackend.GetFavicon(url);
+                if (result != null)
+                {
+                    ImageSource? source = await BrowserTab.CreateFaviconImageAsync(result.Data, result.IconUrl);
+                    if (source != null)
+                    {
+                        img.Source = source;
+                        img.Visibility = Visibility.Visible;
+                        initial.Visibility = Visibility.Collapsed;
+                        badge.Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+                    }
+                }
+            }
+            catch
+            {
+                // Keep the coloured initial badge when no cached favicon is available.
+            }
+        }
+    }
+}

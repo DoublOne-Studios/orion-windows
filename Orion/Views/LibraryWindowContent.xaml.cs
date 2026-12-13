@@ -151,6 +151,7 @@ namespace Orion
                     string address = entry.Address;
                     var matching = _allEntries.Where(h => h.Address == address).ToList();
                     OrionBackend.DeleteHistoryEntries([.. matching.Select(h => h.Id.Value)]);
+                    HistoryChanged.Notify();
                     foreach (HistoryEntry h in matching)
                         _ = _allEntries.Remove(h);
                     RebuildTree(SearchBox.Text);
