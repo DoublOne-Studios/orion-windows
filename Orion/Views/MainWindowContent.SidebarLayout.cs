@@ -434,7 +434,7 @@ namespace Orion
         /// <summary>Washes the window in the active space's colour.</summary>
         private void UpdateSpaceTint()
         {
-            if (!IsSidebarLayout || ViewModel.ActiveGroup is not { } group)
+            if (!IsSidebarLayout || ViewModel.ActiveGroup is not { } group || s_accessibility.HighContrast)
             {
                 SpaceTintLayer.Background = null;
                 return;

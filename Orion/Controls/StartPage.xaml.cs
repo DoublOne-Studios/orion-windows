@@ -126,10 +126,17 @@ namespace Orion
 
             if (IsPrivate)
             {
-                bool light = ActualTheme == ElementTheme.Light;
-                StartPageRoot.Background = new SolidColorBrush(
-                    light ? Color.FromArgb(255, 0xF3, 0xF0, 0xFA)
-                          : Color.FromArgb(255, 0x16, 0x12, 0x22));
+                if (AccessibilityInfo.HighContrast)
+                {
+                    StartPageRoot.Background = ThemeBrush("StartPageSurfaceBrush");
+                }
+                else
+                {
+                    bool light = ActualTheme == ElementTheme.Light;
+                    StartPageRoot.Background = new SolidColorBrush(
+                        light ? Color.FromArgb(255, 0xF3, 0xF0, 0xFA)
+                              : Color.FromArgb(255, 0x16, 0x12, 0x22));
+                }
                 PrivateHeader.Visibility = Visibility.Visible;
                 FavoritesGrid.Visibility = Visibility.Collapsed;
                 ListsGrid.Visibility = Visibility.Collapsed;

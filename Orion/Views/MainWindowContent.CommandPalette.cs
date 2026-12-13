@@ -203,7 +203,6 @@ namespace Orion
             var list = new List<CommandPaletteCandidate>
             {
                 action(CommandPaletteAction.NewTab, "New tab", PhosphorIcons.Plus, "open blank start page", null),
-                action(CommandPaletteAction.NewPrivateWindow, "New private window", PhosphorIcons.LockSimple, "incognito private anonymous", "NewPrivateWindow"),
                 action(CommandPaletteAction.ReopenClosedTab, "Reopen closed tab", PhosphorIcons.ArrowCounterClockwise, "undo restore last", "UndoCloseTab"),
                 action(CommandPaletteAction.Settings, "Settings", PhosphorIcons.Gear, "preferences options", "Settings"),
                 action(CommandPaletteAction.Downloads, "Downloads", PhosphorIcons.DownloadSimple, "files", "ShowDownloads"),
@@ -215,6 +214,9 @@ namespace Orion
                 action(CommandPaletteAction.FindInPage, "Find in page", PhosphorIcons.MagnifyingGlass, "search text", "Find"),
                 action(CommandPaletteAction.NewWindow, "New window", PhosphorIcons.AppWindow, "open", "NewWindow"),
             };
+
+            if (OrionBackend.IsBlinkEngine)
+                list.Insert(1, action(CommandPaletteAction.NewPrivateWindow, "New private window", PhosphorIcons.LockSimple, "incognito private anonymous", "NewPrivateWindow"));
 
             foreach (TabGroupViewModel group in ViewModel.TabGroups)
             {
@@ -368,7 +370,7 @@ namespace Orion
                     MainWindow.OpenForProfile(ViewModel.ActiveProfile);
                     break;
                 case CommandPaletteAction.NewPrivateWindow:
-                    MainWindow.OpenPrivateForProfile(ViewModel.ActiveProfile);
+                    _ = MainWindow.OpenPrivateForProfile(ViewModel.ActiveProfile);
                     break;
                 case CommandPaletteAction.ReopenClosedTab:
                     _ = ViewModel.UndoCloseTab();

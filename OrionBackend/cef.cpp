@@ -893,6 +893,7 @@ public:
         auto popupEntry = std::make_shared<BrowserEntry>();
         popupEntry->callbacks = result.callbacks;
         popupEntry->popupParentHwnd = result.parentHwnd;
+        popupEntry->isPrivate = m_entry->isPrivate;
 
         windowInfo.SetAsChild(result.parentHwnd, CefRect(0, 0, 800, 600));
         client = new OrionCefClient(popupEntry);
@@ -926,6 +927,8 @@ public:
         if (m_entry->popupParentHwnd) {
             HWND hwnd = browser->GetHost()->GetWindowHandle();
             g_browsers[hwnd] = m_entry;
+            if (m_entry->isPrivate)
+                ++g_private_view_count;
             orion::log_info("CEF: OnAfterCreated (popup) — hwnd=%p parent=%p",
                 hwnd, m_entry->popupParentHwnd);
             if (auto readyCb = getPopupReadyCallback())

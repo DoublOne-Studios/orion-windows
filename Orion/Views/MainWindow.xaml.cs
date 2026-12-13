@@ -89,8 +89,15 @@ namespace Orion
             return window;
         }
 
-        internal static MainWindow OpenPrivateForProfile(Profile profile)
+        internal static MainWindow? OpenPrivateForProfile(Profile profile)
         {
+            // Private browsing relies on Blink's isolated in-memory CefRequestContext;
+            // fail closed rather than falling back to regular browsing on WebKit.
+            if (!OrionBackend.IsBlinkEngine)
+            {
+                OrionBackend.LogWarning("OpenPrivateForProfile: private browsing is only supported on the Blink engine");
+                return null;
+            }
             var window = new MainWindow(profile, tabGroups: null, isPrivate: true);
             window.Activate();
             return window;

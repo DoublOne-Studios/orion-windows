@@ -1009,8 +1009,8 @@
                             Margin="10,0"
                             Padding="10,6"
                             HorizontalAlignment="Stretch"
-                            Background="#247C6AE6"
-                            BorderBrush="#429A8CF0"
+                            Background="{ThemeResource OrionPrivateBadgeBackgroundBrush}"
+                            BorderBrush="{ThemeResource OrionPrivateBadgeBorderBrush}"
                             BorderThickness="1"
                             CornerRadius="8"
                             Visibility="Collapsed">
@@ -1021,13 +1021,13 @@
                                 <FontIcon
                                     FontFamily="{StaticResource OrionIconFont}"
                                     FontSize="14"
-                                    Foreground="#C4B8FF"
+                                    Foreground="{ThemeResource OrionPrivateBadgeIconBrush}"
                                     Glyph="&#xE308;" />
                                 <TextBlock
                                     VerticalAlignment="Center"
                                     FontSize="12"
                                     FontWeight="SemiBold"
-                                    Foreground="#E4DEFF"
+                                    Foreground="{ThemeResource OrionPrivateBadgeForegroundBrush}"
                                     Text="Private window" />
                             </StackPanel>
                         </Border>

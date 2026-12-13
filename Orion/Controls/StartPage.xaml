@@ -109,14 +109,14 @@
                         Width="52"
                         Height="52"
                         HorizontalAlignment="Center"
-                        Background="#267C6AE6"
-                        BorderBrush="#4A9A8CF0"
+                        Background="{ThemeResource OrionPrivateBadgeBackgroundBrush}"
+                        BorderBrush="{ThemeResource OrionPrivateBadgeBorderBrush}"
                         BorderThickness="1"
                         CornerRadius="26">
                         <FontIcon
                             FontFamily="{StaticResource OrionIconFont}"
                             FontSize="24"
-                            Foreground="#C4B8FF"
+                            Foreground="{ThemeResource OrionPrivateBadgeIconBrush}"
                             Glyph="&#xE308;" />
                     </Border>
                     <TextBlock

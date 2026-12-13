@@ -102,8 +102,9 @@ namespace Orion
             ((MenuFlyoutItem)file.Items[^1]).Click += NewTab_Click;
             file.Items.Add(new MenuFlyoutItem { Text = "New Window", KeyboardAcceleratorTextOverride = ShortcutText("NewWindow") });
             ((MenuFlyoutItem)file.Items[^1]).Click += NewWindow_Click;
-            file.Items.Add(new MenuFlyoutItem { Text = "New Private Window", KeyboardAcceleratorTextOverride = ShortcutText("NewPrivateWindow") });
-            ((MenuFlyoutItem)file.Items[^1]).Click += (_, _) => MainWindow.OpenPrivateForProfile(ViewModel.ActiveProfile);
+            var newPrivateWindowItem = new MenuFlyoutItem { Text = "New Private Window", KeyboardAcceleratorTextOverride = ShortcutText("NewPrivateWindow") };
+            newPrivateWindowItem.Click += (_, _) => _ = MainWindow.OpenPrivateForProfile(ViewModel.ActiveProfile);
+            file.Items.Add(OrionBackend.IsBlinkEngine ? newPrivateWindowItem : Disabled(newPrivateWindowItem));
             file.Items.Add(Disabled(new MenuFlyoutItem { Text = "New Focus Window", KeyboardAcceleratorTextOverride = "Ctrl+U" }));
             file.Items.Add(new MenuFlyoutSeparator());
             file.Items.Add(Disabled(new MenuFlyoutItem { Text = "Open File...", KeyboardAcceleratorTextOverride = "Ctrl+O" }));
