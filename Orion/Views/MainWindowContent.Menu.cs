@@ -234,6 +234,10 @@ namespace Orion
             showSidebar.Click += (s, e) => ViewModel.ShowSidebar = !ViewModel.ShowSidebar;
             menu.Opening += (s, e) => showSidebar.IsChecked = ViewModel.ShowSidebar;
             view.Items.Add(showSidebar);
+            var focusModeItem = new ToggleMenuFlyoutItem { Text = "Focus Mode", KeyboardAcceleratorTextOverride = ShortcutText("FocusMode") };
+            focusModeItem.Click += (s, e) => ToggleFocusMode();
+            menu.Opening += (s, e) => focusModeItem.IsChecked = _isFocusMode;
+            view.Items.Add(focusModeItem);
             SidebarPage[] sidebarPages = Enum.GetValues<SidebarPage>()[1..];
             var sidebarRadios = new ToggleMenuFlyoutItem[sidebarPages.Length];
             for (int i = 0; i < sidebarPages.Length; i++)

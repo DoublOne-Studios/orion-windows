@@ -207,6 +207,8 @@ namespace Orion
                 action(CommandPaletteAction.History, "History", PhosphorIcons.ClockCounterClockwise, "library visited", "ShowHistory"),
                 action(CommandPaletteAction.ToggleSidebar, ViewModel.ShowSidebar ? "Hide sidebar" : "Show sidebar",
                     PhosphorIcons.Sidebar, "toggle sidebar panel tabs", "ShowSidebar"),
+                action(CommandPaletteAction.FocusMode, _isFocusMode ? "Exit focus mode" : "Focus mode",
+                    PhosphorIcons.Eye, "distraction free zen hide chrome", "FocusMode"),
                 action(CommandPaletteAction.TabOverview, "Tab overview", PhosphorIcons.SquaresFour, "all tabs grid", "TabOverview"),
                 action(CommandPaletteAction.AddBookmark, "Bookmark this page", PhosphorIcons.Star, "add star favorite save", "AddBookmark"),
                 action(CommandPaletteAction.FindInPage, "Find in page", PhosphorIcons.MagnifyingGlass, "search text", "Find"),
@@ -378,6 +380,10 @@ namespace Orion
                     break;
                 case CommandPaletteAction.ToggleSidebar:
                     ViewModel.ShowSidebar = !ViewModel.ShowSidebar;
+                    RestoreFocusAfterCommandPalette();
+                    break;
+                case CommandPaletteAction.FocusMode:
+                    ToggleFocusMode();
                     RestoreFocusAfterCommandPalette();
                     break;
                 case CommandPaletteAction.TabOverview:

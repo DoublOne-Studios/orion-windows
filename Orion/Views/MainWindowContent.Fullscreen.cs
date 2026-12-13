@@ -19,6 +19,9 @@ namespace Orion
     public sealed partial class MainWindowContent
     {
         private bool _isFullscreen;
+        private bool _isFocusMode;
+        private bool _sidebarVisibleBeforeFocus;
+        private bool _chromeHiddenBeforeFocus;
         private bool _wasMaximizedBeforeFullscreen;
         private bool _sidebarHiddenForFullscreen;
         private bool _inFullscreenSidebarChange;
@@ -320,7 +323,33 @@ namespace Orion
                 "settings::browsing::prevent_escape_from_exiting_fullscreen", "settings::browsing",
                 "prevent_escape_from_exiting_fullscreen", false);
 
-        private void ShowFullscreenToast()
+        private void ToggleFocusMode()
+        {
+            if (_isFocusMode)
+            {
+                _isFocusMode = false;
+                if (!_isFullscreen)
+                    ViewModel.IsChromeHiddenForFullscreen = _chromeHiddenBeforeFocus;
+                ViewModel.SetShowSidebarTransient(_sidebarVisibleBeforeFocus);
+                UpdatePageFrame();
+                return;
+            }
+
+            _isFocusMode = true;
+            _sidebarVisibleBeforeFocus = ViewModel.ShowSidebar;
+            _chromeHiddenBeforeFocus = ViewModel.IsChromeHiddenForFullscreen;
+            ViewModel.SetShowSidebarTransient(false);
+            ViewModel.IsChromeHiddenForFullscreen = true;
+            UpdatePageFrame();
+            ShowTransientToast($"Focus mode \u00b7 Press {ShortcutText("FocusMode")} to exit");
+        }
+
+        private void ShowFullscreenToast() => ShowTransientToast(
+            GetPreventEscapeFromExitingFullscreen()
+                ? "Press F11 to exit full screen"
+                : "Press Esc to exit full screen");
+
+        private void ShowTransientToast(string message)
         {
             if (XamlRoot == null)
                 return;
@@ -356,9 +385,7 @@ namespace Orion
                 };
             }
 
-            _fullscreenToastText!.Text = GetPreventEscapeFromExitingFullscreen()
-                ? "Press F11 to exit full screen"
-                : "Press Esc to exit full screen";
+            _fullscreenToastText!.Text = message;
 
             _fullscreenToast.XamlRoot = XamlRoot;
             _fullscreenToast.IsOpen = true;
