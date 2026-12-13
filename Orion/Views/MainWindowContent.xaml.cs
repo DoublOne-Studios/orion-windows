@@ -54,7 +54,7 @@ namespace Orion
                 ?? OrionBackend.GetProfiles().First(p => p.IsDefault);
 
             // ViewModel must be created before InitializeComponent so x:Bind can resolve
-            ViewModel = new MainWindowViewModel(profile, MainWindow.PendingTabGroups);
+            ViewModel = new MainWindowViewModel(profile, MainWindow.PendingTabGroups, MainWindow.PendingIsPrivate);
 
             // Load sidebar settings before InitializeComponent so IsPaneOpen binding
             // picks up the correct value immediately (avoids visual flicker)
@@ -88,7 +88,10 @@ namespace Orion
             DownloadsPageContent.ProfileId = ViewModel.ActiveProfileId;
 
             // Wire up start page
+            StartPageContent.IsPrivate = ViewModel.IsPrivate;
             StartPageContent.NavigateRequested += (_, url) => NavigateToUrl(url);
+            if (ViewModel.IsPrivate)
+                PrivateModeBadge.Visibility = Visibility.Visible;
 
             // Initialize profile-dependent settings
             long pid = ViewModel.ActiveProfileId;

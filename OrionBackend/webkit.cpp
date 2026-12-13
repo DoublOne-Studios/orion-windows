@@ -242,6 +242,12 @@ HWND createBrowserViewFromPageConf(HWND parentHwnd, WKPageConfigurationRef pageC
     return hwnd;
 }
 
+HWND createPrivateBrowserView(HWND /*hwndParent*/, BrowserCallbacks /*callbacks*/, int64_t /*profileId*/, const char* /*initialUrl*/)
+{
+    orion::log_error("WebKit createPrivateBrowserView: not implemented yet");
+    return nullptr;
+}
+
 HWND createBrowserView(HWND hwndParent, BrowserCallbacks callbacks, int64_t profileId, const char* /*initialUrl*/)
 {
     std::filesystem::path profilePath;

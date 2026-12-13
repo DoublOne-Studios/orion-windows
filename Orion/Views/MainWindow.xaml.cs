@@ -21,6 +21,9 @@ namespace Orion
         /// </summary>
         internal static Profile? PendingProfile;
         internal static List<OrionBackend.PersistedTabGroup>? PendingTabGroups;
+        internal static bool PendingIsPrivate;
+
+        internal bool IsPrivate { get; }
 
         internal MainWindowContent MainWindowContent => MainContent;
 
@@ -86,14 +89,25 @@ namespace Orion
             return window;
         }
 
-        public MainWindow(Profile? profile = null,
-            List<OrionBackend.PersistedTabGroup>? tabGroups = null)
+        internal static MainWindow OpenPrivateForProfile(Profile profile)
         {
+            var window = new MainWindow(profile, tabGroups: null, isPrivate: true);
+            window.Activate();
+            return window;
+        }
+
+        public MainWindow(Profile? profile = null,
+            List<OrionBackend.PersistedTabGroup>? tabGroups = null,
+            bool isPrivate = false)
+        {
+            IsPrivate = isPrivate;
             PendingProfile = profile;
             PendingTabGroups = tabGroups;
+            PendingIsPrivate = isPrivate;
             InitializeComponent(); // Creates MainContent, which reads pending fields
             PendingProfile = null;
             PendingTabGroups = null;
+            PendingIsPrivate = false;
 
             // Give the content a reference to this Window for native interop
             MainContent.ParentWindow = this;
@@ -148,16 +162,21 @@ namespace Orion
             }
             else
             {
-                // Mid-session close — close_window() handles each group:
-                //   unsaved (is_tab_group=true)  → deleted from DB
-                //   saved   (is_tab_group=false) → preserved with has_ui_window=false
-                // Ensure saved groups have is_tab_group=false before calling
-                // close_window, in case they were saved before this flag was used.
-                foreach (TabGroupViewModel vm in MainContent.ViewModel.TabGroups)
+                if (!IsPrivate)
                 {
-                    if (vm.Model.IsSaved)
-                        OrionBackend.UpdateTabGroupIsTabGroup(vm.Model.Id, false);
-                    OrionBackend.DeleteTabGroup(vm.Model.Id);
+                    // Mid-session close — close_window() handles each group:
+                    //   unsaved (is_tab_group=true)  → deleted from DB
+                    //   saved   (is_tab_group=false) → preserved with has_ui_window=false
+                    // Ensure saved groups have is_tab_group=false before calling
+                    // close_window, in case they were saved before this flag was used.
+                    foreach (TabGroupViewModel vm in MainContent.ViewModel.TabGroups)
+                    {
+                        if (vm.Model.Id == 0)
+                            continue;
+                        if (vm.Model.IsSaved)
+                            OrionBackend.UpdateTabGroupIsTabGroup(vm.Model.Id, false);
+                        OrionBackend.DeleteTabGroup(vm.Model.Id);
+                    }
                 }
                 MainContent.Cleanup();
             }

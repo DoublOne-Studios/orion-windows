@@ -89,6 +89,8 @@ namespace Orion
 
         public event EventHandler<string>? NavigateRequested;
 
+        public bool IsPrivate { get; set; }
+
         /// <summary>
         /// Re-reads favourites, recent pages and the reading list if the page is
         /// on screen (e.g. after history was cleared); a no-op otherwise, since
@@ -121,6 +123,25 @@ namespace Orion
         private void Refresh()
         {
             _refreshGeneration++;
+
+            if (IsPrivate)
+            {
+                bool light = ActualTheme == ElementTheme.Light;
+                StartPageRoot.Background = new SolidColorBrush(
+                    light ? Color.FromArgb(255, 0xF3, 0xF0, 0xFA)
+                          : Color.FromArgb(255, 0x16, 0x12, 0x22));
+                PrivateHeader.Visibility = Visibility.Visible;
+                FavoritesGrid.Visibility = Visibility.Collapsed;
+                ListsGrid.Visibility = Visibility.Collapsed;
+                PlayEntrance();
+                return;
+            }
+
+            StartPageRoot.Background = ThemeBrush("StartPageSurfaceBrush");
+            PrivateHeader.Visibility = Visibility.Collapsed;
+            FavoritesGrid.Visibility = Visibility.Visible;
+            ListsGrid.Visibility = Visibility.Visible;
+
             long profileId = OrionBackend.GetCurrentProfileId();
 
             List<HistoryEntry> history = [];

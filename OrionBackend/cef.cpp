@@ -189,6 +189,11 @@ static int  g_live_browser_count = 0;
 // Profile this process's CEF instance is bound to (set at CefInitialize;
 // one profile per process).
 static int64_t g_cef_profile_id = 0;
+// Shared in-memory request context for open private/incognito views.
+// Created lazily on the first private view and released when the last
+// private view closes so cookies, storage, and cache are discarded.
+static CefRefPtr<CefRequestContext> g_private_context;
+static int g_private_view_count = 0;
 
 // ---------------------------------------------------------------------------
 // Autofill script injection.
@@ -240,6 +245,7 @@ struct BrowserEntry
     int pendingSnapshotMsgId = 0;  // 0 = no snapshot in flight
     int64_t profileId = 0;
     bool isElementFullscreen = false;
+    bool isPrivate = false;
     bool closeInitiated = false;   // close came from our code, not the page
 };
 
@@ -1399,10 +1405,13 @@ void pumpCefMessageLoop()
 // browser_engine.h implementation
 // ---------------------------------------------------------------------------
 
-HWND createBrowserView(HWND parentHwnd, BrowserCallbacks callbacks, int64_t profileId, const char* initialUrl)
+static void applyPreferencesToContext(CefRefPtr<CefRequestContext> context);
+
+static HWND createBrowserViewInternal(HWND parentHwnd, BrowserCallbacks callbacks, int64_t profileId, const char* initialUrl, bool isPrivate)
 {
     const char* url = (initialUrl && *initialUrl) ? initialUrl : "about:blank";
-    orion::log_info("CEF: createBrowserView — parent=%p profileId=%lld initialUrl='%s'", parentHwnd, profileId, url);
+    orion::log_info("CEF: createBrowserView%s — parent=%p profileId=%lld initialUrl='%s'",
+        isPrivate ? " (private)" : "", parentHwnd, profileId, url);
 
     ensureCefInitialized(profileId);
     if (!g_cef_initialized) {
@@ -1416,10 +1425,28 @@ HWND createBrowserView(HWND parentHwnd, BrowserCallbacks callbacks, int64_t prof
         return nullptr;
     }
 
+    CefRefPtr<CefRequestContext> requestContext;
+    if (isPrivate) {
+        if (!g_private_context) {
+            CefRequestContextSettings ctxSettings;
+            // Empty cache_path creates an isolated in-memory incognito context.
+            ctxSettings.persist_session_cookies = 0;
+            g_private_context = CefRequestContext::CreateContext(ctxSettings, nullptr);
+            if (!g_private_context) {
+                orion::log_error("CEF: Failed to create private CefRequestContext");
+                return nullptr;
+            }
+            applyPreferencesToContext(g_private_context);
+            orion::log_info("CEF: Created in-memory private CefRequestContext");
+        }
+        requestContext = g_private_context;
+    }
+
     auto entry = std::make_shared<BrowserEntry>();
     entry->callbacks = callbacks;
     entry->mainWindowHwnd = parentHwnd;
     entry->profileId = profileId;
+    entry->isPrivate = isPrivate;
 
     CefWindowInfo windowInfo;
     windowInfo.SetAsChild(parentHwnd, CefRect(0, 0, 1, 1));
@@ -1429,22 +1456,38 @@ HWND createBrowserView(HWND parentHwnd, BrowserCallbacks callbacks, int64_t prof
     CefRefPtr<OrionCefClient> client = new OrionCefClient(entry);
 
     auto browser = CefBrowserHost::CreateBrowserSync(
-        windowInfo, client, url, browserSettings, nullptr, nullptr);
+        windowInfo, client, url, browserSettings, nullptr, requestContext);
 
     if (!browser) {
         orion::log_error("CEF: CreateBrowserSync failed");
+        if (isPrivate && g_private_view_count == 0)
+            g_private_context = nullptr;
         return nullptr;
     }
+
+    if (isPrivate)
+        ++g_private_view_count;
 
     entry->browser = browser;
 
     HWND browserHwnd = browser->GetHost()->GetWindowHandle();
     g_browsers[browserHwnd] = entry;
-    orion::log_info("CEF: createBrowserView — hwnd=%p, browser=%p, frame=%p",
+    orion::log_info("CEF: createBrowserView%s — hwnd=%p, browser=%p, frame=%p",
+        isPrivate ? " (private)" : "",
         browserHwnd, browser.get(),
         browser->GetMainFrame().get());
 
     return browserHwnd;
+}
+
+HWND createBrowserView(HWND parentHwnd, BrowserCallbacks callbacks, int64_t profileId, const char* initialUrl)
+{
+    return createBrowserViewInternal(parentHwnd, callbacks, profileId, initialUrl, false);
+}
+
+HWND createPrivateBrowserView(HWND parentHwnd, BrowserCallbacks callbacks, int64_t profileId, const char* initialUrl)
+{
+    return createBrowserViewInternal(parentHwnd, callbacks, profileId, initialUrl, true);
 }
 
 void respondToMediaAccessPermission(int64_t requestId, bool allow)
@@ -1497,7 +1540,15 @@ void destroyBrowserView(HWND hwnd)
             // OnBeforeClose.
             DestroyWindow(hwnd);
         }
+        bool wasPrivate = it->second->isPrivate;
         g_browsers.erase(it);
+        if (wasPrivate && g_private_view_count > 0) {
+            --g_private_view_count;
+            if (g_private_view_count == 0) {
+                g_private_context = nullptr;
+                orion::log_info("CEF: Released private CefRequestContext (last private view closed)");
+            }
+        }
     }
 }
 
@@ -1536,6 +1587,8 @@ void cleanBrowserEngine()
             CefDoMessageLoopWork();
 
         g_browsers.clear();
+        g_private_context = nullptr;
+        g_private_view_count = 0;
 
         // No CefDoMessageLoopWork after this point (pumpCefMessageLoop
         // self-gates on g_cef_initialized). CefShutdown drains remaining
@@ -1547,6 +1600,8 @@ void cleanBrowserEngine()
         orion::log_info("CEF: CefShutdown complete");
     } else {
         g_browsers.clear();
+        g_private_context = nullptr;
+        g_private_view_count = 0;
     }
 
     if (g_cef_wakeup_event) {
@@ -1630,11 +1685,8 @@ void backward(HWND hwnd)
 // minimum font size, the JavaScript content default); CefBrowserSettings'
 // equivalent fields are NOT honored under the Chrome bootstrap, while these
 // apply immediately, open tabs included.
-static void applyEnginePreferences()
+static void applyPreferencesToContext(CefRefPtr<CefRequestContext> context)
 {
-    if (!g_cef_initialized)
-        return;  // applied after CefInitialize instead
-    CefRefPtr<CefRequestContext> context = CefRequestContext::GetGlobalContext();
     if (!context)
         return;
 
@@ -1664,6 +1716,15 @@ static void applyEnginePreferences()
             g_native_popup_blocking == 0 ? CEF_CONTENT_SETTING_VALUE_ALLOW
                                          : CEF_CONTENT_SETTING_VALUE_DEFAULT);
     }
+}
+
+static void applyEnginePreferences()
+{
+    if (!g_cef_initialized)
+        return;  // applied after CefInitialize instead
+    applyPreferencesToContext(CefRequestContext::GetGlobalContext());
+    if (g_private_context)
+        applyPreferencesToContext(g_private_context);
 
     orion::log_info(
         "CEF: engine preferences applied — minimum font size %d, javascript %d, native popup blocking %d",

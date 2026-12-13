@@ -434,6 +434,12 @@ namespace Orion
             public static extern Win32.HWND CreateOrionWindowWithUrl(Win32.HWND parentWindow, BrowserCallbacks browserCallbacks, long profileId, [MarshalAs(UnmanagedType.LPUTF8Str)] string url);
 
             [DllImport(OrionDll)]
+            public static extern Win32.HWND CreatePrivateOrionWindow(Win32.HWND parentWindow, BrowserCallbacks browserCallbacks, long profileId);
+
+            [DllImport(OrionDll)]
+            public static extern Win32.HWND CreatePrivateOrionWindowWithUrl(Win32.HWND parentWindow, BrowserCallbacks browserCallbacks, long profileId, [MarshalAs(UnmanagedType.LPUTF8Str)] string url);
+
+            [DllImport(OrionDll)]
             public static extern void SetCreatePopupCallback(CreatePopupCallback cb);
 
             [DllImport(OrionDll)]
@@ -1125,6 +1131,16 @@ namespace Orion
         public static Win32.HWND CreateOrionWindowWithUrl(Win32.HWND parentWindow, BrowserCallbacks browserCallbacks, long profileId, string url)
         {
             return Dll.CreateOrionWindowWithUrl(parentWindow, browserCallbacks, profileId, url);
+        }
+
+        public static Win32.HWND CreatePrivateOrionWindow(Win32.HWND parentWindow, BrowserCallbacks browserCallbacks, long profileId)
+        {
+            return Dll.CreatePrivateOrionWindow(parentWindow, browserCallbacks, profileId);
+        }
+
+        public static Win32.HWND CreatePrivateOrionWindowWithUrl(Win32.HWND parentWindow, BrowserCallbacks browserCallbacks, long profileId, string url)
+        {
+            return Dll.CreatePrivateOrionWindowWithUrl(parentWindow, browserCallbacks, profileId, url);
         }
 
         // Holds strong references so the GC doesn't collect the delegates

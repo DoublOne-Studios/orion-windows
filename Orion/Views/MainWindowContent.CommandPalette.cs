@@ -87,8 +87,8 @@ namespace Orion
             long profileId = ViewModel.ActiveProfileId;
             List<CommandPaletteCandidate>? cachedHistory = null;
             List<CommandPaletteCandidate>? cachedBookmarks = null;
-            bool fresh = false;
-            if (_commandPaletteLibrary is { } library && library.ProfileId == profileId)
+            bool fresh = ViewModel.IsPrivate;
+            if (!ViewModel.IsPrivate && _commandPaletteLibrary is { } library && library.ProfileId == profileId)
             {
                 cachedHistory = library.History;
                 cachedBookmarks = library.Bookmarks;
@@ -143,6 +143,8 @@ namespace Orion
         /// <summary>The active space colour, falling back to the profile colour or default violet.</summary>
         private Windows.UI.Color CommandPaletteAccent()
         {
+            if (ViewModel.IsPrivate)
+                return Windows.UI.Color.FromArgb(255, 0x8B, 0x7C, 0xFF);
             if (IsSidebarLayout && ViewModel.ActiveGroup is { } activeGroup)
                 return SpaceColors.For(activeGroup.Model.Id);
             Windows.UI.Color color = ViewModel.ActiveProfile.IconForeground is SolidColorBrush brush
@@ -201,6 +203,7 @@ namespace Orion
             var list = new List<CommandPaletteCandidate>
             {
                 action(CommandPaletteAction.NewTab, "New tab", PhosphorIcons.Plus, "open blank start page", null),
+                action(CommandPaletteAction.NewPrivateWindow, "New private window", PhosphorIcons.LockSimple, "incognito private anonymous", "NewPrivateWindow"),
                 action(CommandPaletteAction.ReopenClosedTab, "Reopen closed tab", PhosphorIcons.ArrowCounterClockwise, "undo restore last", "UndoCloseTab"),
                 action(CommandPaletteAction.Settings, "Settings", PhosphorIcons.Gear, "preferences options", "Settings"),
                 action(CommandPaletteAction.Downloads, "Downloads", PhosphorIcons.DownloadSimple, "files", "ShowDownloads"),
@@ -363,6 +366,9 @@ namespace Orion
                     break;
                 case CommandPaletteAction.NewWindow:
                     MainWindow.OpenForProfile(ViewModel.ActiveProfile);
+                    break;
+                case CommandPaletteAction.NewPrivateWindow:
+                    MainWindow.OpenPrivateForProfile(ViewModel.ActiveProfile);
                     break;
                 case CommandPaletteAction.ReopenClosedTab:
                     _ = ViewModel.UndoCloseTab();

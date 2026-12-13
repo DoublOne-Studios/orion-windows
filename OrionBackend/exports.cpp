@@ -854,6 +854,26 @@ extern "C" __declspec(dllexport) HWND CreateOrionWindowWithUrl(HWND parentWindow
     return engine->createBrowserView(parentWindow, browserCallbacks, profileId, url);
 }
 
+extern "C" __declspec(dllexport) HWND CreatePrivateOrionWindow(HWND parentWindow, BrowserCallbacks browserCallbacks, int64_t profileId)
+{
+    BrowserEngine* engine = orionLoadedEngine();
+    if (!engine) {
+        orion::log_error("CreatePrivateOrionWindow: no browser engine loaded");
+        return nullptr;
+    }
+    return engine->createPrivateBrowserView(parentWindow, browserCallbacks, profileId, nullptr);
+}
+
+extern "C" __declspec(dllexport) HWND CreatePrivateOrionWindowWithUrl(HWND parentWindow, BrowserCallbacks browserCallbacks, int64_t profileId, const char* url)
+{
+    BrowserEngine* engine = orionLoadedEngine();
+    if (!engine) {
+        orion::log_error("CreatePrivateOrionWindowWithUrl: no browser engine loaded");
+        return nullptr;
+    }
+    return engine->createPrivateBrowserView(parentWindow, browserCallbacks, profileId, url);
+}
+
 // Popup/OpenURL callbacks (set once by C# during app init); engines read
 // them via the host_api.h getters.
 static CreatePopupCallback g_createPopupCallback = nullptr;

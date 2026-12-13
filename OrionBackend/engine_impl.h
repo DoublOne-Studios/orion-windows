@@ -19,6 +19,7 @@ HANDLE getCefWakeupEventHandle();
 void pumpCefMessageLoop();
 
 HWND createBrowserView(HWND parentHwnd, BrowserCallbacks callbacks, int64_t profileId, const char* initialUrl = nullptr);
+HWND createPrivateBrowserView(HWND parentHwnd, BrowserCallbacks callbacks, int64_t profileId, const char* initialUrl = nullptr);
 void destroyBrowserView(HWND hwnd);
 void cleanBrowserEngine();
 

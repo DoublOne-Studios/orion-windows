@@ -20,14 +20,14 @@
                     <SolidColorBrush x:Key="SettingsSectionHeaderBrush" Color="#C9CCD4" />
                     <SolidColorBrush x:Key="SettingsDescriptionBrush" Color="#8E93A2" />
                     <SolidColorBrush x:Key="SettingsIconBrush" Color="#B7BBC6" />
-                    <SolidColorBrush x:Key="SettingsAccentBrush" Color="#8B7CFF" />
-                    <SolidColorBrush x:Key="SettingsAccentHoverBrush" Color="#9A8DFF" />
+                    <SolidColorBrush x:Key="SettingsAccentBrush" Color="#B84A62" />
+                    <SolidColorBrush x:Key="SettingsAccentHoverBrush" Color="#C95B73" />
                     <SolidColorBrush x:Key="SettingsSwitchOffBrush" Color="#282A34" />
                     <SolidColorBrush x:Key="SettingsSwitchOffStrokeBrush" Color="#24FFFFFF" />
                     <SolidColorBrush x:Key="SettingsSwitchKnobOffBrush" Color="#D0D3DC" />
                     <SolidColorBrush x:Key="SettingsSwitchKnobOnBrush" Color="#FFFFFFFF" />
                     <SolidColorBrush x:Key="SettingsThumbBackgroundBrush" Color="#242530" />
-                    <SolidColorBrush x:Key="SettingsThumbSelectedBackgroundBrush" Color="#2B2840" />
+                    <SolidColorBrush x:Key="SettingsThumbSelectedBackgroundBrush" Color="#332028" />
                     <SolidColorBrush x:Key="SettingsThumbStrokeBrush" Color="#1AFFFFFF" />
                     <SolidColorBrush x:Key="SettingsThumbBarBrush" Color="#33FFFFFF" />
                     <SolidColorBrush x:Key="SettingsThumbBarStrongBrush" Color="#52FFFFFF" />
@@ -37,7 +37,7 @@
                     <SolidColorBrush x:Key="NavigationViewDefaultPaneBackground" Color="Transparent" />
                     <SolidColorBrush x:Key="NavigationViewContentBackground" Color="Transparent" />
                     <SolidColorBrush x:Key="NavigationViewContentGridBorderBrush" Color="#12FFFFFF" />
-                    <SolidColorBrush x:Key="NavigationViewSelectionIndicatorForeground" Color="#8B7CFF" />
+                    <SolidColorBrush x:Key="NavigationViewSelectionIndicatorForeground" Color="#B84A62" />
                 </ResourceDictionary>
                 <ResourceDictionary x:Key="Light">
                     <SolidColorBrush x:Key="SettingsPageBackgroundBrush" Color="#FAFAFB" />
@@ -47,15 +47,15 @@
                     <SolidColorBrush x:Key="SettingsSectionHeaderBrush" Color="#3A3D46" />
                     <SolidColorBrush x:Key="SettingsDescriptionBrush" Color="#62666F" />
                     <SolidColorBrush x:Key="SettingsIconBrush" Color="#4A4E58" />
-                    <SolidColorBrush x:Key="SettingsAccentBrush" Color="#6E5CE6" />
-                    <SolidColorBrush x:Key="SettingsAccentHoverBrush" Color="#7D6DF0" />
+                    <SolidColorBrush x:Key="SettingsAccentBrush" Color="#9E2A47" />
+                    <SolidColorBrush x:Key="SettingsAccentHoverBrush" Color="#B13655" />
                     <!--  Off switch: dark stroke and knob on a light track so the off state reads at >= 3:1  -->
                     <SolidColorBrush x:Key="SettingsSwitchOffBrush" Color="#F3F4F7" />
                     <SolidColorBrush x:Key="SettingsSwitchOffStrokeBrush" Color="#868A96" />
                     <SolidColorBrush x:Key="SettingsSwitchKnobOffBrush" Color="#5E6270" />
                     <SolidColorBrush x:Key="SettingsSwitchKnobOnBrush" Color="#FFFFFFFF" />
                     <SolidColorBrush x:Key="SettingsThumbBackgroundBrush" Color="#EFF0F5" />
-                    <SolidColorBrush x:Key="SettingsThumbSelectedBackgroundBrush" Color="#EBE8FA" />
+                    <SolidColorBrush x:Key="SettingsThumbSelectedBackgroundBrush" Color="#F7E8EC" />
                     <SolidColorBrush x:Key="SettingsThumbStrokeBrush" Color="#1A000000" />
                     <SolidColorBrush x:Key="SettingsThumbBarBrush" Color="#24000000" />
                     <SolidColorBrush x:Key="SettingsThumbBarStrongBrush" Color="#3D000000" />
@@ -64,7 +64,7 @@
                     <SolidColorBrush x:Key="NavigationViewDefaultPaneBackground" Color="Transparent" />
                     <SolidColorBrush x:Key="NavigationViewContentBackground" Color="Transparent" />
                     <SolidColorBrush x:Key="NavigationViewContentGridBorderBrush" Color="#12000000" />
-                    <SolidColorBrush x:Key="NavigationViewSelectionIndicatorForeground" Color="#6E5CE6" />
+                    <SolidColorBrush x:Key="NavigationViewSelectionIndicatorForeground" Color="#9E2A47" />
                 </ResourceDictionary>
                 <ResourceDictionary x:Key="HighContrast">
                     <SolidColorBrush x:Key="SettingsPageBackgroundBrush" Color="{ThemeResource SystemColorWindowColor}" />

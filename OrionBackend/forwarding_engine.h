@@ -18,6 +18,10 @@ public:
     {
         return ::createBrowserView(parentHwnd, callbacks, profileId, initialUrl);
     }
+    HWND createPrivateBrowserView(HWND parentHwnd, BrowserCallbacks callbacks, int64_t profileId, const char* initialUrl) override
+    {
+        return ::createPrivateBrowserView(parentHwnd, callbacks, profileId, initialUrl);
+    }
     void destroyBrowserView(HWND hwnd) override { ::destroyBrowserView(hwnd); }
     void cleanBrowserEngine() override { ::cleanBrowserEngine(); }
     HRESULT loadURL(HWND hwnd, const std::string& url) override { return ::loadURL(hwnd, url); }

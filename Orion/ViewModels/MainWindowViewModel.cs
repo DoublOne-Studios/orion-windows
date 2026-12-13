@@ -215,15 +215,27 @@ namespace Orion
             OrionBackend.SetIntSetting(ActiveProfileId, "settings::appearance::sidebar_page", "settings::appearance",
                 "sidebar_page", (int)value, (int)SidebarPage.windows);
 
+        public bool IsPrivate { get; }
+
         public MainWindowViewModel(Profile profile,
-            List<OrionBackend.PersistedTabGroup>? persistedGroups = null)
+            List<OrionBackend.PersistedTabGroup>? persistedGroups = null,
+            bool isPrivate = false)
         {
             ActiveProfile = profile;
             _profileId = profile.Id;
+            IsPrivate = isPrivate;
             TabGroups = [];
             TabGroups.CollectionChanged += OnTabGroupViewModelsCollectionChanged;
 
-            if (persistedGroups != null && persistedGroups.Count > 0)
+            if (isPrivate)
+            {
+                // Private windows are strictly in-memory: never persist the
+                // window, its tabs, or its history, and never load saved groups
+                // or pinned tabs into it.
+                _ = CreateTabGroupFromDb(tabGroupId: 0, name: "Private");
+                _ = CreateNewTab(ResolveNewWindowUrl());
+            }
+            else if (persistedGroups != null && persistedGroups.Count > 0)
             {
                 RestoreTabGroups(persistedGroups);
             }
@@ -237,12 +249,15 @@ namespace Orion
                 _ = CreateNewTab(ResolveNewWindowUrl());
             }
 
-            // Saved tab groups are shared across all windows for a profile.
-            // Load any that weren't already included in the persisted set.
-            LoadSavedTabGroups();
+            if (!isPrivate)
+            {
+                // Saved tab groups are shared across all windows for a profile.
+                // Load any that weren't already included in the persisted set.
+                LoadSavedTabGroups();
 
-            // React when other windows add/remove shared saved groups.
-            SharedSavedGroupsForProfile.CollectionChanged += OnSharedSavedGroupsChanged;
+                // React when other windows add/remove shared saved groups.
+                SharedSavedGroupsForProfile.CollectionChanged += OnSharedSavedGroupsChanged;
+            }
         }
 
         private void RestoreTabGroups(List<OrionBackend.PersistedTabGroup> groups)
@@ -862,7 +877,9 @@ namespace Orion
             title ??= InternalPageTitle(url);
 
             TabGroup group = ActiveGroup.Model;
-            long dbId = OrionBackend.CreateTab(group.Id, url, title ?? "", isPinned: false);
+            long dbId = IsPrivate || group.Id == 0
+                ? 0
+                : OrionBackend.CreateTab(group.Id, url, title ?? "", isPinned: false);
             BrowserTab tab = new()
             {
                 Id = dbId,
@@ -977,7 +994,7 @@ namespace Orion
                 OrionBackend.DeleteTabs([tab.Id]);
             }
 
-            if (!tab.IsPinned && !string.IsNullOrEmpty(tab.Url) && tab.Url != "about:blank")
+            if (!IsPrivate && !tab.IsPinned && !string.IsNullOrEmpty(tab.Url) && tab.Url != "about:blank")
                 OrionBackend.CreateRecentlyClosedTab(_profileId, tab.Title, tab.Url);
 
             DisposeTabViewModel(tab);
@@ -1401,9 +1418,23 @@ namespace Orion
 
         internal string GetSearchUrlTemplate() => GetSearchEngine().UrlTemplate;
 
-        /// <summary>The profile's default search engine (see Models/SearchEngines.cs).</summary>
+        /// <summary>The profile's default search engine (or private search engine in a private window).</summary>
         internal SearchEngineInfo GetSearchEngine()
         {
+            if (IsPrivate)
+            {
+                bool alsoUseDefault = OrionBackend.GetBoolSetting(ActiveProfileId,
+                    "settings::search::also_use_search_engine_in_private_browsing", "settings::search",
+                    "also_use_search_engine_in_private_browsing", false);
+                if (!alsoUseDefault)
+                {
+                    var privateEngine = (SearchEngine)OrionBackend.GetIntSetting(ActiveProfileId,
+                        "settings::search::private_browsing_search_engine", "settings::search",
+                        "private_browsing_search_engine", (int)SearchEngine.none);
+                    if (privateEngine != SearchEngine.none)
+                        return SearchEngines.Get(privateEngine);
+                }
+            }
             var engine = (SearchEngine)OrionBackend.GetIntSetting(ActiveProfileId,
                 "settings::search::search_engine", "settings::search", "search_engine", (int)SearchEngine.kagi);
             return SearchEngines.Get(engine);
