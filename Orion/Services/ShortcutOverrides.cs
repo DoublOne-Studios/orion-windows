@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
+using System.Threading;
 
 namespace Orion
 {
@@ -15,13 +16,14 @@ namespace Orion
 
     /// <summary>
     /// Persists user overrides for built-in keyboard shortcuts in
-    /// %LOCALAPPDATA%\Orion\shortcut_overrides.json and notifies open windows
-    /// to rebind live without restarting.
+    /// %LOCALAPPDATA%\Orion\shortcut_overrides.json with cross-process locking
+    /// so separate profile processes never clobber each other's edits.
     /// </summary>
     public static class ShortcutOverrides
     {
         private static readonly List<BuiltinShortcutInfo> _registry = [];
         private static Dictionary<string, string>? _overrides;
+        private static DateTime _loadedMtimeUtc;
 
         public static IReadOnlyList<BuiltinShortcutInfo> Registry => _registry;
 
@@ -41,41 +43,70 @@ namespace Orion
                 _registry.Add(info);
         }
 
-        private static Dictionary<string, string> Load()
+        private static T WithCrossProcessLock<T>(Func<T> action)
         {
-            if (_overrides != null)
-                return _overrides;
+            using var mutex = new Mutex(false, @"Local\Orion_ShortcutOverrides_V1");
+            bool acquired = false;
             try
             {
-                if (File.Exists(StorePath))
-                {
-                    string json = File.ReadAllText(StorePath);
-                    _overrides = JsonSerializer.Deserialize<Dictionary<string, string>>(json) ?? [];
-                    return _overrides;
-                }
+                try { acquired = mutex.WaitOne(TimeSpan.FromSeconds(5)); }
+                catch (AbandonedMutexException) { acquired = true; }
+                return action();
             }
-            catch
+            finally
             {
-                // Corrupt or unreadable file — fall back to defaults.
+                if (acquired)
+                    mutex.ReleaseMutex();
             }
-            _overrides = [];
-            return _overrides;
         }
 
-        private static void Save()
+        private static Dictionary<string, string> ReadDiskMapUnlocked(out DateTime mtimeUtc)
         {
-            if (_overrides == null)
-                return;
+            mtimeUtc = DateTime.MinValue;
+            if (!File.Exists(StorePath))
+                return [];
+            mtimeUtc = File.GetLastWriteTimeUtc(StorePath);
+            string json = File.ReadAllText(StorePath);
+            return JsonSerializer.Deserialize<Dictionary<string, string>>(json) ?? [];
+        }
+
+        private static bool WriteDiskMapUnlocked(Dictionary<string, string> map, out DateTime mtimeUtc)
+        {
+            mtimeUtc = DateTime.MinValue;
             try
             {
                 string? dir = Path.GetDirectoryName(StorePath);
                 if (!string.IsNullOrEmpty(dir))
                     _ = Directory.CreateDirectory(dir);
-                File.WriteAllText(StorePath, JsonSerializer.Serialize(_overrides));
+                string tmp = Path.Combine(dir!, $"shortcut_overrides.{Environment.ProcessId}.{Guid.NewGuid():N}.tmp");
+                File.WriteAllText(tmp, JsonSerializer.Serialize(map));
+                File.Move(tmp, StorePath, overwrite: true);
+                mtimeUtc = File.GetLastWriteTimeUtc(StorePath);
+                return true;
             }
             catch
             {
-                // Best-effort persistence.
+                return false;
+            }
+        }
+
+        private static Dictionary<string, string> Load()
+        {
+            // Reload automatically if another profile process wrote newer bindings.
+            try
+            {
+                DateTime currentMtime = File.Exists(StorePath) ? File.GetLastWriteTimeUtc(StorePath) : DateTime.MinValue;
+                if (_overrides != null && currentMtime == _loadedMtimeUtc)
+                    return _overrides;
+
+                Dictionary<string, string> fresh = WithCrossProcessLock(() => ReadDiskMapUnlocked(out _loadedMtimeUtc));
+                _overrides = fresh;
+                return _overrides;
+            }
+            catch
+            {
+                _overrides ??= [];
+                return _overrides;
             }
         }
 
@@ -105,26 +136,48 @@ namespace Orion
             return null;
         }
 
-        public static void SetOverride(string id, KeyCombo? combo)
+        public static bool SetOverride(string id, KeyCombo? combo)
         {
-            Dictionary<string, string> map = Load();
             BuiltinShortcutInfo? info = _registry.FirstOrDefault(x => x.Id == id);
-            if (combo is null || (info != null && combo.Value == info.DefaultCombo))
-                _ = map.Remove(id);
-            else
-                map[id] = combo.Value.ToGtkAccelString();
-            Save();
-            Changed?.Invoke();
+            bool saved = WithCrossProcessLock(() =>
+            {
+                Dictionary<string, string> map;
+                try { map = ReadDiskMapUnlocked(out _); }
+                catch { return false; }
+
+                if (combo is null || (info != null && combo.Value == info.DefaultCombo))
+                    _ = map.Remove(id);
+                else
+                    map[id] = combo.Value.ToGtkAccelString();
+
+                if (!WriteDiskMapUnlocked(map, out DateTime newMtime))
+                    return false;
+
+                _overrides = map;
+                _loadedMtimeUtc = newMtime;
+                return true;
+            });
+
+            if (saved)
+                Changed?.Invoke();
+            return saved;
         }
 
-        public static void ResetAll()
+        public static bool ResetAll()
         {
-            Dictionary<string, string> map = Load();
-            if (map.Count == 0)
-                return;
-            map.Clear();
-            Save();
-            Changed?.Invoke();
+            bool saved = WithCrossProcessLock(() =>
+            {
+                Dictionary<string, string> empty = [];
+                if (!WriteDiskMapUnlocked(empty, out DateTime newMtime))
+                    return false;
+                _overrides = empty;
+                _loadedMtimeUtc = newMtime;
+                return true;
+            });
+
+            if (saved)
+                Changed?.Invoke();
+            return saved;
         }
     }
 }

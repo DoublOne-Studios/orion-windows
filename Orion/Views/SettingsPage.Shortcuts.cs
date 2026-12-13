@@ -20,6 +20,34 @@ namespace Orion
             RefreshShortcutRows();
         }
 
+        private string? EntityConflictLabel(KeyCombo combo)
+        {
+            if (MainViewModel != null)
+            {
+                foreach (TabGroupViewModel vm in MainViewModel.TabGroups)
+                {
+                    if (KeyCombo.TryParseGtkAccel(vm.Model.KeyboardShortcut, out KeyCombo c) && c == combo)
+                        return $"space \"{vm.DisplayName}\"";
+                }
+            }
+            string? profileName = EntityShortcuts.ProfileUsing(combo, -1);
+            return profileName != null ? $"profile \"{profileName}\"" : null;
+        }
+
+        private string? AnyConflictFor(string excludeId, KeyCombo combo)
+        {
+            string? builtin = ShortcutOverrides.ConflictFor(excludeId, combo);
+            if (builtin != null)
+                return $"\"{builtin}\"";
+            return EntityConflictLabel(combo);
+        }
+
+        private void ShowShortcutError(string message)
+        {
+            ShortcutsConflictText.Text = message;
+            ShortcutsConflictText.Visibility = Visibility.Visible;
+        }
+
         private void RefreshShortcutRows()
         {
             if (ShortcutsListPanel == null)
@@ -67,24 +95,27 @@ namespace Orion
                 recorder.ShowCombo(effective);
                 string id = info.Id;
                 KeyCombo defaultCombo = info.DefaultCombo;
-                recorder.ChordCaptured += (box, combo) =>
+
+                void tryAssign(ShortcutRecorderBox box, KeyCombo targetCombo, KeyCombo? overrideValue)
                 {
-                    string? conflict = ShortcutOverrides.ConflictFor(id, combo);
+                    string? conflict = AnyConflictFor(id, targetCombo);
                     if (conflict != null)
                     {
-                        ShortcutsConflictText.Text = $"{combo.ToDisplayString()} is already used by \"{conflict}\".";
-                        ShortcutsConflictText.Visibility = Visibility.Visible;
+                        ShowShortcutError($"{targetCombo.ToDisplayString()} is already used by {conflict}.");
+                        box.ShowCombo(ShortcutOverrides.GetEffective(id, defaultCombo));
+                        return;
+                    }
+                    if (!ShortcutOverrides.SetOverride(id, overrideValue))
+                    {
+                        ShowShortcutError("Could not save shortcut changes. Check disk permissions and try again.");
                         box.ShowCombo(ShortcutOverrides.GetEffective(id, defaultCombo));
                         return;
                     }
                     ShortcutsConflictText.Visibility = Visibility.Collapsed;
-                    ShortcutOverrides.SetOverride(id, combo);
-                };
-                recorder.ClearRequested += _ =>
-                {
-                    ShortcutsConflictText.Visibility = Visibility.Collapsed;
-                    ShortcutOverrides.SetOverride(id, null);
-                };
+                }
+
+                recorder.ChordCaptured += (box, combo) => tryAssign(box, combo, combo);
+                recorder.ClearRequested += box => tryAssign(box, defaultCombo, null);
                 Grid.SetColumn(recorder, 1);
                 row.Children.Add(recorder);
 
@@ -97,11 +128,7 @@ namespace Orion
                     Opacity = customized ? 1.0 : 0.35,
                     IsEnabled = customized,
                 };
-                resetBtn.Click += (_, _) =>
-                {
-                    ShortcutsConflictText.Visibility = Visibility.Collapsed;
-                    ShortcutOverrides.SetOverride(id, null);
-                };
+                resetBtn.Click += (_, _) => tryAssign(recorder, defaultCombo, null);
                 Grid.SetColumn(resetBtn, 2);
                 row.Children.Add(resetBtn);
 
@@ -123,8 +150,21 @@ namespace Orion
 
         private void ResetAllShortcuts_Click(object sender, RoutedEventArgs e)
         {
+            foreach (BuiltinShortcutInfo info in ShortcutOverrides.Registry)
+            {
+                string? entityConflict = EntityConflictLabel(info.DefaultCombo);
+                if (entityConflict != null)
+                {
+                    ShowShortcutError($"Cannot reset all: {info.DefaultCombo.ToDisplayString()} is used by {entityConflict}.");
+                    return;
+                }
+            }
+            if (!ShortcutOverrides.ResetAll())
+            {
+                ShowShortcutError("Could not save shortcut changes. Check disk permissions and try again.");
+                return;
+            }
             ShortcutsConflictText.Visibility = Visibility.Collapsed;
-            ShortcutOverrides.ResetAll();
         }
     }
 }

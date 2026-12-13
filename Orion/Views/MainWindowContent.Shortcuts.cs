@@ -50,23 +50,23 @@ namespace Orion
         private string ShortcutText(string name)
         {
             ShortcutEntry entry = Shortcuts[name];
-            var sb = new StringBuilder();
-
-            if (entry.Modifiers.HasFlag(VirtualKeyModifiers.Control))
-                _ = sb.Append("Ctrl+");
-
-            if (entry.Modifiers.HasFlag(VirtualKeyModifiers.Menu))
-                _ = sb.Append("Alt+");
-
-            if (entry.Modifiers.HasFlag(VirtualKeyModifiers.Shift))
-                _ = sb.Append("Shift+");
-
-            // we can't reliably use the Windows key as a modifier, but include it in the text for consistency if it's set
-            if (entry.Modifiers.HasFlag(VirtualKeyModifiers.Windows))
-                _ = sb.Append("Win+");
-
-            _ = sb.Append(entry.KeyName ?? entry.Key.ToString());
-            return sb.ToString();
+            if (entry.Key == VirtualKey.None)
+                return "";
+            var effective = new KeyCombo(entry.Key, entry.Modifiers);
+            if (!ShortcutOverrides.HasOverride(name) && entry.KeyName != null)
+            {
+                var sb = new StringBuilder();
+                if (entry.Modifiers.HasFlag(VirtualKeyModifiers.Control))
+                    _ = sb.Append("Ctrl+");
+                if (entry.Modifiers.HasFlag(VirtualKeyModifiers.Menu))
+                    _ = sb.Append("Alt+");
+                if (entry.Modifiers.HasFlag(VirtualKeyModifiers.Shift))
+                    _ = sb.Append("Shift+");
+                if (entry.Modifiers.HasFlag(VirtualKeyModifiers.Windows))
+                    _ = sb.Append("Win+");
+                return sb.Append(entry.KeyName).ToString();
+            }
+            return effective.ToDisplayString();
         }
 
         private void RegisterKeyboardAccelerators()
@@ -209,6 +209,7 @@ namespace Orion
         private void ApplyShortcutOverrides()
         {
             ShortcutsByKeyCombo.Clear();
+            EntityShortcuts.ClearBuiltins();
             foreach (BuiltinShortcutInfo info in ShortcutOverrides.Registry)
             {
                 if (!Shortcuts.TryGetValue(info.Id, out ShortcutEntry? entry) || entry.Action == null)
@@ -225,6 +226,7 @@ namespace Orion
                 }
             }
             RebuildEntityAccelerators();
+            BuildMainMenu();
         }
 
         // Chrome-focus accelerators for entity shortcuts (tab groups /
