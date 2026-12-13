@@ -9,9 +9,10 @@ Maintained by DoublOne Studios.
 
 [![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
 [![Platform: Windows 10 and 11, x64](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011%20x64-0078D4)](#requirements)
-[![Status: beta](https://img.shields.io/badge/status-beta-orange)](#status)
+[![Release](https://img.shields.io/github/v/release/DoublOne-Studios/orion-windows?include_prereleases&label=release&color=orange)](https://github.com/DoublOne-Studios/orion-windows/releases)
 
 [Releases](https://github.com/DoublOne-Studios/orion-windows/releases) ·
+[Discussions](https://github.com/DoublOne-Studios/orion-windows/discussions) ·
 [Report an issue](https://github.com/DoublOne-Studios/orion-windows/issues) ·
 [Contributing](CONTRIBUTING.md) ·
 [Security](SECURITY.md)
@@ -24,10 +25,12 @@ Maintained by DoublOne Studios.
 
 > [!NOTE]
 > This is the official Orion for Windows, maintained by DoublOne Studios.
-> It is **pre-release software**: many core browsing features work, and
-> several features expected of a production browser are missing or partial.
-> There are no public release builds yet. They will be published on
+> It is **beta / pre-release software** (`0.6.0-beta.1` and newer): core
+> browsing features work, and several features expected of a production browser
+> are still missing or in progress. Release builds are published on
 > [GitHub Releases](https://github.com/DoublOne-Studios/orion-windows/releases).
+> Share feedback and roadmap ideas on
+> [GitHub Discussions](https://github.com/DoublOne-Studios/orion-windows/discussions).
 
 ## Contents
 
@@ -122,15 +125,16 @@ Most features work on both engines. These are the differences.
 
 | Area | Highlights |
 |---|---|
-| Tabs and windows | Multiple windows, tab tree and tab groups, pinned tabs, previews, tab overview, recently closed, fullscreen |
+| Tabs and windows | Sidebar layout (default), Spaces with color tinting, 4×2 favorite tiles, pinned tabs, tab tree and groups, previews, tab overview, recently closed, fullscreen |
+| Command Bar | `Ctrl+T` / `Ctrl+K` quick launcher searching open tabs, history, bookmarks, and browser actions |
 | Profiles | Separate data per profile, launch shortcuts, snapshots, one process per profile |
-| Navigation | Configurable search engine (default Kagi), per-site user agent, custom error pages, PDF viewing |
+| Navigation | Two-tone address pill, configurable search engine (default Kagi), Start Page (`orion://newtab`), per-site user agent, custom error pages, PDF viewing |
 | History and bookmarks | History library with search, bookmark tree and bar, folders |
 | Reading list | Add, mark read, library and sidebar |
 | Downloads | Download manager with progress, cancel, restart and history |
 | Passwords | Password manager, save prompts, autofill, CSV import, encrypted with Windows DPAPI |
 | Web platform | Find in page, authentication prompts, popup blocking, context menus |
-| Appearance | Light, dark and system themes, customizable toolbar, per-site settings |
+| Appearance | Light, dark, system and High Contrast themes, bundled Phosphor icons, rounded page frame, layout picker (Sidebar / Top tabs / Compact rail), Settings search |
 | Privacy | Cookie and tracking-prevention settings, per-site permissions, profile data export and import |
 | Updates | Installs made with the installer update in the background from GitHub Releases |
 
