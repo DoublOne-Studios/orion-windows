@@ -682,19 +682,35 @@ namespace Orion
             {
                 bool active = ReferenceEquals(group, ViewModel.ActiveGroup);
                 Color color = SpaceColors.For(group.Model.Id);
-                var dot = new Microsoft.UI.Xaml.Shapes.Ellipse
+                string? emoji = SpaceColors.GetEmoji(group.Model.Id);
+                UIElement dotContent;
+                if (emoji != null)
                 {
-                    Width = active ? 9 : 7,
-                    Height = active ? 9 : 7,
-                    Fill = new SolidColorBrush(active ? color : SpaceColors.WithAlpha(color, 0x8C)),
-                };
+                    dotContent = new TextBlock
+                    {
+                        Text = emoji,
+                        FontSize = active ? 13 : 11,
+                        Opacity = active ? 1.0 : 0.75,
+                        HorizontalAlignment = HorizontalAlignment.Center,
+                        VerticalAlignment = VerticalAlignment.Center,
+                    };
+                }
+                else
+                {
+                    dotContent = new Microsoft.UI.Xaml.Shapes.Ellipse
+                    {
+                        Width = active ? 9 : 7,
+                        Height = active ? 9 : 7,
+                        Fill = new SolidColorBrush(active ? color : SpaceColors.WithAlpha(color, 0x8C)),
+                    };
+                }
                 var ring = new Border
                 {
                     Padding = new Thickness(active ? 2 : 0),
                     CornerRadius = new CornerRadius(99),
                     BorderThickness = new Thickness(active ? 1.5 : 0),
                     BorderBrush = active ? new SolidColorBrush(SpaceColors.WithAlpha(color, 0x80)) : null,
-                    Child = dot,
+                    Child = dotContent,
                 };
                 var button = new Button
                 {
@@ -705,10 +721,70 @@ namespace Orion
                     Content = ring,
                     Tag = group,
                 };
-                ToolTipService.SetToolTip(button, group.DisplayName);
+                string label = emoji != null ? $"{emoji} {group.DisplayName}" : group.DisplayName;
+                ToolTipService.SetToolTip(button, label);
                 Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, "Space " + group.DisplayName);
                 button.Click += (_, _) => ViewModel.SelectTabGroup(group.Model);
-                button.ContextFlyout = CreateTabGroupContextMenu(group.Model, g => _ = ShowEditGroupDialog(g));
+                MenuFlyout flyout = CreateTabGroupContextMenu(group.Model, g => _ = ShowEditGroupDialog(g));
+                flyout.Items.Add(new MenuFlyoutSeparator());
+
+                long groupId = group.Model.Id;
+                var colorMenu = new MenuFlyoutSubItem { Text = "Space Color" };
+                for (int i = 0; i < SpaceColors.NamedPalette.Length; i++)
+                {
+                    int idx = i;
+                    var (name, swatchColor) = SpaceColors.NamedPalette[i];
+                    var item = new MenuFlyoutItem { Text = name };
+                    item.Icon = new FontIcon
+                    {
+                        FontFamily = PhosphorIcons.FillFont,
+                        Glyph = "\uE18C", // Circle
+                        Foreground = new SolidColorBrush(swatchColor),
+                        FontSize = 12,
+                    };
+                    item.Click += (_, _) =>
+                    {
+                        SpaceColors.SetColorOverride(groupId, idx);
+                        UpdateSpaceTint();
+                        RefreshSpaceDots();
+                    };
+                    colorMenu.Items.Add(item);
+                }
+                var resetColor = new MenuFlyoutItem { Text = "Default Color" };
+                resetColor.Click += (_, _) =>
+                {
+                    SpaceColors.SetColorOverride(groupId, null);
+                    UpdateSpaceTint();
+                    RefreshSpaceDots();
+                };
+                colorMenu.Items.Add(new MenuFlyoutSeparator());
+                colorMenu.Items.Add(resetColor);
+                flyout.Items.Add(colorMenu);
+
+                var iconMenu = new MenuFlyoutSubItem { Text = "Space Icon" };
+                string[] quickEmojis = ["\uD83D\uDCBC", "\uD83D\uDE80", "\uD83D\uDCDA", "\u2728", "\uD83C\uDFE0", "\uD83C\uDFA8"];
+                foreach (string e in quickEmojis)
+                {
+                    string chosen = e;
+                    var item = new MenuFlyoutItem { Text = chosen };
+                    item.Click += (_, _) =>
+                    {
+                        SpaceColors.SetEmojiOverride(groupId, chosen);
+                        RefreshSpaceDots();
+                    };
+                    iconMenu.Items.Add(item);
+                }
+                var clearIcon = new MenuFlyoutItem { Text = "Use Dot" };
+                clearIcon.Click += (_, _) =>
+                {
+                    SpaceColors.SetEmojiOverride(groupId, null);
+                    RefreshSpaceDots();
+                };
+                iconMenu.Items.Add(new MenuFlyoutSeparator());
+                iconMenu.Items.Add(clearIcon);
+                flyout.Items.Add(iconMenu);
+
+                button.ContextFlyout = flyout;
                 SpaceDotsPanel.Children.Add(button);
                 if (active)
                     activeButton = button;
