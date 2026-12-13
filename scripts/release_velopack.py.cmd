@@ -15,8 +15,9 @@ Steps:
   1. publish.bat -> publish\\orion-win-<VERSION>\\ (self-contained payload)
   2. vpk download github -> previous release into publish\\velopack\\, so
      vpk pack can produce a delta package against it
-  3. vpk pack -> publish\\velopack\\: <id>-win-Setup.exe, full + delta
-     .nupkg, releases.win.json, a portable zip
+  3. vpk pack -> publish\\velopack\\: full + delta .nupkg, releases.win.json,
+     the installer and a portable zip, renamed to OrionBrowser-Setup.exe and
+     OrionBrowser-Portable.zip
   4. (--upload) vpk upload github -> release tagged v<VERSION>; versions with
      a SemVer prerelease suffix (e.g. 0.5.0-beta.1) are marked prerelease
 
@@ -28,6 +29,7 @@ differ from the browser's data folder (%LocalAppData%\\com.kagi.orion), which
 an uninstall must never touch.
 """
 import argparse
+import json
 import os
 import shutil
 import subprocess
@@ -39,6 +41,16 @@ PACK_TITLE = "Orion Browser"
 PACK_AUTHORS = "DoublOne Studios"
 REPO_URL = "https://github.com/DoublOne-Studios/orion-windows"
 CHANNEL = "win"
+
+# User-facing names for the installer and portable zip, replacing vpk's
+# "<packId>-<channel>-Setup.exe". No version in the name, so
+# .../releases/latest/download/OrionBrowser-Setup.exe stays a stable link.
+# Safe to rename: the updater only reads releases.<channel>.json and the
+# .nupkg files; vpk upload follows assets.<channel>.json, rewritten to match.
+FRIENDLY_NAMES = {
+    "Installer": "OrionBrowser-Setup.exe",
+    "Portable": "OrionBrowser-Portable.zip",
+}
 
 ROOT = Path.cwd()
 OUT_DIR = ROOT / "publish" / "velopack"
@@ -116,20 +128,39 @@ def main() -> int:
         "--icon", str(ROOT / "Orion" / "Assets" / "orion.ico"),
         "--channel", CHANNEL,
         "--outputDir", str(OUT_DIR))
+    rename_user_facing_assets()
 
     if args.upload:
+        # Tag the exact commit that was built (GitHub needs the full SHA).
+        head = subprocess.run(["git", "rev-parse", "HEAD"], check=True,
+                              capture_output=True, text=True).stdout.strip()
         up = ["upload", "github", "--repoUrl", REPO_URL, "--token", token,
               "--channel", CHANNEL, "--outputDir", str(OUT_DIR),
               "--tag", f"v{version}", "--releaseName", f"{PACK_TITLE} {version}",
-              "--merge"]
+              "--targetCommitish", head, "--merge"]
         if "-" in version:
             up.append("--pre")
         if args.publish:
             up.append("--publish")
         vpk(*up)
 
-    print(f"\nDone. Installer: {OUT_DIR / (PACK_ID + '-' + CHANNEL + '-Setup.exe')}")
+    print(f"\nDone. Installer: {OUT_DIR / FRIENDLY_NAMES['Installer']}")
     return 0
+
+
+def rename_user_facing_assets() -> None:
+    """Rename the installer and portable zip to FRIENDLY_NAMES and update
+    assets.<channel>.json, which vpk upload uses to pick the files."""
+    manifest = OUT_DIR / f"assets.{CHANNEL}.json"
+    assets = json.loads(manifest.read_text(encoding="utf-8-sig"))
+    for asset in assets:
+        new_name = FRIENDLY_NAMES.get(asset.get("Type", ""))
+        if not new_name or asset["RelativeFileName"] == new_name:
+            continue
+        (OUT_DIR / asset["RelativeFileName"]).replace(OUT_DIR / new_name)
+        print(f"Renamed {asset['RelativeFileName']} -> {new_name}")
+        asset["RelativeFileName"] = new_name
+    manifest.write_text(json.dumps(assets), encoding="utf-8")
 
 
 if __name__ == "__main__":

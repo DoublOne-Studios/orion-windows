@@ -8,15 +8,15 @@
   IgnorableNamespaces="uap rescap">
 
   <Identity
-    Name="4864aed0-0182-42dc-b5f9-afe2c819a5ab"
-    Publisher="CN=KagiWin"
-    Version="0.1.4.0" />
+    Name="DoublOneStudios.DoublOneOrionBrowser"
+    Publisher="CN=286A8AC4-2AFF-4F4F-876B-51FBD7DC5079"
+    Version="0.5.0.0" />
 
   <mp:PhoneIdentity PhoneProductId="4864aed0-0182-42dc-b5f9-afe2c819a5ab" PhonePublisherId="00000000-0000-0000-0000-000000000000"/>
 
   <Properties>
-    <DisplayName>OrionPackage</DisplayName>
-    <PublisherDisplayName>aki</PublisherDisplayName>
+    <DisplayName>DoublOne Orion Browser</DisplayName>
+    <PublisherDisplayName>DoublOne Studios</PublisherDisplayName>
     <Logo>Images\StoreLogo.png</Logo>
   </Properties>
 
@@ -34,8 +34,8 @@
       Executable="$targetnametoken$.exe"
       EntryPoint="$targetentrypoint$">
       <uap:VisualElements
-        DisplayName="OrionPackage"
-        Description="OrionPackage"
+        DisplayName="DoublOne Orion Browser"
+        Description="Orion Browser for Windows"
         BackgroundColor="transparent"
         Square150x150Logo="Images\Square150x150Logo.png"
         Square44x44Logo="Images\Square44x44Logo.png">
