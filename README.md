@@ -4,6 +4,8 @@
 
 # DoublOne Orion
 
+*(formerly Orion for Windows by Kagi)*
+
 A dual-engine web browser for Windows, built on WebKit and Chromium.<br>
 *Fast, calm, keyboard-first browsing — maintained by DoublOne Studios.*
 
