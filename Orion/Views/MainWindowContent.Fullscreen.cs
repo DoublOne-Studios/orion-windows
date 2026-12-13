@@ -21,7 +21,6 @@ namespace Orion
         private bool _isFullscreen;
         private bool _isFocusMode;
         private bool _sidebarVisibleBeforeFocus;
-        private bool _chromeHiddenBeforeFocus;
         private bool _wasMaximizedBeforeFullscreen;
         private bool _sidebarHiddenForFullscreen;
         private bool _inFullscreenSidebarChange;
@@ -252,11 +251,20 @@ namespace Orion
                 return;
 
             StopHoverTimer();
-            ViewModel.IsChromeHiddenForFullscreen = false;
-
-            if (_sidebarHiddenForFullscreen && !ViewModel.ShowSidebar)
-                SetSidebarTransientGuarded(true);
+            bool restoreSidebar = _sidebarHiddenForFullscreen && !ViewModel.ShowSidebar;
             _sidebarHiddenForFullscreen = false;
+
+            if (_isFocusMode)
+            {
+                // Preserve Focus Mode chrome & sidebar hiding when leaving F11.
+                ViewModel.IsChromeHiddenForFullscreen = true;
+            }
+            else
+            {
+                ViewModel.IsChromeHiddenForFullscreen = false;
+                if (restoreSidebar)
+                    SetSidebarTransientGuarded(true);
+            }
 
             try
             {
@@ -289,6 +297,12 @@ namespace Orion
         {
             if (!_isFullscreen)
                 return;
+            if (_isFocusMode)
+            {
+                ViewModel.IsChromeHiddenForFullscreen = true;
+                StopHoverTimer();
+                return;
+            }
             bool hideChrome = _elementFullscreenWebView != null || !alwaysShowToolbar;
             ViewModel.IsChromeHiddenForFullscreen = hideChrome;
             if (hideChrome && _elementFullscreenWebView == null)
@@ -328,18 +342,26 @@ namespace Orion
             if (_isFocusMode)
             {
                 _isFocusMode = false;
-                if (!_isFullscreen)
-                    ViewModel.IsChromeHiddenForFullscreen = _chromeHiddenBeforeFocus;
-                ViewModel.SetShowSidebarTransient(_sidebarVisibleBeforeFocus);
+                if (_isFullscreen)
+                {
+                    ApplyFullscreenChromePolicy();
+                    if (!_sidebarHiddenForFullscreen && _sidebarVisibleBeforeFocus)
+                        SetSidebarTransientGuarded(true);
+                }
+                else
+                {
+                    ViewModel.IsChromeHiddenForFullscreen = _elementFullscreenWebView != null;
+                    SetSidebarTransientGuarded(_sidebarVisibleBeforeFocus);
+                }
                 UpdatePageFrame();
                 return;
             }
 
             _isFocusMode = true;
-            _sidebarVisibleBeforeFocus = ViewModel.ShowSidebar;
-            _chromeHiddenBeforeFocus = ViewModel.IsChromeHiddenForFullscreen;
-            ViewModel.SetShowSidebarTransient(false);
+            _sidebarVisibleBeforeFocus = _sidebarHiddenForFullscreen || ViewModel.ShowSidebar;
+            SetSidebarTransientGuarded(false);
             ViewModel.IsChromeHiddenForFullscreen = true;
+            StopHoverTimer();
             UpdatePageFrame();
             ShowTransientToast($"Focus mode \u00b7 Press {ShortcutText("FocusMode")} to exit");
         }
@@ -442,7 +464,7 @@ namespace Orion
 
         private void OnFullscreenHoverTick(DispatcherQueueTimer sender, object args)
         {
-            if (!_isFullscreen || ParentWindow == null || XamlRoot == null)
+            if (!_isFullscreen || _isFocusMode || ParentWindow == null || XamlRoot == null)
             {
                 sender.Stop();
                 return;

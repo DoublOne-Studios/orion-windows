@@ -417,8 +417,8 @@ namespace Orion
         {
             if (_commandPaletteRestorePage)
                 FocusActivePageSoon();
-            else if (_commandPaletteRestoreControl is { XamlRoot: not null } control)
-                _ = control.Focus(FocusState.Programmatic);
+            else if (_commandPaletteRestoreControl is { XamlRoot: not null } control && !control.Focus(FocusState.Programmatic))
+                FocusActivePageSoon();
             _commandPaletteRestoreControl = null;
         }
 
