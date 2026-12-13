@@ -46,7 +46,12 @@ namespace Orion
             {
                 string name = CategoryDisplayName(tag);
                 index.Add(new SettingsFindEntry(name, tag, name));
-                foreach (string text in CollectSearchableText(panel).Distinct(StringComparer.OrdinalIgnoreCase))
+                IEnumerable<string> texts = CollectSearchableText(panel);
+                // The engine combo boxes fill only when Search first opens;
+                // index the engine names from the table instead.
+                if (tag == "Search")
+                    texts = texts.Concat(SearchEngines.All.Select(e => SearchEngines.Get(e).Name));
+                foreach (string text in texts.Distinct(StringComparer.OrdinalIgnoreCase))
                     index.Add(new SettingsFindEntry(text, tag, name));
             }
             return index;
@@ -90,6 +95,9 @@ namespace Orion
                         foreach (string text in CollectSearchableText(item))
                             yield return text;
                     }
+                    yield break;
+                // A displayed value (the chosen download folder), not a label.
+                case TextBlock { Name: "CustomDownloadPathText" }:
                     yield break;
                 case TextBlock textBlock:
                     if (IsSearchableLabel(textBlock.Text))
@@ -151,10 +159,10 @@ namespace Orion
                 sender.ItemsSource = new List<string> { "No matching settings" };
         }
 
+        // Arrowing through the list raises SuggestionChosen too, so it must
+        // not navigate: QuerySubmitted handles Enter and clicked suggestions.
         private void SettingsFind_SuggestionChosen(AutoSuggestBox sender, AutoSuggestBoxSuggestionChosenEventArgs args)
         {
-            if (args.SelectedItem is SettingsFindEntry entry)
-                SelectCategory(entry.CategoryTag);
         }
 
         private void SettingsFind_QuerySubmitted(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args)

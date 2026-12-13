@@ -95,9 +95,12 @@ namespace Orion
 
             if (Uri.TryCreate(url, UriKind.Absolute, out Uri? uri) && !string.IsNullOrEmpty(uri.Host))
             {
-                string host = uri.Host.StartsWith("www.", StringComparison.OrdinalIgnoreCase)
-                    ? uri.Host[4..]
-                    : uri.Host;
+                // Keep a non-default port: example.com:8443 and example.com
+                // are different endpoints.
+                string authority = uri.IsDefaultPort ? uri.Host : uri.Authority;
+                string host = authority.StartsWith("www.", StringComparison.OrdinalIgnoreCase)
+                    ? authority[4..]
+                    : authority;
                 string path = uri.PathAndQuery;
                 if (path == "/")
                     path = "";

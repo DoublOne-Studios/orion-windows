@@ -1521,14 +1521,23 @@
                                 Glyph="&#xE20C;" />
                         </Button>
 
-                        <StackPanel
-                            x:Name="SpaceDotsPanel"
+                        <!--  Scrolls sideways (scrollbar hidden) when there are many spaces, so it never overlaps Downloads or Settings  -->
+                        <ScrollViewer
+                            x:Name="SpaceDotsScroller"
                             Grid.Column="1"
                             HorizontalAlignment="Center"
                             VerticalAlignment="Center"
-                            Orientation="Horizontal"
-                            Spacing="2"
-                            Visibility="Collapsed" />
+                            HorizontalScrollBarVisibility="Hidden"
+                            HorizontalScrollMode="Enabled"
+                            VerticalScrollBarVisibility="Disabled"
+                            VerticalScrollMode="Disabled"
+                            Visibility="Collapsed"
+                            ZoomMode="Disabled">
+                            <StackPanel
+                                x:Name="SpaceDotsPanel"
+                                Orientation="Horizontal"
+                                Spacing="2" />
+                        </ScrollViewer>
 
                         <Button
                             x:Name="SidebarSettingsFooterButton"

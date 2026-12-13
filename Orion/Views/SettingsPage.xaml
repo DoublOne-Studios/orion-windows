@@ -1356,6 +1356,7 @@
                                     <StackPanel Orientation="Horizontal" Spacing="12">
                                         <ComboBox
                                             x:Name="MinimumFontSizeComboBox"
+                                            AutomationProperties.Name="Minimum font size"
                                             MinWidth="100"
                                             VerticalAlignment="Center"
                                             CornerRadius="8"
@@ -1363,6 +1364,7 @@
                                             SelectionChanged="MinimumFontSize_SelectionChanged" />
                                         <CheckBox
                                             x:Name="MinimumFontSizeCheckBox"
+                                            AutomationProperties.Name="Enable minimum font size"
                                             Checked="MinimumFontSize_Changed"
                                             Style="{StaticResource SwitchCheckBoxStyle}"
                                             Unchecked="MinimumFontSize_Changed" />
@@ -1636,7 +1638,7 @@
                                 </models:SettingsRow>
                                 <Border Style="{StaticResource SettingsDividerStyle}" />
                                 <models:SettingsRow
-                                    Description="Help diagnose crashes by sending anonymized crash dumps"
+                                    Description="Crash dumps are saved on this PC only; sending them is not available yet"
                                     Glyph="&#xE2CE;"
                                     Header="Share crash reports">
                                     <StackPanel Orientation="Horizontal" Spacing="12">
@@ -1697,7 +1699,7 @@
                                 </models:SettingsRow>
                                 <Border Style="{StaticResource SettingsDividerStyle}" />
                                 <models:SettingsRow
-                                    Description="Separate search engine for private windows when unlocked above"
+                                    Description="The search engine private windows use"
                                     Glyph="&#xE28E;"
                                     Header="Private Browsing search engine">
                                     <ComboBox

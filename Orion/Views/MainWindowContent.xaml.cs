@@ -120,6 +120,7 @@ namespace Orion
             ReadingListView.ItemsSource = _readingList;
             ReadingListChanged.Changed += InitializeReadingList;
             BookmarksChanged.Changed += OnBookmarksChanged;
+            HistoryChanged.Changed += OnHistoryChanged;
             InitializeBookmarkBar();
 
             RefreshExtensionToolbarItems();
@@ -145,8 +146,21 @@ namespace Orion
             OrionBackend.SetBoolSetting(pid, key, "settings::appearance", "sidebar_layout_migrated", true, false);
         }
 
+        /// <summary>
+        /// History was cleared or entries were deleted: drop or rebuild every
+        /// view derived from it (command bar cache, history-based favourite
+        /// tiles, the start page) so deleted pages don't linger.
+        /// </summary>
+        private void OnHistoryChanged()
+        {
+            InvalidateCommandPaletteLibrary();
+            RefreshFavorites();
+            StartPageContent.RefreshIfVisible();
+        }
+
         private void OnBookmarksChanged()
         {
+            InvalidateCommandPaletteLibrary();
             InitializeBookmarkBar();
             if (ViewModel.SelectedSidebarPage == SidebarPage.bookmarks)
                 InitializeBookmarks();
@@ -362,6 +376,7 @@ namespace Orion
             CleanupSidebarLayout();
             ReadingListChanged.Changed -= InitializeReadingList;
             BookmarksChanged.Changed -= OnBookmarksChanged;
+            HistoryChanged.Changed -= OnHistoryChanged;
             EntityShortcuts.Changed -= RebuildEntityAccelerators;
             CleanupDownloadTracking();
 

@@ -88,13 +88,6 @@ namespace Orion
         [NotifyPropertyChangedFor(nameof(TabMaxWidth))]
         public partial bool IsPinned { get; set; }
 
-        /// <summary>
-        /// True when this tab belongs to a sidebar favorite tile (shown in the
-        /// 4x2 tile grid instead of the Today list below). UI-only state.
-        /// </summary>
-        [ObservableProperty]
-        public partial bool IsFavorite { get; set; }
-
         [ObservableProperty]
         [NotifyPropertyChangedFor(nameof(HoverCloseButtonVisibility))]
         public partial bool IsPointerHovered { get; set; }

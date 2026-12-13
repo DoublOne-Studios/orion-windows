@@ -79,21 +79,35 @@ def github_token() -> str:
         sys.exit("No GitHub token: set GITHUB_TOKEN or run `gh auth login`.")
 
 
-def check_upload_preconditions() -> None:
+def git_head() -> str:
+    return subprocess.run(["git", "rev-parse", "HEAD"], check=True,
+                          capture_output=True, text=True).stdout.strip()
+
+
+def check_upload_preconditions() -> str:
     """--upload tags HEAD on GitHub: refuse when the build would not be HEAD
-    (uncommitted changes) or GitHub does not have HEAD (not pushed)."""
-    dirty = subprocess.run(["git", "status", "--porcelain", "--untracked-files=no"],
+    (uncommitted or untracked source files) or origin does not have HEAD (not
+    pushed). Returns the verified HEAD, which the upload then tags."""
+    # Untracked files count (the SDK globs them into the build); ignored build
+    # output does not. external/ holds the hand-cloned orion-gtk and vcpkg.
+    dirty = subprocess.run(["git", "status", "--porcelain", "--untracked-files=all",
+                            "--", ".", ":(exclude)external"],
                            check=True, capture_output=True, text=True).stdout.strip()
     if dirty:
         sys.exit("Refusing to upload: uncommitted changes would be built but not tagged.\n" + dirty)
+    origin = subprocess.run(["git", "remote", "get-url", "origin"], check=True,
+                            capture_output=True, text=True).stdout.strip()
+    repo = REPO_URL.removeprefix("https://github.com/").lower()
+    if repo not in origin.lower().replace(":", "/"):
+        sys.exit(f"Refusing to upload: origin ({origin}) is not {REPO_URL}.")
     subprocess.run(["git", "fetch", "--quiet", "origin"], check=True)
-    head = subprocess.run(["git", "rev-parse", "HEAD"], check=True,
-                          capture_output=True, text=True).stdout.strip()
-    on_remote = subprocess.run(["git", "branch", "-r", "--contains", head],
+    head = git_head()
+    on_origin = subprocess.run(["git", "branch", "-r", "--contains", head, "--list", "origin/*"],
                                check=True, capture_output=True, text=True).stdout.strip()
-    if not on_remote:
-        sys.exit(f"Refusing to upload: HEAD {head[:10]} is not pushed to origin, "
+    if not on_origin:
+        sys.exit(f"Refusing to upload: HEAD {head[:10]} is not on origin ({REPO_URL}), "
                  "so GitHub cannot tag it. Push first.")
+    return head
 
 
 def main() -> int:
@@ -112,11 +126,20 @@ def main() -> int:
     version = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
     payload = ROOT / "publish" / f"orion-win-{version}"
 
-    if args.upload:
-        check_upload_preconditions()
+    # The commit each payload was built from, kept beside (not inside) it, so
+    # --skip-build --upload can only tag the commit the bytes came from.
+    stamp = payload.with_name(payload.name + ".commit")
+    head = check_upload_preconditions() if args.upload else ""
 
     if not args.skip_build:
+        built_from = git_head()
         run(["cmd", "/c", str(ROOT / "publish.bat")])
+        stamp.write_text(built_from + "\n", encoding="utf-8")
+    elif args.upload:
+        stamped = stamp.read_text(encoding="utf-8").strip() if stamp.exists() else ""
+        if stamped != head:
+            sys.exit(f"Refusing to upload: {payload.name} was not built from HEAD {head[:10]} "
+                     f"(recorded: {stamped[:10] or 'unknown'}). Run without --skip-build.")
     if not (payload / "Orion.exe").exists():
         sys.exit(f"Missing payload: {payload}\\Orion.exe (run without --skip-build)")
 
@@ -153,9 +176,7 @@ def main() -> int:
     rename_user_facing_assets()
 
     if args.upload:
-        # Tag the exact commit that was built (GitHub needs the full SHA).
-        head = subprocess.run(["git", "rev-parse", "HEAD"], check=True,
-                              capture_output=True, text=True).stdout.strip()
+        # Tag the verified commit the payload was built from (full SHA).
         up = ["upload", "github", "--repoUrl", REPO_URL, "--token", token,
               "--channel", CHANNEL, "--outputDir", str(OUT_DIR),
               "--tag", f"v{version}", "--releaseName", f"{PACK_TITLE} {version}",

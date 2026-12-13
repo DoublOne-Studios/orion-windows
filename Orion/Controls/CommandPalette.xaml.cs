@@ -334,6 +334,10 @@ namespace Orion
                     FlushQuery();
                     ViewModel.CycleScope(forward: !shift);
                     break;
+                // Ctrl+Tab / Alt+Tab: swallowed, so focus stays in the query
+                // box (tab switching is off while the bar is open).
+                case VirtualKey.Tab:
+                    break;
                 case VirtualKey.Escape:
                     if (ViewModel.Scope != null)
                         ViewModel.SetScope(null);

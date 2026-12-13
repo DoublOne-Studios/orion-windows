@@ -111,5 +111,82 @@ namespace Orion
             Assert.Equal("fieldnotes.blog", primary);
             Assert.Equal("/the-quiet-web", secondary);
         }
+
+        [Fact]
+        public void StrongerCommands_StillLeaveRoomForWebSearch()
+        {
+            var actions = new List<CommandPaletteCandidate>
+            {
+                new(CommandPaletteKind.Action, "Tab overview", "") { Action = CommandPaletteAction.TabOverview },
+                new(CommandPaletteKind.Action, "New tab", "") { Action = CommandPaletteAction.NewTab },
+                new(CommandPaletteKind.Action, "Reopen closed tab", "") { Action = CommandPaletteAction.ReopenClosedTab },
+            };
+
+            IReadOnlyList<CommandPaletteGroupResult> groups = CommandPaletteSearch.Rank(
+                "tab", [], [], [], actions, new CommandPaletteRankOptions());
+
+            CommandPaletteGroupResult actionGroup = Assert.Single(groups, g => g.Kind == CommandPaletteKind.Action);
+            Assert.Equal(CommandPaletteSearch.DefaultPerGroup, actionGroup.Matches.Count);
+            Assert.Contains(actionGroup.Matches, m => m.Candidate.Action == CommandPaletteAction.SearchWeb);
+            Assert.NotEqual(CommandPaletteAction.SearchWeb, actionGroup.Matches[0].Candidate.Action);
+        }
+
+        [Fact]
+        public void NonMatchingTab_DoesNotHideMatchingBookmarkOfSamePage()
+        {
+            var tabs = new List<CommandPaletteCandidate>
+            {
+                new(CommandPaletteKind.Tab, "Home", "https://reports.example/q3"),
+            };
+            var bookmarks = new List<CommandPaletteCandidate>
+            {
+                new(CommandPaletteKind.Bookmark, "Quarterly report", "https://reports.example/q3"),
+            };
+
+            IReadOnlyList<CommandPaletteGroupResult> groups = CommandPaletteSearch.Rank(
+                "quarterly", tabs, [], bookmarks, [], new CommandPaletteRankOptions());
+
+            CommandPaletteGroupResult bookmarkGroup = Assert.Single(groups, g => g.Kind == CommandPaletteKind.Bookmark);
+            Assert.Equal("Quarterly report", bookmarkGroup.Matches[0].Candidate.Title);
+        }
+
+        [Fact]
+        public void MatchingTab_StillHidesBookmarkOfSamePage()
+        {
+            var tabs = new List<CommandPaletteCandidate>
+            {
+                new(CommandPaletteKind.Tab, "Quarterly report", "https://reports.example/q3"),
+            };
+            var bookmarks = new List<CommandPaletteCandidate>
+            {
+                new(CommandPaletteKind.Bookmark, "Quarterly report", "https://reports.example/q3"),
+            };
+
+            IReadOnlyList<CommandPaletteGroupResult> groups = CommandPaletteSearch.Rank(
+                "quarterly", tabs, [], bookmarks, [], new CommandPaletteRankOptions());
+
+            Assert.Contains(groups, g => g.Kind == CommandPaletteKind.Tab);
+            Assert.DoesNotContain(groups, g => g.Kind == CommandPaletteKind.Bookmark);
+        }
+
+        [Fact]
+        public void BookmarkScope_ShowsBookmarkEvenWhenItsTabIsOpen()
+        {
+            var tabs = new List<CommandPaletteCandidate>
+            {
+                new(CommandPaletteKind.Tab, "Quarterly report", "https://reports.example/q3"),
+            };
+            var bookmarks = new List<CommandPaletteCandidate>
+            {
+                new(CommandPaletteKind.Bookmark, "Quarterly report", "https://reports.example/q3"),
+            };
+
+            IReadOnlyList<CommandPaletteGroupResult> groups = CommandPaletteSearch.Rank(
+                "quarterly", tabs, [], bookmarks, [],
+                new CommandPaletteRankOptions { Scope = CommandPaletteKind.Bookmark });
+
+            CommandPaletteGroupResult only = Assert.Single(groups);
+            Assert.Equal(CommandPaletteKind.Bookmark, only.Kind);
+        }
     }
 }

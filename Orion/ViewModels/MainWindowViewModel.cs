@@ -1453,7 +1453,10 @@ namespace Orion
                 return "http://" + text;
             }
 
-            return text.Contains('.') && withHttp.Host.Contains('.') && !withHttp.Host.EndsWith('.')
+            // A fully qualified name may end in a dot ("example.com."); a lone
+            // dot or a dot-only label is not a host.
+            string host = withHttp.Host.TrimEnd('.');
+            return host.Contains('.') && !host.StartsWith('.') && !host.Contains("..", StringComparison.Ordinal)
                 ? "https://" + text
                 : null;
         }

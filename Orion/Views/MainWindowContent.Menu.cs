@@ -294,7 +294,10 @@ namespace Orion
                     "Are you sure you want to clear all browsing history? This cannot be undone.",
                     confirmButton: "Clear");
                 if (confirmed)
+                {
                     OrionBackend.ClearHistory(ViewModel.ActiveProfileId);
+                    HistoryChanged.Notify();
+                }
             };
             history.Items.Add(clearHistory);
             history.Items.Add(new MenuFlyoutSeparator());

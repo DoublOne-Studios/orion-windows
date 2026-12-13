@@ -48,6 +48,7 @@ namespace Orion
         {
             InitializeComponent();
             Loaded += (_, _) => RequestRefresh();
+            FavoritesGrid.SizeChanged += (_, _) => LayoutFavorites(force: false);
             // Rows and tiles are built in code with theme brushes: rebuild on theme change.
             ActualThemeChanged += (_, _) =>
             {
@@ -87,6 +88,17 @@ namespace Orion
         }
 
         public event EventHandler<string>? NavigateRequested;
+
+        /// <summary>
+        /// Re-reads favourites, recent pages and the reading list if the page is
+        /// on screen (e.g. after history was cleared); a no-op otherwise, since
+        /// the page refreshes itself whenever it is shown.
+        /// </summary>
+        internal void RefreshIfVisible()
+        {
+            if (IsLoaded && Visibility == Visibility.Visible)
+                RequestRefresh();
+        }
 
         /// <summary>
         /// The key chord shown in the search field (the command bar's, e.g.
@@ -159,9 +171,11 @@ namespace Orion
                 OrionBackend.LogWarning($"StartPage: bookmarks unavailable: {ex.Message}");
             }
 
-            var hosts = new HashSet<string>(sites.Select(s => HostOf(s.Url)), StringComparer.OrdinalIgnoreCase);
+            // Sites are keyed by host and non-default port: localhost:3000 and
+            // localhost:8080 are different services.
+            var hosts = new HashSet<string>(sites.Select(s => SiteKeyOf(s.Url)), StringComparer.OrdinalIgnoreCase);
             foreach (IGrouping<string, HistoryEntry> group in history
-                .GroupBy(h => HostOf(h.Address), StringComparer.OrdinalIgnoreCase)
+                .GroupBy(h => SiteKeyOf(h.Address), StringComparer.OrdinalIgnoreCase)
                 .Where(g => g.Key.Length > 0)
                 .OrderByDescending(g => g.Count()))
             {
@@ -170,8 +184,12 @@ namespace Orion
                 if (!hosts.Add(group.Key))
                     continue;
                 HistoryEntry latest = group.First();
-                Uri uri = new(latest.Address);
-                sites.Add(new SiteItem(ShortSiteName(group.Key), $"{uri.Scheme}://{uri.Host}/"));
+                if (!Uri.TryCreate(latest.Address, UriKind.Absolute, out Uri? uri))
+                    continue;
+                string name = ShortSiteName(HostOf(latest.Address));
+                if (!uri.IsDefaultPort)
+                    name += ":" + uri.Port;
+                sites.Add(new SiteItem(name, $"{uri.Scheme}://{uri.Authority}/"));
             }
 
             if (sites.Count == 0)
@@ -187,10 +205,14 @@ namespace Orion
         // Favourites
         // ------------------------------------------------------------------
 
+        /// <summary>Narrowest slot a tile fits in: the 72 DIP well plus its 84 DIP label's margin.</summary>
+        private const double FavoriteSlotWidth = 88;
+
+        private int _favoriteColumns;
+
         private void BuildFavorites(List<SiteItem> sites)
         {
             FavoritesGrid.Children.Clear();
-            FavoritesGrid.ColumnDefinitions.Clear();
             FavoritesGrid.Visibility = sites.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
             if (sites.Count == 0)
                 return;
@@ -198,12 +220,39 @@ namespace Orion
             // Evenly spread across the column like the board, but never wider
             // than ~96 px per tile, so 3 favourites don't drift to the edges.
             FavoritesGrid.MaxWidth = sites.Count * 96;
-            for (int i = 0; i < sites.Count; i++)
-            {
+            foreach (SiteItem site in sites)
+                FavoritesGrid.Children.Add(CreateFavoriteTile(site));
+            LayoutFavorites(force: true);
+        }
+
+        /// <summary>
+        /// Places the tiles in as many columns as fit the grid's width, wrapping
+        /// into more rows when the window is narrow so tiles never overlap.
+        /// </summary>
+        private void LayoutFavorites(bool force)
+        {
+            int count = FavoritesGrid.Children.Count;
+            if (count == 0)
+                return;
+            double width = FavoritesGrid.ActualWidth > 0 ? FavoritesGrid.ActualWidth : FavoritesGrid.MaxWidth;
+            int columns = Math.Clamp((int)(width / FavoriteSlotWidth), 1, count);
+            if (!force && columns == _favoriteColumns)
+                return;
+            _favoriteColumns = columns;
+
+            FavoritesGrid.ColumnDefinitions.Clear();
+            FavoritesGrid.RowDefinitions.Clear();
+            FavoritesGrid.RowSpacing = 16;
+            for (int c = 0; c < columns; c++)
                 FavoritesGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-                Button tile = CreateFavoriteTile(sites[i]);
-                Grid.SetColumn(tile, i);
-                FavoritesGrid.Children.Add(tile);
+            int rows = (count + columns - 1) / columns;
+            for (int r = 0; r < rows; r++)
+                FavoritesGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            for (int i = 0; i < count; i++)
+            {
+                var tile = (FrameworkElement)FavoritesGrid.Children[i];
+                Grid.SetRow(tile, i / columns);
+                Grid.SetColumn(tile, i % columns);
             }
         }
 
@@ -491,6 +540,15 @@ namespace Orion
                 return "";
             string host = uri.Host.ToLowerInvariant();
             return host.StartsWith("www.", StringComparison.Ordinal) ? host[4..] : host;
+        }
+
+        /// <summary>HostOf plus a non-default port ("localhost:3000"); "" for non-URLs.</summary>
+        internal static string SiteKeyOf(string url)
+        {
+            string host = HostOf(url);
+            return host.Length > 0 && Uri.TryCreate(url, UriKind.Absolute, out Uri? uri) && !uri.IsDefaultPort
+                ? $"{host}:{uri.Port}"
+                : host;
         }
 
         /// <summary>"news.ycombinator.com" → "Ycombinator", "github.com" → "Github".</summary>

@@ -107,7 +107,11 @@ namespace Orion
             VerticalTabStrip.CanDragItems = canDrag;
             VerticalTabStrip.CanReorderItems = canDrag;
             if (IsSidebarLayout)
+            {
+                // Which pinned tabs show in Pinned depends on nesting too.
+                RefreshPinnedTabs();
                 SyncSidebarTodayTabs();
+            }
         }
 
         private void UpdateCompactTabsColumn()
@@ -167,7 +171,7 @@ namespace Orion
                 else if (ViewModel.TabLayout == TabLayout.compact)
                     CompactTabStrip.SelectedItem = tab;
                 if (ViewModel.ShowSidebar && ViewModel.SelectedSidebarPage == SidebarPage.tabs)
-                    VerticalTabStrip.SelectedItem = IsSidebarLayout && (tab.IsFavorite || tab.IsPinned) ? null : tab;
+                    VerticalTabStrip.SelectedItem = IsSidebarLayout && (IsOwnedFavorite(tab) || tab.IsPinned) ? null : tab;
                 if (tab.Url == "about:blank")
                     _ = FocusAddressBar();
             });

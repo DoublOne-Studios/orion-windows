@@ -270,15 +270,20 @@ namespace Orion
             string[] tokens = query.ToLowerInvariant().Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
 
             List<CommandPaletteMatch> tabMatches = Top(tabs, query, tokens, perGroup, exclude: null);
-            var openKeys = new HashSet<string>(tabs.Select(t => UrlKey(t.Url)));
 
-            // An open tab beats a bookmark of the same page, and a bookmark
-            // beats its history entry.
-            List<CommandPaletteMatch> bookmarkMatches = Top(bookmarks, query, tokens, perGroup, exclude: openKeys);
-            var shownKeys = new HashSet<string>(openKeys);
-            foreach (CommandPaletteCandidate bookmark in bookmarks)
-                _ = shownKeys.Add(UrlKey(bookmark.Url));
-            List<CommandPaletteMatch> historyMatches = Top(history, query, tokens, perGroup, exclude: shownKeys);
+            // A shown open tab beats a bookmark of the same page, and a shown
+            // bookmark beats its history entry. Only rows actually shown hide
+            // their duplicates: a tab that doesn't match the query (or a group
+            // the scope filter hides) must not suppress a matching bookmark.
+            var shownKeys = new HashSet<string>();
+            if (options.Scope is null or CommandPaletteKind.Tab)
+                shownKeys.UnionWith(tabMatches.Select(m => UrlKey(m.Candidate.Url)));
+            List<CommandPaletteMatch> bookmarkMatches = Top(bookmarks, query, tokens, perGroup,
+                exclude: options.Scope == null ? shownKeys : null);
+            if (options.Scope is null or CommandPaletteKind.Bookmark)
+                shownKeys.UnionWith(bookmarkMatches.Select(m => UrlKey(m.Candidate.Url)));
+            List<CommandPaletteMatch> historyMatches = Top(history, query, tokens, perGroup,
+                exclude: options.Scope == null ? shownKeys : null);
 
             var actionMatches = new List<CommandPaletteMatch>();
             string? address = MainWindowViewModel.TryResolveAddress(query);
@@ -312,7 +317,17 @@ namespace Orion
                     break;
                 }
             }
-            actionMatches = [.. actionMatches.OrderByDescending(m => m.Score).Take(perGroup)];
+            actionMatches = [.. actionMatches.OrderByDescending(m => m.Score)];
+            // "Search the web" is always offered for a typed query: when
+            // stronger commands fill the group, it takes the last slot.
+            if (actionMatches.Count > perGroup)
+            {
+                CommandPaletteMatch? searchWeb = actionMatches.FirstOrDefault(m => m.Candidate.Action == CommandPaletteAction.SearchWeb);
+                List<CommandPaletteMatch> kept = [.. actionMatches.Take(perGroup)];
+                if (searchWeb != null && !kept.Contains(searchWeb) && perGroup > 0)
+                    kept[^1] = searchWeb;
+                actionMatches = kept;
+            }
 
             var groups = new List<CommandPaletteGroupResult>
             {

@@ -40,6 +40,11 @@ namespace Orion
         private readonly Dictionary<TabGroup, Dictionary<string, BrowserTab>> _favoriteTabsByGroup = [];
         private readonly System.Collections.ObjectModel.ObservableCollection<BrowserTab> _sidebarTodayTabs = [];
 
+        // Pinned rows are built in code; each rendered pinned tab is observed
+        // so its row keeps the live title (and icon) while another tab is active.
+        private readonly List<BrowserTab> _observedPinnedTabs = [];
+        private readonly Dictionary<BrowserTab, TextBlock> _pinnedTitleTexts = [];
+
         private bool IsSidebarLayout => ViewModel.TabLayout == TabLayout.vertical;
 
         private void InitializeSidebarLayout()
@@ -144,6 +149,7 @@ namespace Orion
             ViewModel.PropertyChanged -= OnSidebarLayoutViewModelChanged;
             ObserveActiveGroupForPinned(null);
             ObserveActiveTabForChrome(null);
+            UnobservePinnedTabs();
         }
 
         private void OnActiveGroupTabsChangedForPinned(object? sender, NotifyCollectionChangedEventArgs e)
@@ -159,10 +165,31 @@ namespace Orion
                 return;
 
             PruneFavoriteTabs();
-            IEnumerable<BrowserTab> source = ViewModel.ShowNestedVerticalTabs
-                ? group.Model.Tabs
-                : group.Model.FlattenedTabs;
-            var desired = source.Where(t => !t.IsFavorite && !t.IsPinned).ToList();
+            var desired = new List<BrowserTab>();
+            if (ViewModel.ShowNestedVerticalTabs)
+            {
+                // A pinned or favourite-owned tab is listed above Today; its
+                // children are promoted to top level here instead of being
+                // hidden along with it.
+                void AddVisible(BrowserTab tab)
+                {
+                    if (tab.IsPinned || IsOwnedFavorite(tab))
+                    {
+                        foreach (BrowserTab child in tab.Children)
+                            AddVisible(child);
+                    }
+                    else
+                    {
+                        desired.Add(tab);
+                    }
+                }
+                foreach (BrowserTab root in group.Model.Tabs)
+                    AddVisible(root);
+            }
+            else
+            {
+                desired.AddRange(group.Model.FlattenedTabs.Where(t => !t.IsPinned && !IsOwnedFavorite(t)));
+            }
 
             // Mutate in place only when changed so TreeView keeps expansion/scroll state.
             if (desired.Count == _sidebarTodayTabs.Count && !desired.Where((t, i) => !ReferenceEquals(t, _sidebarTodayTabs[i])).Any())
@@ -218,7 +245,7 @@ namespace Orion
             SidebarNewTabRow.Visibility = classic;
             SidebarNavButtons.Visibility = classic;
             SidebarDownloadsFooterButton.Visibility = inSidebar;
-            SpaceDotsPanel.Visibility = inSidebar;
+            SpaceDotsScroller.Visibility = inSidebar;
             SidebarSettingsFooterButton.Visibility = inSidebar;
 
             // Flat, borderless chrome buttons on the window background.
@@ -447,6 +474,14 @@ namespace Orion
                 }
             }
             FavoritesPanel.Visibility = FavoritesPanel.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+
+            // A tile that went away (bookmark edit, history cleared) releases
+            // the tab it opened, which then shows in Today again.
+            if (IsSidebarLayout)
+            {
+                SyncSidebarTodayTabs();
+                RefreshFavoriteTileStates();
+            }
         }
 
         private List<(string Url, string Title)> LoadSidebarFavoriteSites()
@@ -503,13 +538,19 @@ namespace Orion
         private void RefreshPinnedTabs()
         {
             PinnedTabsPanel.Children.Clear();
+            UnobservePinnedTabs();
             if (!IsSidebarLayout || ViewModel.ActiveGroup is not { } group)
             {
                 PinnedSection.Visibility = Visibility.Collapsed;
                 return;
             }
 
-            List<BrowserTab> pinned = [.. group.Model.Tabs.Where(t => t.IsPinned)];
+            // Flat Today lists every tab, so a pinned child must show here;
+            // nested Today shows children inside their (unpinned) parents.
+            IEnumerable<BrowserTab> source = ViewModel.ShowNestedVerticalTabs
+                ? group.Model.Tabs
+                : group.Model.FlattenedTabs;
+            List<BrowserTab> pinned = [.. source.Where(t => t.IsPinned)];
             foreach (BrowserTab tab in pinned)
             {
                 bool active = ReferenceEquals(tab, ViewModel.ActiveTab);
@@ -564,6 +605,9 @@ namespace Orion
                 };
                 Grid.SetColumn(titleText, 1);
                 row.Children.Add(titleText);
+                _pinnedTitleTexts[tab] = titleText;
+                tab.PropertyChanged += OnPinnedTabChanged;
+                _observedPinnedTabs.Add(tab);
 
                 var btn = new Button
                 {
@@ -585,6 +629,36 @@ namespace Orion
             PinnedSection.Visibility = pinned.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         }
 
+        private void UnobservePinnedTabs()
+        {
+            foreach (BrowserTab tab in _observedPinnedTabs)
+                tab.PropertyChanged -= OnPinnedTabChanged;
+            _observedPinnedTabs.Clear();
+            _pinnedTitleTexts.Clear();
+        }
+
+        private void OnPinnedTabChanged(object? sender, PropertyChangedEventArgs e)
+        {
+            if (sender is not BrowserTab tab)
+                return;
+            if (e.PropertyName == nameof(BrowserTab.Title))
+            {
+                if (_pinnedTitleTexts.TryGetValue(tab, out TextBlock? text))
+                    text.Text = tab.Title;
+                return;
+            }
+            // The active tab's icon and pin changes already rebuild via
+            // OnObservedSidebarTabChanged; this covers the background ones.
+            if (ReferenceEquals(tab, _observedSidebarTab))
+                return;
+            if (e.PropertyName is nameof(BrowserTab.FaviconImage) or nameof(BrowserTab.IsPinned))
+            {
+                RefreshPinnedTabs();
+                if (e.PropertyName == nameof(BrowserTab.IsPinned))
+                    SyncSidebarTodayTabs();
+            }
+        }
+
         private void FlatSidebarToggle_Click(object sender, RoutedEventArgs e) =>
             ViewModel.ShowSidebar = !ViewModel.ShowSidebar;
 
@@ -603,6 +677,7 @@ namespace Orion
             if (!IsSidebarLayout)
                 return;
 
+            Button? activeButton = null;
             foreach (TabGroupViewModel group in ViewModel.TabGroups)
             {
                 bool active = ReferenceEquals(group, ViewModel.ActiveGroup);
@@ -635,6 +710,8 @@ namespace Orion
                 button.Click += (_, _) => ViewModel.SelectTabGroup(group.Model);
                 button.ContextFlyout = CreateTabGroupContextMenu(group.Model, g => _ = ShowEditGroupDialog(g));
                 SpaceDotsPanel.Children.Add(button);
+                if (active)
+                    activeButton = button;
             }
 
             var add = new Button
@@ -655,6 +732,10 @@ namespace Orion
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(add, "New space");
             add.Click += (_, _) => _ = ViewModel.CreateTabGroup();
             SpaceDotsPanel.Children.Add(add);
+
+            // Many spaces scroll inside the footer; keep the current one in view.
+            if (activeButton != null)
+                _ = DispatcherQueue.TryEnqueue(() => activeButton.StartBringIntoView());
         }
 
         private Style? ChromeIconButtonStyle => Application.Current.Resources["OrionChromeIconButtonStyle"] as Style;
@@ -769,7 +850,6 @@ namespace Orion
             if (created == null)
                 return;
 
-            created.IsFavorite = true;
             if (host.Length > 0)
             {
                 if (!_favoriteTabsByGroup.TryGetValue(group.Model, out Dictionary<string, BrowserTab>? map))
@@ -842,9 +922,18 @@ namespace Orion
                 : null;
 
         /// <summary>
+        /// True when one of this window's favourite tiles owns <paramref name="tab"/>
+        /// (it is shown by the tile instead of in Today). Placement is per
+        /// window: saved spaces share BrowserTab instances across windows.
+        /// </summary>
+        private bool IsOwnedFavorite(BrowserTab tab) =>
+            _favoriteTabsByGroup.Values.Any(map => map.ContainsValue(tab));
+
+        /// <summary>
         /// Forgets favourite tabs that were closed or moved to another space,
-        /// and clears IsFavorite on any tab no tile owns any more, so it shows
-        /// up in Today again instead of vanishing from the sidebar.
+        /// and those whose tile no longer exists (bookmark edit, history
+        /// cleared), so the tab shows up in Today again instead of vanishing
+        /// from the sidebar.
         /// </summary>
         private void PruneFavoriteTabs()
         {
@@ -852,20 +941,17 @@ namespace Orion
             foreach (TabGroup gone in _favoriteTabsByGroup.Keys.Where(g => !live.Contains(g)).ToList())
                 _ = _favoriteTabsByGroup.Remove(gone);
 
-            var owned = new HashSet<BrowserTab>();
+            // Tiles exist only in the sidebar layout; elsewhere keep the
+            // mappings for when it returns.
+            bool tilesBuilt = IsSidebarLayout;
             foreach ((TabGroup group, Dictionary<string, BrowserTab> map) in _favoriteTabsByGroup)
             {
-                foreach (string host in map.Where(kv => !group.TabExists(kv.Value)).Select(kv => kv.Key).ToList())
-                    _ = map.Remove(host);
-                owned.UnionWith(map.Values);
-            }
-
-            foreach (TabGroup group in live)
-            {
-                foreach (BrowserTab tab in group.FlattenedTabs)
+                foreach (string host in map
+                    .Where(kv => !group.TabExists(kv.Value) || (tilesBuilt && !_favoriteTileSlots.ContainsKey(kv.Key)))
+                    .Select(kv => kv.Key)
+                    .ToList())
                 {
-                    if (tab.IsFavorite && !owned.Contains(tab))
-                        tab.IsFavorite = false;
+                    _ = map.Remove(host);
                 }
             }
         }

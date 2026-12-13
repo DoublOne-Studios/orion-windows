@@ -39,6 +39,8 @@ namespace Orion
         [InlineData("note:remember")]
         [InlineData("hello")]
         [InlineData("what is 1.5 times 2")]
+        [InlineData(".")]
+        [InlineData("a..b")]
         [InlineData("")]
         [InlineData("   ")]
         public void WordColonAndPlainText_AreSearches(string input) => Assert.Null(MainWindowViewModel.TryResolveAddress(input));
@@ -51,6 +53,7 @@ namespace Orion
         [InlineData("192.168.1.1:8443", "http://192.168.1.1:8443")]
         [InlineData("example.com", "https://example.com")]
         [InlineData("  example.com  ", "https://example.com")]
+        [InlineData("example.com.", "https://example.com.")]
         [InlineData("orion://settings", "orion://settings")]
         [InlineData("about:blank", "about:blank")]
         [InlineData("https://kagi.com/stats", "https://kagi.com/stats")]

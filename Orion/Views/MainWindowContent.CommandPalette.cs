@@ -36,6 +36,13 @@ namespace Orion
 
         internal bool IsCommandPaletteOpen => _commandPalette?.IsOpen == true;
 
+        /// <summary>
+        /// Drops the cached history and bookmarks after they change, so the
+        /// next opening never shows deleted entries (cleared history must not
+        /// reappear, even briefly).
+        /// </summary>
+        private void InvalidateCommandPaletteLibrary() => _commandPaletteLibrary = null;
+
         /// <summary>Closes the bar without a choice (window closing, layout teardown).</summary>
         internal void CloseCommandPalette() => _commandPalette?.Close();
 
