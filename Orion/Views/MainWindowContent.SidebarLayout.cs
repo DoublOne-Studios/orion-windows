@@ -53,6 +53,7 @@ namespace Orion
             _classicSplitPaneBackground = SidebarSplitView.PaneBackground;
             ViewModel.PropertyChanged += OnSidebarLayoutViewModelChanged;
             ViewModel.TabGroups.CollectionChanged += (_, _) => RefreshSpaceDots();
+            ViewModel.SpaceStylePersistenceFailed += ShowSpaceStyleSaveError;
             SpaceColors.Changed += OnSpaceStyleChanged;
             SettingsPageContent.CategoryChanged += (_, _) =>
             {
@@ -148,11 +149,15 @@ namespace Orion
         private void CleanupSidebarLayout()
         {
             SpaceColors.Changed -= OnSpaceStyleChanged;
+            ViewModel.SpaceStylePersistenceFailed -= ShowSpaceStyleSaveError;
             ViewModel.PropertyChanged -= OnSidebarLayoutViewModelChanged;
             ObserveActiveGroupForPinned(null);
             ObserveActiveTabForChrome(null);
             UnobservePinnedTabs();
         }
+
+        private void ShowSpaceStyleSaveError(string message) =>
+            _ = PopupDialog.ShowMessageAsync(this, "Could not save space style", message);
 
         private void OnSpaceStyleChanged(long groupId)
         {
@@ -751,11 +756,19 @@ namespace Orion
                         Foreground = new SolidColorBrush(swatchColor),
                         FontSize = 12,
                     };
-                    item.Click += (_, _) => SpaceColors.SetColorOverride(groupId, idx);
+                    item.Click += (_, _) =>
+                    {
+                        if (!SpaceColors.SetColorOverride(groupId, idx))
+                            ShowSpaceStyleSaveError("Could not write space color preference to disk.");
+                    };
                     colorMenu.Items.Add(item);
                 }
                 var resetColor = new MenuFlyoutItem { Text = "Default Color" };
-                resetColor.Click += (_, _) => SpaceColors.SetColorOverride(groupId, null);
+                resetColor.Click += (_, _) =>
+                {
+                    if (!SpaceColors.SetColorOverride(groupId, null))
+                        ShowSpaceStyleSaveError("Could not write space color preference to disk.");
+                };
                 colorMenu.Items.Add(new MenuFlyoutSeparator());
                 colorMenu.Items.Add(resetColor);
                 flyout.Items.Add(colorMenu);
@@ -766,11 +779,19 @@ namespace Orion
                 {
                     string chosen = e;
                     var item = new MenuFlyoutItem { Text = chosen };
-                    item.Click += (_, _) => SpaceColors.SetEmojiOverride(groupId, chosen);
+                    item.Click += (_, _) =>
+                    {
+                        if (!SpaceColors.SetEmojiOverride(groupId, chosen))
+                            ShowSpaceStyleSaveError("Could not write space icon preference to disk.");
+                    };
                     iconMenu.Items.Add(item);
                 }
                 var clearIcon = new MenuFlyoutItem { Text = "Use Dot" };
-                clearIcon.Click += (_, _) => SpaceColors.SetEmojiOverride(groupId, null);
+                clearIcon.Click += (_, _) =>
+                {
+                    if (!SpaceColors.SetEmojiOverride(groupId, null))
+                        ShowSpaceStyleSaveError("Could not write space icon preference to disk.");
+                };
                 iconMenu.Items.Add(new MenuFlyoutSeparator());
                 iconMenu.Items.Add(clearIcon);
                 flyout.Items.Add(iconMenu);

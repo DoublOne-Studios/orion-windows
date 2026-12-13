@@ -670,6 +670,9 @@ namespace Orion
             : SelectedSidebarPage.DisplayName();
 
 
+        /// <summary>Raised when persisting a group's custom color or emoji fails.</summary>
+        public event Action<string>? SpaceStylePersistenceFailed;
+
         /// <summary>
         /// Saves the unsaved tab group: creates a new saved group, moves all tabs
         /// into it, and leaves the unsaved group with a fresh new tab.
@@ -720,7 +723,12 @@ namespace Orion
             savedVm.ActiveTab = previousActive ?? savedGroup.FlattenedTabs.FirstOrDefault();
 
             // Preserve any custom space color/emoji assigned while unsaved
-            SpaceColors.CopyOverrides(unsaved.Id, newId);
+            if (!SpaceColors.CopyOverrides(unsaved.Id, newId))
+            {
+                OrionBackend.LogWarning($"SaveUnsavedGroup: could not persist custom style overrides for group {newId}");
+                SpaceStylePersistenceFailed?.Invoke(
+                    "Your space was saved, but its custom color or icon could not be written to disk.");
+            }
 
             // Add to TabGroups (triggers shared group sync)
             TabGroups.Add(savedVm);

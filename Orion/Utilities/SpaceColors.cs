@@ -71,23 +71,48 @@ namespace Orion
             return loaded;
         }
 
-        private static void SaveStore()
+        private static bool SaveStore(long profileId, SpaceStyleStore store)
         {
-            long profileId = CurrentProfileId();
-            if (!_storesByProfile.TryGetValue(profileId, out SpaceStyleStore? store))
-                return;
+            string? tempPath = null;
             try
             {
                 string path = StorePathForProfile(profileId);
                 string? dir = Path.GetDirectoryName(path);
                 if (!string.IsNullOrEmpty(dir))
                     _ = Directory.CreateDirectory(dir);
-                File.WriteAllText(path, JsonSerializer.Serialize(store));
+                tempPath = Path.Combine(dir!, $"space_styles_{profileId}.{Environment.ProcessId}.{Guid.NewGuid():N}.tmp");
+                File.WriteAllText(tempPath, JsonSerializer.Serialize(store));
+                File.Move(tempPath, path, overwrite: true);
+                tempPath = null;
+                return true;
             }
             catch
             {
-                // Best-effort persistence only.
+                if (tempPath != null)
+                {
+                    try { File.Delete(tempPath); }
+                    catch { /* ignore temp cleanup failure */ }
+                }
+                return false;
             }
+        }
+
+        private static bool MutateStore(long notifyGroupId, Func<SpaceStyleStore, bool> mutator)
+        {
+            long profileId = CurrentProfileId();
+            SpaceStyleStore current = LoadStore();
+            var candidate = new SpaceStyleStore
+            {
+                Colors = new Dictionary<long, int>(current.Colors),
+                Emojis = new Dictionary<long, string>(current.Emojis),
+            };
+            if (!mutator(candidate))
+                return true;
+            if (!SaveStore(profileId, candidate))
+                return false;
+            _storesByProfile[profileId] = candidate;
+            Changed?.Invoke(notifyGroupId);
+            return true;
         }
 
         public static Color For(long groupId)
@@ -104,16 +129,15 @@ namespace Orion
             return NamedPalette[index].Color;
         }
 
-        public static void SetColorOverride(long groupId, int? paletteIndex)
-        {
-            SpaceStyleStore store = LoadStore();
-            if (paletteIndex is int idx && idx >= 0 && idx < NamedPalette.Length)
-                store.Colors[groupId] = idx;
-            else
-                _ = store.Colors.Remove(groupId);
-            SaveStore();
-            Changed?.Invoke(groupId);
-        }
+        public static bool SetColorOverride(long groupId, int? paletteIndex) =>
+            MutateStore(groupId, store =>
+            {
+                if (paletteIndex is int idx && idx >= 0 && idx < NamedPalette.Length)
+                    store.Colors[groupId] = idx;
+                else
+                    _ = store.Colors.Remove(groupId);
+                return true;
+            });
 
         public static string? GetEmoji(long groupId)
         {
@@ -123,38 +147,35 @@ namespace Orion
                 : null;
         }
 
-        public static void SetEmojiOverride(long groupId, string? emoji)
-        {
-            SpaceStyleStore store = LoadStore();
-            if (!string.IsNullOrWhiteSpace(emoji))
-                store.Emojis[groupId] = emoji;
-            else
-                _ = store.Emojis.Remove(groupId);
-            SaveStore();
-            Changed?.Invoke(groupId);
-        }
+        public static bool SetEmojiOverride(long groupId, string? emoji) =>
+            MutateStore(groupId, store =>
+            {
+                if (!string.IsNullOrWhiteSpace(emoji))
+                    store.Emojis[groupId] = emoji;
+                else
+                    _ = store.Emojis.Remove(groupId);
+                return true;
+            });
 
-        public static void CopyOverrides(long fromGroupId, long toGroupId)
+        public static bool CopyOverrides(long fromGroupId, long toGroupId)
         {
             if (fromGroupId == toGroupId)
-                return;
-            SpaceStyleStore store = LoadStore();
-            bool copied = false;
-            if (store.Colors.TryGetValue(fromGroupId, out int colorIndex))
+                return true;
+            return MutateStore(toGroupId, store =>
             {
-                store.Colors[toGroupId] = colorIndex;
-                copied = true;
-            }
-            if (store.Emojis.TryGetValue(fromGroupId, out string? emoji) && !string.IsNullOrWhiteSpace(emoji))
-            {
-                store.Emojis[toGroupId] = emoji;
-                copied = true;
-            }
-            if (copied)
-            {
-                SaveStore();
-                Changed?.Invoke(toGroupId);
-            }
+                bool copied = false;
+                if (store.Colors.TryGetValue(fromGroupId, out int colorIndex))
+                {
+                    store.Colors[toGroupId] = colorIndex;
+                    copied = true;
+                }
+                if (store.Emojis.TryGetValue(fromGroupId, out string? emoji) && !string.IsNullOrWhiteSpace(emoji))
+                {
+                    store.Emojis[toGroupId] = emoji;
+                    copied = true;
+                }
+                return copied;
+            });
         }
 
         /// <summary>Opaque mix of <paramref name="accent"/> into <paramref name="baseColor"/>, like CSS color-mix.</summary>
