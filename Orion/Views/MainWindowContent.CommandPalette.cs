@@ -202,6 +202,7 @@ namespace Orion
             {
                 action(CommandPaletteAction.NewTab, "New tab", PhosphorIcons.Plus, "open blank start page", null),
                 action(CommandPaletteAction.ReopenClosedTab, "Reopen closed tab", PhosphorIcons.ArrowCounterClockwise, "undo restore last", "UndoCloseTab"),
+                action(CommandPaletteAction.MarkTabDone, "Mark tab as done", PhosphorIcons.Check, "done archive complete clear finish", "MarkTabDone"),
                 action(CommandPaletteAction.Settings, "Settings", PhosphorIcons.Gear, "preferences options", "Settings"),
                 action(CommandPaletteAction.Downloads, "Downloads", PhosphorIcons.DownloadSimple, "files", "ShowDownloads"),
                 action(CommandPaletteAction.History, "History", PhosphorIcons.ClockCounterClockwise, "library visited", "ShowHistory"),
@@ -366,6 +367,10 @@ namespace Orion
                     break;
                 case CommandPaletteAction.ReopenClosedTab:
                     _ = ViewModel.UndoCloseTab();
+                    break;
+                case CommandPaletteAction.MarkTabDone:
+                    if (ViewModel.ActiveTab is { } doneTab)
+                        MarkTabDone(doneTab);
                     break;
                 case CommandPaletteAction.Settings:
                     OpenSettingsTab();

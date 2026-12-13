@@ -319,6 +319,15 @@ namespace Orion
         /// <summary>
         /// Closes a tab. If the last tab was closed, closes the window.
         /// </summary>
+        private void MarkTabDone(BrowserTab tab)
+        {
+            // Like SigmaOS's "Done" workflow: archive the unpinned tab into
+            // recently closed (undoable via Ctrl+Shift+T). Pinned tabs stay put.
+            if (tab.IsPinned)
+                return;
+            CloseTab(tab);
+        }
+
         private void CloseTab(BrowserTab tab)
         {
             _suppressTabStripSelection = true;
@@ -430,6 +439,13 @@ namespace Orion
             flyout.Items.Add(suspendOthers);
 
             flyout.Items.Add(new MenuFlyoutSeparator());
+
+            if (!tab.IsPinned)
+            {
+                var markDone = new MenuFlyoutItem { Text = "Mark as Done", KeyboardAcceleratorTextOverride = ShortcutText("MarkTabDone") };
+                markDone.Click += (s, e) => MarkTabDone(tab);
+                flyout.Items.Add(markDone);
+            }
 
             var close = new MenuFlyoutItem { Text = "Close Tab" };
             close.Click += (s, e) => CloseTab(tab);
