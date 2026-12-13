@@ -325,10 +325,23 @@ namespace Orion
             // recently closed (undoable via Ctrl+Shift+T). Pinned tabs stay put.
             if (tab.IsPinned)
                 return;
-            CloseTab(tab);
+
+            string archivedTitle = tab.Title;
+            string archivedUrl = tab.Url;
+            CloseTabCore(tab, _ =>
+            {
+                if (!string.IsNullOrEmpty(archivedUrl)
+                    && archivedUrl != "about:blank"
+                    && !BrowserTab.IsStartPageUrl(archivedUrl))
+                {
+                    OrionBackend.CreateRecentlyClosedTab(ViewModel.ActiveProfileId, archivedTitle, archivedUrl);
+                }
+            });
         }
 
-        private void CloseTab(BrowserTab tab)
+        private void CloseTab(BrowserTab tab) => CloseTabCore(tab);
+
+        private void CloseTabCore(BrowserTab tab, Action<BrowserTab>? onPreserveParent = null)
         {
             _suppressTabStripSelection = true;
             try
@@ -336,7 +349,10 @@ namespace Orion
                 if (ViewModel.CloseTab(tab, out BrowserTab? navigateToStartPage))
                     ParentWindow?.Close();
                 else if (navigateToStartPage != null)
+                {
+                    onPreserveParent?.Invoke(navigateToStartPage);
                     NavigateToUrl(BrowserTab.StartPageUrl);
+                }
             }
             finally
             {

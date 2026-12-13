@@ -1,6 +1,7 @@
 using Microsoft.UI.Xaml.Input;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text;
 using Windows.System;
 
@@ -50,6 +51,8 @@ namespace Orion
         private string ShortcutText(string name)
         {
             ShortcutEntry entry = Shortcuts[name];
+            if (entry.Key == VirtualKey.None)
+                return "";
             var sb = new StringBuilder();
 
             if (entry.Modifiers.HasFlag(VirtualKeyModifiers.Control))
@@ -78,7 +81,11 @@ namespace Orion
             // Page-first: web apps commonly bind Ctrl+K to their own search.
             Shortcuts["CommandBar"] = new() { Key = VirtualKey.K, Modifiers = VirtualKeyModifiers.Control, DisplayName = "Command Bar", WorksInCommandPalette = true, Action = () => ShowCommandPalette(replaceCurrentTab: true) };
             Shortcuts["CloseTab"] = new() { Key = VirtualKey.W, Modifiers = VirtualKeyModifiers.Control, DisplayName = "Close Tab", IsReserved = true, Action = () => { BrowserTab? tab = ViewModel.ActiveTab; if (tab != null) CloseTab(tab); } };
-            Shortcuts["MarkTabDone"] = new() { Key = VirtualKey.D, Modifiers = VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift, DisplayName = "Mark Tab as Done", IsReserved = true, Action = () => { BrowserTab? tab = ViewModel.ActiveTab; if (tab != null) MarkTabDone(tab); } };
+            bool markDoneTakenByEntity = EntityShortcuts.CandidateCombos(ViewModel)
+                .Contains(new KeyCombo(VirtualKey.D, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift));
+            Shortcuts["MarkTabDone"] = markDoneTakenByEntity
+                ? new() { Key = VirtualKey.None, Modifiers = VirtualKeyModifiers.None, DisplayName = "Mark Tab as Done" }
+                : new() { Key = VirtualKey.D, Modifiers = VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift, DisplayName = "Mark Tab as Done", IsReserved = true, Action = () => { BrowserTab? tab = ViewModel.ActiveTab; if (tab != null) MarkTabDone(tab); } };
             Shortcuts["AddBookmark"] = new() { Key = VirtualKey.D, Modifiers = VirtualKeyModifiers.Control, DisplayName = "Add Bookmark", Action = () => _ = ShowAddBookmarkDialog() };
             Shortcuts["NewWindow"] = new() { Key = VirtualKey.N, Modifiers = VirtualKeyModifiers.Control, DisplayName = "New Window", IsReserved = true, Action = () => MainWindow.OpenForProfile(ViewModel.ActiveProfile) };
             Shortcuts["ShowHistory"] = new() { Key = VirtualKey.Y, Modifiers = VirtualKeyModifiers.Control, DisplayName = "Show History", Action = () => LibraryWindow.ShowHistory(profileId: ViewModel.ActiveProfileId) };

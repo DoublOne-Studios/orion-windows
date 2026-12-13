@@ -371,6 +371,7 @@ namespace Orion
                 case CommandPaletteAction.MarkTabDone:
                     if (ViewModel.ActiveTab is { } doneTab)
                         MarkTabDone(doneTab);
+                    RestoreFocusAfterCommandPalette();
                     break;
                 case CommandPaletteAction.Settings:
                     OpenSettingsTab();
