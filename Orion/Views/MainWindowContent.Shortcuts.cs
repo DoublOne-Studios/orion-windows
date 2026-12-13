@@ -81,11 +81,7 @@ namespace Orion
             // Page-first: web apps commonly bind Ctrl+K to their own search.
             Shortcuts["CommandBar"] = new() { Key = VirtualKey.K, Modifiers = VirtualKeyModifiers.Control, DisplayName = "Command Bar", WorksInCommandPalette = true, Action = () => ShowCommandPalette(replaceCurrentTab: true) };
             Shortcuts["CloseTab"] = new() { Key = VirtualKey.W, Modifiers = VirtualKeyModifiers.Control, DisplayName = "Close Tab", IsReserved = true, Action = () => { BrowserTab? tab = ViewModel.ActiveTab; if (tab != null) CloseTab(tab); } };
-            bool markDoneTakenByEntity = EntityShortcuts.CandidateCombos(ViewModel)
-                .Contains(new KeyCombo(VirtualKey.D, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift));
-            Shortcuts["MarkTabDone"] = markDoneTakenByEntity
-                ? new() { Key = VirtualKey.None, Modifiers = VirtualKeyModifiers.None, DisplayName = "Mark Tab as Done" }
-                : new() { Key = VirtualKey.D, Modifiers = VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift, DisplayName = "Mark Tab as Done", IsReserved = true, Action = () => { BrowserTab? tab = ViewModel.ActiveTab; if (tab != null) MarkTabDone(tab); } };
+            Shortcuts["MarkTabDone"] = new() { Key = VirtualKey.D, Modifiers = VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift, DisplayName = "Mark Tab as Done", IsReserved = true, Action = () => { BrowserTab? tab = ViewModel.ActiveTab; if (tab != null) MarkTabDone(tab); } };
             Shortcuts["AddBookmark"] = new() { Key = VirtualKey.D, Modifiers = VirtualKeyModifiers.Control, DisplayName = "Add Bookmark", Action = () => _ = ShowAddBookmarkDialog() };
             Shortcuts["NewWindow"] = new() { Key = VirtualKey.N, Modifiers = VirtualKeyModifiers.Control, DisplayName = "New Window", IsReserved = true, Action = () => MainWindow.OpenForProfile(ViewModel.ActiveProfile) };
             Shortcuts["ShowHistory"] = new() { Key = VirtualKey.Y, Modifiers = VirtualKeyModifiers.Control, DisplayName = "Show History", Action = () => LibraryWindow.ShowHistory(profileId: ViewModel.ActiveProfileId) };
@@ -213,8 +209,42 @@ namespace Orion
         // changes; combos taken by built-in shortcuts are skipped (built-ins win).
         private readonly List<KeyboardAccelerator> _entityAccelerators = [];
 
+        private static readonly KeyCombo MarkTabDoneCombo =
+            new(VirtualKey.D, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift);
+
+        private void SyncMarkTabDoneBinding()
+        {
+            if (!Shortcuts.TryGetValue("MarkTabDone", out ShortcutEntry? entry))
+                return;
+
+            bool takenByEntity = EntityShortcuts.CandidateCombos(ViewModel).Contains(MarkTabDoneCombo);
+            bool wasDeferred = entry.Key == VirtualKey.None;
+
+            if (takenByEntity)
+            {
+                entry.Key = VirtualKey.None;
+                entry.Modifiers = VirtualKeyModifiers.None;
+                _ = ShortcutsByKeyCombo.Remove((MarkTabDoneCombo.Key, MarkTabDoneCombo.Modifiers));
+                entry.Accelerator?.IsEnabled = false;
+                EntityShortcuts.UnregisterBuiltin(MarkTabDoneCombo, entry.DisplayName);
+            }
+            else
+            {
+                entry.Key = MarkTabDoneCombo.Key;
+                entry.Modifiers = MarkTabDoneCombo.Modifiers;
+                ShortcutsByKeyCombo[(MarkTabDoneCombo.Key, MarkTabDoneCombo.Modifiers)] = entry;
+                entry.Accelerator?.IsEnabled = true;
+                EntityShortcuts.RegisterBuiltin(MarkTabDoneCombo, entry.DisplayName);
+            }
+
+            if (wasDeferred != takenByEntity && MenuButton.Flyout != null)
+                BuildMainMenu();
+        }
+
         internal void RebuildEntityAccelerators()
         {
+            SyncMarkTabDoneBinding();
+
             foreach (KeyboardAccelerator accel in _entityAccelerators)
                 _ = RootGrid.KeyboardAccelerators.Remove(accel);
             _entityAccelerators.Clear();
