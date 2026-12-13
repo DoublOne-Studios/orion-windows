@@ -171,10 +171,16 @@ namespace Orion
             // Ctrl+F4       — Close tab (Chrome, alternative binding)
 
             // Build dispatch index and register XAML KeyboardAccelerators.
-            foreach (ShortcutEntry entry in Shortcuts.Values)
+            foreach ((string id, ShortcutEntry entry) in Shortcuts)
             {
                 if (entry.Action == null)
                     continue;
+
+                var defaultCombo = new KeyCombo(entry.Key, entry.Modifiers);
+                ShortcutOverrides.RegisterDefault(id, entry.DisplayName, defaultCombo);
+                KeyCombo effective = ShortcutOverrides.GetEffective(id, defaultCombo);
+                entry.Key = effective.Key;
+                entry.Modifiers = effective.Modifiers;
 
                 ShortcutsByKeyCombo[(entry.Key, entry.Modifiers)] = entry;
                 // Feed the recorder conflict check; identical across windows.
@@ -195,7 +201,29 @@ namespace Orion
                 entry.Accelerator = accel;
             }
 
+            ShortcutOverrides.Changed += ApplyShortcutOverrides;
             EntityShortcuts.Changed += RebuildEntityAccelerators;
+            RebuildEntityAccelerators();
+        }
+
+        private void ApplyShortcutOverrides()
+        {
+            ShortcutsByKeyCombo.Clear();
+            foreach (BuiltinShortcutInfo info in ShortcutOverrides.Registry)
+            {
+                if (!Shortcuts.TryGetValue(info.Id, out ShortcutEntry? entry) || entry.Action == null)
+                    continue;
+                KeyCombo effective = ShortcutOverrides.GetEffective(info.Id, info.DefaultCombo);
+                entry.Key = effective.Key;
+                entry.Modifiers = effective.Modifiers;
+                ShortcutsByKeyCombo[(entry.Key, entry.Modifiers)] = entry;
+                EntityShortcuts.RegisterBuiltin(effective, entry.DisplayName);
+                if (entry.Accelerator != null)
+                {
+                    entry.Accelerator.Key = entry.Key;
+                    entry.Accelerator.Modifiers = entry.Modifiers;
+                }
+            }
             RebuildEntityAccelerators();
         }
 
