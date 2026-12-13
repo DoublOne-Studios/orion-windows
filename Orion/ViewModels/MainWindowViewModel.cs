@@ -925,13 +925,16 @@ namespace Orion
         /// <param name="navigateToStartPage">Set to the tab when it should be navigated to
         /// the start page instead of closed (preserve-tab-tree behavior).</param>
         /// <returns>True if the last tab was closed and the window should close.</returns>
-        public bool CloseTab(BrowserTab tab, out BrowserTab? navigateToStartPage)
+        public bool CloseTab(BrowserTab tab, out BrowserTab? navigateToStartPage) =>
+            CloseTab(tab, out navigateToStartPage, force: false);
+
+        public bool CloseTab(BrowserTab tab, out BrowserTab? navigateToStartPage, bool force)
         {
             navigateToStartPage = null;
 
-            if (ActiveGroup == null
-                || (tab.IsPinned && OrionBackend.GetBoolSetting(_profileId,
-                    "settings::tabs::prevent_closing_pinned_tabs", "settings::tabs", "prevent_closing_pinned_tabs", true)))
+            bool preventPinnedClose = tab.IsPinned && !force && OrionBackend.GetBoolSetting(_profileId,
+                "settings::tabs::prevent_closing_pinned_tabs", "settings::tabs", "prevent_closing_pinned_tabs", true);
+            if (ActiveGroup == null || preventPinnedClose)
             {
                 return false;
             }
@@ -971,9 +974,10 @@ namespace Orion
                 ActiveGroup.RemoveTab(tab, returnToLastActive);
             }
 
-            if (tab.Id != 0 && !tab.IsPinned)
+            if (tab.Id != 0 && (!tab.IsPinned || force))
             {
-                OrionBackend.CreateUndoRedoTabStep(group.Id, [tab.Id]);
+                if (!tab.IsPinned)
+                    OrionBackend.CreateUndoRedoTabStep(group.Id, [tab.Id]);
                 OrionBackend.DeleteTabs([tab.Id]);
             }
 

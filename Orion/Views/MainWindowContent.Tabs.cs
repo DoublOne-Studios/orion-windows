@@ -325,13 +325,10 @@ namespace Orion
 
         private void CloseTab(BrowserTab tab, bool force)
         {
-            if (!force && tab.IsPinned)
-                return;
-
             _suppressTabStripSelection = true;
             try
             {
-                if (ViewModel.CloseTab(tab, out BrowserTab? navigateToStartPage))
+                if (ViewModel.CloseTab(tab, out BrowserTab? navigateToStartPage, force))
                     ParentWindow?.Close();
                 else if (navigateToStartPage != null)
                     NavigateToUrl(BrowserTab.StartPageUrl);
