@@ -2,7 +2,7 @@
 
 <img src="Orion/Assets/orion-logo.png" alt="DoublOne Orion logo" width="128" height="128">
 
-# DoublOne Orion
+# DoublOne Orion for Windows
 
 *(formerly Orion for Windows by Kagi)*
 
