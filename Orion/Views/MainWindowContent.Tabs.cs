@@ -91,13 +91,15 @@ namespace Orion
             if (ViewModel.ShowNestedVerticalTabs)
             {
                 VerticalTabStrip.ItemTemplate = _nestedVerticalTabTemplate;
-                VerticalTabStrip.ItemsSource = ViewModel.ActiveGroupTabs;
+                VerticalTabStrip.ItemsSource = IsSidebarLayout ? _sidebarTodayTabs : ViewModel.ActiveGroupTabs;
             }
             else
             {
                 VerticalTabStrip.ItemTemplate = (DataTemplate)Resources["FlatVerticalTabTemplate"];
-                VerticalTabStrip.ItemsSource = ViewModel.FlattenedActiveGroupTabs;
+                VerticalTabStrip.ItemsSource = IsSidebarLayout ? _sidebarTodayTabs : ViewModel.FlattenedActiveGroupTabs;
             }
+            if (IsSidebarLayout)
+                SyncSidebarTodayTabs();
         }
 
         private void UpdateCompactTabsColumn()
@@ -157,7 +159,7 @@ namespace Orion
                 else if (ViewModel.TabLayout == TabLayout.compact)
                     CompactTabStrip.SelectedItem = tab;
                 if (ViewModel.ShowSidebar && ViewModel.SelectedSidebarPage == SidebarPage.tabs)
-                    VerticalTabStrip.SelectedItem = tab;
+                    VerticalTabStrip.SelectedItem = IsSidebarLayout && (tab.IsFavorite || tab.IsPinned) ? null : tab;
                 if (tab.Url == "about:blank")
                     _ = FocusAddressBar();
             });

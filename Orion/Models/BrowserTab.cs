@@ -76,6 +76,8 @@ namespace Orion
         [ObservableProperty]
         [NotifyPropertyChangedFor(nameof(SiteBadgeBrush))]
         [NotifyPropertyChangedFor(nameof(SiteBadgeText))]
+        [NotifyPropertyChangedFor(nameof(SiteBadgeTextVisibility))]
+        [NotifyPropertyChangedFor(nameof(NewTabBadgeIconVisibility))]
         public partial string Url { get; set; } = "about:blank";
 
         [ObservableProperty]
@@ -85,6 +87,13 @@ namespace Orion
         [NotifyPropertyChangedFor(nameof(HoverCloseButtonVisibility))]
         [NotifyPropertyChangedFor(nameof(TabMaxWidth))]
         public partial bool IsPinned { get; set; }
+
+        /// <summary>
+        /// True when this tab belongs to a sidebar favorite tile (shown in the
+        /// 4x2 tile grid instead of the Today list below). UI-only state.
+        /// </summary>
+        [ObservableProperty]
+        public partial bool IsFavorite { get; set; }
 
         [ObservableProperty]
         [NotifyPropertyChangedFor(nameof(HoverCloseButtonVisibility))]
@@ -119,6 +128,7 @@ namespace Orion
         [NotifyPropertyChangedFor(nameof(FaviconIconSource))]
         [NotifyPropertyChangedFor(nameof(FaviconImageVisibility))]
         [NotifyPropertyChangedFor(nameof(SiteBadgeTextVisibility))]
+        [NotifyPropertyChangedFor(nameof(NewTabBadgeIconVisibility))]
         [NotifyPropertyChangedFor(nameof(SiteFaviconVisibility))]
         public partial bool IsLoading { get; set; }
 
@@ -188,24 +198,29 @@ namespace Orion
         /// True when the tab exists in the UI but has no live WebKit view.
         /// The tab retains its Title and Url but will reload on next activation.
         /// </summary>
-        private static SolidColorBrush? s_loadedFaviconWellBrush;
+        private static SolidColorBrush? s_transparentBrush;
 
         [ObservableProperty]
         [NotifyPropertyChangedFor(nameof(FaviconIconSource))]
         [NotifyPropertyChangedFor(nameof(SiteBadgeBrush))]
         [NotifyPropertyChangedFor(nameof(SiteBadgeTextVisibility))]
+        [NotifyPropertyChangedFor(nameof(NewTabBadgeIconVisibility))]
         [NotifyPropertyChangedFor(nameof(SiteFaviconVisibility))]
         public partial ImageSource? FaviconImage { get; set; }
 
         public SolidColorBrush SiteBadgeBrush =>
             FaviconImage != null
-                ? (s_loadedFaviconWellBrush ??= new SolidColorBrush(Windows.UI.Color.FromArgb(0x20, 0xFF, 0xFF, 0xFF)))
+                ? (s_transparentBrush ??= new SolidColorBrush(Microsoft.UI.Colors.Transparent))
                 : SiteBadges.BrushFor(Url, Title);
 
         public string SiteBadgeText => SiteBadges.InitialFor(Title, Url);
 
         public Visibility SiteBadgeTextVisibility =>
-            !IsLoading && FaviconImage == null ? Visibility.Visible : Visibility.Collapsed;
+            !IsLoading && FaviconImage == null && !IsNewTabUrl(Url) ? Visibility.Visible : Visibility.Collapsed;
+
+        /// <summary>Shows a centered Phosphor plus instead of a letter in new-tab badges.</summary>
+        public Visibility NewTabBadgeIconVisibility =>
+            !IsLoading && FaviconImage == null && IsNewTabUrl(Url) ? Visibility.Visible : Visibility.Collapsed;
 
         public Visibility SiteFaviconVisibility =>
             !IsLoading && FaviconImage != null ? Visibility.Visible : Visibility.Collapsed;

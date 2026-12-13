@@ -31,8 +31,8 @@ namespace Orion
         private const double MaxCardTop = 128;
         private static readonly TimeSpan QueryDebounce = TimeSpan.FromMilliseconds(60);
         private static readonly TimeSpan OpenDuration = TimeSpan.FromMilliseconds(130);
-        private static readonly SolidColorBrush SubtleFaviconWellBrush =
-            new(Color.FromArgb(0x22, 0xFF, 0xFF, 0xFF));
+        private static readonly SolidColorBrush TransparentBrush =
+            new(Microsoft.UI.Colors.Transparent);
 
         private readonly CollectionViewSource _groupedSource = new()
         {
@@ -180,7 +180,7 @@ namespace Orion
             selected ? FontWeights.SemiBold : FontWeights.Normal;
 
         public static Brush BadgeBackground(ImageSource? favicon, SolidColorBrush badgeBrush) =>
-            favicon != null ? SubtleFaviconWellBrush : badgeBrush;
+            favicon != null ? TransparentBrush : badgeBrush;
 
         public static Visibility VisibleIf(bool value) => value ? Visibility.Visible : Visibility.Collapsed;
 

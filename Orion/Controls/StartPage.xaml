@@ -99,6 +99,7 @@
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <FontIcon
+                            Height="20"
                             VerticalAlignment="Center"
                             FontFamily="{StaticResource OrionIconFont}"
                             FontSize="17"
@@ -107,8 +108,10 @@
                         <TextBox
                             x:Name="SearchTextBox"
                             Grid.Column="1"
-                            Padding="0,0,0,0"
+                            Height="32"
+                            Padding="0,6,0,6"
                             VerticalAlignment="Center"
+                            VerticalContentAlignment="Center"
                             AutomationProperties.Name="Search or type a web address"
                             Background="Transparent"
                             BorderThickness="0"

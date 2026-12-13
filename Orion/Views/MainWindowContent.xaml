@@ -122,13 +122,21 @@
                                 Foreground="#FFFFFFFF"
                                 Text="{x:Bind SiteBadgeText, Mode=OneWay}"
                                 Visibility="{x:Bind SiteBadgeTextVisibility, Mode=OneWay}" />
+                            <FontIcon
+                                HorizontalAlignment="Center"
+                                VerticalAlignment="Center"
+                                FontFamily="{StaticResource OrionIconFont}"
+                                FontSize="13"
+                                Foreground="#FFFFFFFF"
+                                Glyph="&#xE3D4;"
+                                Visibility="{x:Bind NewTabBadgeIconVisibility, Mode=OneWay}" />
                             <Image
-                                Width="14"
-                                Height="14"
+                                Width="16"
+                                Height="16"
                                 HorizontalAlignment="Center"
                                 VerticalAlignment="Center"
                                 Source="{x:Bind FaviconImage, Mode=OneWay}"
-                                Stretch="UniformToFill"
+                                Stretch="Uniform"
                                 Visibility="{x:Bind SiteFaviconVisibility, Mode=OneWay}" />
                             <ProgressRing
                                 Width="13"
@@ -519,8 +527,9 @@
                                     <TextBox
                                         x:Name="AddressBarTextBox"
                                         Grid.Column="1"
-                                        Padding="6,0"
+                                        Padding="6,5,6,6"
                                         VerticalAlignment="Center"
+                                        VerticalContentAlignment="Center"
                                         Background="Transparent"
                                         BorderThickness="0"
                                         FontSize="13.5"
@@ -1174,7 +1183,7 @@
                                             <FontIcon
                                                 Width="19"
                                                 Margin="0,0,10,0"
-                                                VerticalAlignment="Center"
+                                                VerticalAlignment="Center">
                                                 FontFamily="{StaticResource OrionIconFont}"
                                                 FontSize="14"
                                                 Glyph="&#xE3D4;" />
@@ -1242,13 +1251,21 @@
                                                                     Foreground="#FFFFFFFF"
                                                                     Text="{x:Bind SiteBadgeText, Mode=OneWay}"
                                                                     Visibility="{x:Bind SiteBadgeTextVisibility, Mode=OneWay}" />
+                                                                <FontIcon
+                                                                    HorizontalAlignment="Center"
+                                                                    VerticalAlignment="Center"
+                                                                    FontFamily="{StaticResource OrionIconFont}"
+                                                                    FontSize="13"
+                                                                    Foreground="#FFFFFFFF"
+                                                                    Glyph="&#xE3D4;"
+                                                                    Visibility="{x:Bind NewTabBadgeIconVisibility, Mode=OneWay}" />
                                                                 <Image
-                                                                    Width="14"
-                                                                    Height="14"
+                                                                    Width="16"
+                                                                    Height="16"
                                                                     HorizontalAlignment="Center"
                                                                     VerticalAlignment="Center"
                                                                     Source="{x:Bind FaviconImage, Mode=OneWay}"
-                                                                    Stretch="UniformToFill"
+                                                                    Stretch="Uniform"
                                                                     Visibility="{x:Bind SiteFaviconVisibility, Mode=OneWay}" />
                                                                 <ProgressRing
                                                                     Width="13"
@@ -1445,13 +1462,26 @@
                             Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                             Style="{StaticResource SidebarNavButtonStyle}"
                             Visibility="{x:Bind ViewModel.NewTabSidebarButtonVisibility, Mode=OneWay}">
-                            <StackPanel Orientation="Horizontal" Spacing="10">
-                                <FontIcon FontSize="14" Glyph="&#xE710;" />
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="19" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <FontIcon
+                                    Width="19"
+                                    Height="19"
+                                    HorizontalAlignment="Center"
+                                    VerticalAlignment="Center"
+                                    FontFamily="{StaticResource OrionIconFont}"
+                                    FontSize="14"
+                                    Glyph="&#xE3D4;" />
                                 <TextBlock
+                                    Grid.Column="1"
+                                    Margin="10,0,0,0"
                                     VerticalAlignment="Center"
                                     FontSize="13"
                                     Text="New tab" />
-                            </StackPanel>
+                            </Grid>
                         </Button>
                     </StackPanel>
 

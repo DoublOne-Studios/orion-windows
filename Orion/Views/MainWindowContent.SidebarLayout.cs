@@ -40,6 +40,11 @@ namespace Orion
         private bool _wasSidebarLayout;
         private BrowserTab? _observedSidebarTab;
         private TabGroup? _observedSidebarGroup;
+        private readonly Dictionary<string, (Button Tile, Image Img, TextBlock Initial, Border Badge)> _favoriteTileSlots =
+            new(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, BrowserTab> _favoriteTabByHost =
+            new(StringComparer.OrdinalIgnoreCase);
+        private readonly System.Collections.ObjectModel.ObservableCollection<BrowserTab> _sidebarTodayTabs = [];
 
         private bool IsSidebarLayout => ViewModel.TabLayout == TabLayout.vertical;
 
@@ -78,12 +83,15 @@ namespace Orion
                     UpdateSpaceTint();
                     RefreshSpaceDots();
                     RefreshPinnedTabs();
+                    SyncSidebarTodayTabs();
+                    RefreshFavoriteTileStates();
                     break;
                 case nameof(MainWindowViewModel.ActiveTab):
                     ObserveActiveTabForChrome(ViewModel.ActiveTab);
                     UpdateSidebarAddressDisplay();
                     UpdatePageTitleDisplay();
                     RefreshPinnedTabs();
+                    RefreshFavoriteTileStates();
                     break;
                 case nameof(MainWindowViewModel.ShowSidebar):
                 case nameof(MainWindowViewModel.IsChromeHiddenForFullscreen):
@@ -109,8 +117,12 @@ namespace Orion
                 UpdateSidebarAddressDisplay();
                 UpdatePageTitleDisplay();
             }
-            if (e.PropertyName == nameof(BrowserTab.IsPinned))
+            if (e.PropertyName == nameof(BrowserTab.IsPinned) || e.PropertyName == nameof(BrowserTab.FaviconImage))
+            {
                 RefreshPinnedTabs();
+                if (e.PropertyName == nameof(BrowserTab.IsPinned))
+                    SyncSidebarTodayTabs();
+            }
         }
 
         private void ObserveActiveGroupForPinned(TabGroup? group)
@@ -122,8 +134,31 @@ namespace Orion
                 group.Tabs.CollectionChanged += OnActiveGroupTabsChangedForPinned;
         }
 
-        private void OnActiveGroupTabsChangedForPinned(object? sender, NotifyCollectionChangedEventArgs e) =>
+        private void OnActiveGroupTabsChangedForPinned(object? sender, NotifyCollectionChangedEventArgs e)
+        {
             RefreshPinnedTabs();
+            SyncSidebarTodayTabs();
+            RefreshFavoriteTileStates();
+        }
+
+        private void SyncSidebarTodayTabs()
+        {
+            if (!IsSidebarLayout || ViewModel.ActiveGroup is not { } group)
+                return;
+
+            IEnumerable<BrowserTab> source = ViewModel.ShowNestedVerticalTabs
+                ? group.Model.Tabs
+                : group.Model.FlattenedTabs;
+            var desired = source.Where(t => !t.IsFavorite && !t.IsPinned).ToList();
+
+            // Mutate in place only when changed so TreeView keeps expansion/scroll state.
+            if (desired.Count == _sidebarTodayTabs.Count && !desired.Where((t, i) => !ReferenceEquals(t, _sidebarTodayTabs[i])).Any())
+                return;
+
+            _sidebarTodayTabs.Clear();
+            foreach (BrowserTab t in desired)
+                _sidebarTodayTabs.Add(t);
+        }
 
         private void ApplySidebarLayout()
         {
@@ -204,6 +239,8 @@ namespace Orion
             RefreshFavorites();
             RefreshPinnedTabs();
             RefreshSpaceDots();
+            UpdateVerticalTabStripSource();
+            RefreshFavoriteTileStates();
             UpdateSidebarAddressDisplay();
             UpdatePageTitleDisplay();
             UpdatePageFrame();
@@ -369,6 +406,7 @@ namespace Orion
             FavoritesPanel.Children.Clear();
             FavoritesPanel.RowDefinitions.Clear();
             FavoritesPanel.ColumnDefinitions.Clear();
+            _favoriteTileSlots.Clear();
 
             if (IsSidebarLayout)
             {
@@ -466,7 +504,25 @@ namespace Orion
                     Background = tab.SiteBadgeBrush,
                     Margin = new Thickness(0, 0, 10, 0),
                     Child = tab.FaviconImage != null
-                        ? new Image { Width = 14, Height = 14, Source = tab.FaviconImage, Stretch = Stretch.UniformToFill }
+                        ? new Image
+                        {
+                            Width = 16,
+                            Height = 16,
+                            HorizontalAlignment = HorizontalAlignment.Center,
+                            VerticalAlignment = VerticalAlignment.Center,
+                            Source = tab.FaviconImage,
+                            Stretch = Stretch.Uniform,
+                        }
+                        : BrowserTab.IsNewTabUrl(tab.Url)
+                        ? new FontIcon
+                        {
+                            FontFamily = Application.Current.Resources["OrionIconFont"] as FontFamily,
+                            FontSize = 13,
+                            Glyph = PhosphorIcons.Plus,
+                            Foreground = new SolidColorBrush(Microsoft.UI.Colors.White),
+                            HorizontalAlignment = HorizontalAlignment.Center,
+                            VerticalAlignment = VerticalAlignment.Center,
+                        }
                         : new TextBlock
                         {
                             Text = tab.SiteBadgeText,
@@ -611,9 +667,11 @@ namespace Orion
             };
             var img = new Image
             {
-                Width = 16,
-                Height = 16,
-                Stretch = Stretch.UniformToFill,
+                Width = 18,
+                Height = 18,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+                Stretch = Stretch.Uniform,
                 Visibility = Visibility.Collapsed,
             };
             var badgeGrid = new Grid();
@@ -636,7 +694,7 @@ namespace Orion
             };
             ToolTipService.SetToolTip(tile, title);
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(tile, title);
-            tile.Click += (_, _) => OpenBookmark(url, title);
+            tile.Click += (_, _) => OpenFavoriteTile(url, title);
             tile.PointerPressed += (_, e) =>
             {
                 if (e.GetCurrentPoint(null).Properties.IsMiddleButtonPressed)
@@ -646,7 +704,119 @@ namespace Orion
                 }
             };
             _ = LoadFavoriteIconAsync(url, img, initial, badge);
+            string host = SiteBadges.HostOf(url);
+            if (host.Length > 0)
+                _favoriteTileSlots[host] = (tile, img, initial, badge);
             return tile;
+        }
+
+        private void OpenFavoriteTile(string url, string title)
+        {
+            if (MainWindowViewModel.BookmarkGestureDisposition(GetCurrentCtrlShiftModifiers()) is { } disposition)
+            {
+                OpenLink(url, disposition, title);
+                return;
+            }
+
+            if (ViewModel.ActiveGroup is not { } group)
+                return;
+
+            string host = SiteBadges.HostOf(url);
+            if (host.Length > 0 && _favoriteTabByHost.TryGetValue(host, out BrowserTab? existing))
+            {
+                if (group.Model.FlattenedTabs.Contains(existing))
+                {
+                    SwitchToTab(existing);
+                    RefreshFavoriteTileStates();
+                    return;
+                }
+                _ = _favoriteTabByHost.Remove(host);
+            }
+
+            BrowserTab? created = ViewModel.CreateNewTab(url, title, activate: true);
+            if (created == null)
+                return;
+
+            created.IsFavorite = true;
+            if (host.Length > 0)
+                _favoriteTabByHost[host] = created;
+            SyncSidebarTodayTabs();
+            RefreshFavoriteTileStates();
+            _ = DispatcherQueue.TryEnqueue(() =>
+            {
+                if (ReferenceEquals(ViewModel.ActiveTab, created))
+                    VerticalTabStrip.SelectedItem = null;
+            });
+        }
+
+        private void RefreshFavoriteTileStates()
+        {
+            if (!IsSidebarLayout)
+                return;
+
+            TabGroup? activeGroup = ViewModel.ActiveGroup?.Model;
+            BrowserTab? activeTab = ViewModel.ActiveTab;
+            bool light = ActualTheme == ElementTheme.Light;
+            Brush? restBg = ThemeBrush("OrionTileFillBrush");
+            Brush? restBorder = ThemeBrush("OrionChromeStrokeBrush");
+            Brush activeBg = new SolidColorBrush(light
+                ? Color.FromArgb(0xEC, 0xFF, 0xFF, 0xFF)
+                : Color.FromArgb(0x30, 0xFF, 0xFF, 0xFF));
+            Brush activeBorder = new SolidColorBrush(light
+                ? Color.FromArgb(0x28, 0x00, 0x00, 0x00)
+                : Color.FromArgb(0x3A, 0xFF, 0xFF, 0xFF));
+            Brush openBg = new SolidColorBrush(light
+                ? Color.FromArgb(0xB8, 0xFF, 0xFF, 0xFF)
+                : Color.FromArgb(0x18, 0xFF, 0xFF, 0xFF));
+            Brush openBorder = new SolidColorBrush(light
+                ? Color.FromArgb(0x14, 0x00, 0x00, 0x00)
+                : Color.FromArgb(0x1E, 0xFF, 0xFF, 0xFF));
+
+            foreach ((string host, (Button Tile, Image Img, TextBlock Initial, Border Badge) slot) in _favoriteTileSlots)
+            {
+                BrowserTab? favTab = null;
+                if (_favoriteTabByHost.TryGetValue(host, out BrowserTab? candidate)
+                    && activeGroup != null
+                    && activeGroup.FlattenedTabs.Contains(candidate))
+                {
+                    favTab = candidate;
+                }
+                else if (candidate != null && activeGroup != null)
+                {
+                    _ = _favoriteTabByHost.Remove(host);
+                }
+
+                bool isActive = favTab != null && ReferenceEquals(favTab, activeTab);
+                if (isActive)
+                {
+                    slot.Tile.Background = activeBg;
+                    slot.Tile.BorderBrush = activeBorder;
+                    slot.Tile.BorderThickness = new Thickness(1);
+                }
+                else if (favTab != null)
+                {
+                    slot.Tile.Background = openBg;
+                    slot.Tile.BorderBrush = openBorder;
+                    slot.Tile.BorderThickness = new Thickness(1);
+                }
+                else
+                {
+                    slot.Tile.Background = restBg;
+                    slot.Tile.BorderBrush = restBorder;
+                    slot.Tile.BorderThickness = new Thickness(1);
+                }
+            }
+        }
+
+        internal void UpdateFavoriteTileIcon(string pageUrl, ImageSource source)
+        {
+            string host = SiteBadges.HostOf(pageUrl);
+            if (host.Length == 0 || !_favoriteTileSlots.TryGetValue(host, out (Button Tile, Image Img, TextBlock Initial, Border Badge) slot))
+                return;
+            slot.Img.Source = source;
+            slot.Img.Visibility = Visibility.Visible;
+            slot.Initial.Visibility = Visibility.Collapsed;
+            slot.Badge.Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
         }
 
         private static async System.Threading.Tasks.Task LoadFavoriteIconAsync(
@@ -663,7 +833,7 @@ namespace Orion
                         img.Source = source;
                         img.Visibility = Visibility.Visible;
                         initial.Visibility = Visibility.Collapsed;
-                        badge.Background = new SolidColorBrush(Color.FromArgb(0x20, 0xFF, 0xFF, 0xFF));
+                        badge.Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
                     }
                 }
             }

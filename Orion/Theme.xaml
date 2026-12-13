@@ -18,7 +18,10 @@
             <SolidColorBrush x:Key="OrionChromeFillHoverBrush" Color="#1CFFFFFF" />
             <SolidColorBrush x:Key="OrionChromeStrokeBrush" Color="#10FFFFFF" />
             <SolidColorBrush x:Key="OrionTileFillBrush" Color="#0EFFFFFF" />
-            <SolidColorBrush x:Key="OrionTileFillHoverBrush" Color="#1AFFFFFF" />
+            <SolidColorBrush x:Key="OrionTileFillHoverBrush" Color="#08FFFFFF" />
+            <!--  Translucent overlay drawn over a tile's current fill on hover, so hover always tracks the state beneath it  -->
+            <SolidColorBrush x:Key="OrionTileHoverOverlayBrush" Color="#0BFFFFFF" />
+            <SolidColorBrush x:Key="OrionTilePressedOverlayBrush" Color="#14FFFFFF" />
             <SolidColorBrush x:Key="OrionRowHoverBrush" Color="#0FFFFFFF" />
             <SolidColorBrush x:Key="OrionRowPressedBrush" Color="#18FFFFFF" />
             <SolidColorBrush x:Key="OrionRowSelectedBrush" Color="#21FFFFFF" />
@@ -49,7 +52,9 @@
             <SolidColorBrush x:Key="OrionChromeFillHoverBrush" Color="#E6FFFFFF" />
             <SolidColorBrush x:Key="OrionChromeStrokeBrush" Color="#12000000" />
             <SolidColorBrush x:Key="OrionTileFillBrush" Color="#80FFFFFF" />
-            <SolidColorBrush x:Key="OrionTileFillHoverBrush" Color="#D9FFFFFF" />
+            <SolidColorBrush x:Key="OrionTileFillHoverBrush" Color="#6BFFFFFF" />
+            <SolidColorBrush x:Key="OrionTileHoverOverlayBrush" Color="#08000000" />
+            <SolidColorBrush x:Key="OrionTilePressedOverlayBrush" Color="#10000000" />
             <SolidColorBrush x:Key="OrionRowHoverBrush" Color="#0B000000" />
             <SolidColorBrush x:Key="OrionRowPressedBrush" Color="#12000000" />
             <SolidColorBrush x:Key="OrionRowSelectedBrush" Color="#E6FFFFFF" />
@@ -129,6 +134,16 @@
                         <Grid.BackgroundTransition>
                             <BrushTransition Duration="0:0:0.12" />
                         </Grid.BackgroundTransition>
+                        <Border
+                            x:Name="HoverOverlay"
+                            Background="{ThemeResource OrionTileHoverOverlayBrush}"
+                            CornerRadius="{TemplateBinding CornerRadius}"
+                            IsHitTestVisible="False"
+                            Opacity="0">
+                            <Border.OpacityTransition>
+                                <ScalarTransition Duration="0:0:0.12" />
+                            </Border.OpacityTransition>
+                        </Border>
                         <ContentPresenter
                             HorizontalAlignment="Center"
                             VerticalAlignment="Center"
@@ -139,12 +154,13 @@
                                 <VisualState x:Name="Normal" />
                                 <VisualState x:Name="PointerOver">
                                     <VisualState.Setters>
-                                        <Setter Target="RootGrid.Background" Value="{ThemeResource OrionTileFillHoverBrush}" />
+                                        <Setter Target="HoverOverlay.Opacity" Value="1" />
                                     </VisualState.Setters>
                                 </VisualState>
                                 <VisualState x:Name="Pressed">
                                     <VisualState.Setters>
-                                        <Setter Target="RootGrid.Background" Value="{ThemeResource OrionTileFillHoverBrush}" />
+                                        <Setter Target="HoverOverlay.Background" Value="{ThemeResource OrionTilePressedOverlayBrush}" />
+                                        <Setter Target="HoverOverlay.Opacity" Value="1" />
                                         <Setter Target="Scale.ScaleX" Value="0.96" />
                                         <Setter Target="Scale.ScaleY" Value="0.96" />
                                     </VisualState.Setters>

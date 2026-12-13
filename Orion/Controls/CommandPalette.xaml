@@ -227,12 +227,12 @@
                                                 Text="{x:Bind BadgeText}"
                                                 Visibility="{x:Bind local:CommandPalette.VisibleIfNull(Favicon), Mode=OneWay}" />
                                             <Image
-                                                Width="14"
-                                                Height="14"
+                                                Width="16"
+                                                Height="16"
                                                 HorizontalAlignment="Center"
                                                 VerticalAlignment="Center"
                                                 Source="{x:Bind Favicon, Mode=OneWay}"
-                                                Stretch="UniformToFill"
+                                                Stretch="Uniform"
                                                 Visibility="{x:Bind local:CommandPalette.VisibleIfNotNull(Favicon), Mode=OneWay}" />
                                         </Grid>
                                     </Border>

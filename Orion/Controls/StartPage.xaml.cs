@@ -344,8 +344,8 @@ namespace Orion
             };
             var image = new Image
             {
-                Width = Math.Round(size * 0.68),
-                Height = Math.Round(size * 0.68),
+                Width = size,
+                Height = size,
                 Stretch = Stretch.Uniform,
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center,
@@ -370,7 +370,7 @@ namespace Orion
                 image.Source = source;
                 if (badge.Child is UIElement letter)
                     letter.Visibility = Visibility.Collapsed;
-                badge.Background = new SolidColorBrush(Color.FromArgb(0x28, 0xFF, 0xFF, 0xFF));
+                badge.Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
             }
             catch (Exception ex)
             {
