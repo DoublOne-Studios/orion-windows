@@ -50,6 +50,9 @@ namespace Orion
         /// </summary>
         private static readonly Dictionary<long, ObservableCollection<TabGroup>> _sharedSavedGroupsByProfile = [];
 
+        /// <summary>Notifies open windows when a shared pinned tab is explicitly deleted.</summary>
+        private static event Action<long, long>? SharedPinnedTabDeleted;
+
         /// <summary>
         /// Suppresses OnSharedSavedGroupsChanged during bulk loading.
         /// </summary>
@@ -77,7 +80,11 @@ namespace Orion
         /// <summary>
         /// Resets shared state between unit tests.
         /// </summary>
-        internal static void ResetSharedState() => _sharedSavedGroupsByProfile.Clear();
+        internal static void ResetSharedState()
+        {
+            _sharedSavedGroupsByProfile.Clear();
+            SharedPinnedTabDeleted = null;
+        }
 
         /// <summary>
         /// Per-window BrowserTabViewModel wrappers, keyed by model.
@@ -241,8 +248,43 @@ namespace Orion
             // Load any that weren't already included in the persisted set.
             LoadSavedTabGroups();
 
-            // React when other windows add/remove shared saved groups.
+            // React when other windows add/remove shared saved groups or delete shared pins.
             SharedSavedGroupsForProfile.CollectionChanged += OnSharedSavedGroupsChanged;
+            SharedPinnedTabDeleted += OnSharedPinnedTabDeleted;
+        }
+
+        private void OnSharedPinnedTabDeleted(long profileId, long deletedTabId)
+        {
+            if (profileId != _profileId)
+                return;
+
+            bool returnToLastActive = OrionBackend.GetBoolSetting(_profileId,
+                "settings::tabs::return_to_last_active_tab_when_closing_current_tab", "settings::tabs",
+                "return_to_last_active_tab_when_closing_current_tab", true);
+
+            foreach (TabGroupViewModel groupVm in TabGroups.ToList())
+            {
+                BrowserTab[] matches = groupVm.Model.FlattenedTabs
+                    .Where(t => t.IsPinned && t.Id == deletedTabId)
+                    .ToArray();
+                foreach (BrowserTab copy in matches)
+                {
+                    if (copy.Children.Count > 0)
+                    {
+                        BrowserTab firstChild = copy.Children[0];
+                        groupVm.Model.RemoveTabConvertFirstChild(copy);
+                        if (groupVm.ActiveTab == copy)
+                            groupVm.ActiveTab = firstChild;
+                    }
+                    else
+                    {
+                        groupVm.RemoveTab(copy, returnToLastActive);
+                    }
+                    DisposeTabViewModel(copy);
+                }
+                if (matches.Length > 0 && groupVm.ActiveTab == null)
+                    groupVm.ActiveTab = groupVm.Model.FlattenedTabs.FirstOrDefault();
+            }
         }
 
         private void RestoreTabGroups(List<OrionBackend.PersistedTabGroup> groups)
@@ -840,7 +882,7 @@ namespace Orion
             _ => BrowserTab.StartPageUrl,
         };
 
-        private static string? InternalPageTitle(string url)
+        internal static string? InternalPageTitle(string url)
         {
             if (url.StartsWith("orion://newtab")) return "New tab";
             if (url.StartsWith("orion://settings")) return "Settings";
@@ -979,6 +1021,8 @@ namespace Orion
                 if (!tab.IsPinned)
                     OrionBackend.CreateUndoRedoTabStep(group.Id, [tab.Id]);
                 OrionBackend.DeleteTabs([tab.Id]);
+                if (tab.IsPinned && force)
+                    SharedPinnedTabDeleted?.Invoke(_profileId, tab.Id);
             }
 
             if (!tab.IsPinned && !string.IsNullOrEmpty(tab.Url) && tab.Url != "about:blank")
@@ -1525,10 +1569,12 @@ namespace Orion
 
             LoadSavedTabGroups();
             SharedSavedGroupsForProfile.CollectionChanged += OnSharedSavedGroupsChanged;
+            SharedPinnedTabDeleted += OnSharedPinnedTabDeleted;
         }
 
         internal void DestroyAllWebViews()
         {
+            SharedPinnedTabDeleted -= OnSharedPinnedTabDeleted;
             foreach (BrowserTabViewModel vm in _tabViewModels.Values)
             {
                 vm.NativeWebView?.Dispose();

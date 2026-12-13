@@ -331,13 +331,25 @@ namespace Orion
                 if (ViewModel.CloseTab(tab, out BrowserTab? navigateToStartPage, force))
                     ParentWindow?.Close();
                 else if (navigateToStartPage != null)
-                    NavigateToUrl(BrowserTab.StartPageUrl);
+                    NavigateTabToStartPage(navigateToStartPage);
             }
             finally
             {
                 _suppressTabStripSelection = false;
             }
             SyncTabStripSelection();
+        }
+
+        private void NavigateTabToStartPage(BrowserTab target)
+        {
+            if (target == ViewModel.ActiveTab)
+            {
+                NavigateToUrl(BrowserTab.StartPageUrl);
+                return;
+            }
+            target.Url = BrowserTab.StartPageUrl;
+            target.Title = MainWindowViewModel.InternalPageTitle(BrowserTab.StartPageUrl) ?? "New tab";
+            ViewModel.FindTabViewModel(target)?.NativeWebView?.LoadUrl("about:blank");
         }
 
         private void VerticalTabClose_Click(object sender, RoutedEventArgs e)
