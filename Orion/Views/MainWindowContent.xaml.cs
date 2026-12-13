@@ -91,7 +91,10 @@ namespace Orion
             StartPageContent.IsPrivate = ViewModel.IsPrivate;
             StartPageContent.NavigateRequested += (_, url) => NavigateToUrl(url);
             if (ViewModel.IsPrivate)
+            {
                 PrivateModeBadge.Visibility = Visibility.Visible;
+                TopPrivateBadge.Visibility = Visibility.Visible;
+            }
 
             // Initialize profile-dependent settings
             long pid = ViewModel.ActiveProfileId;
