@@ -208,7 +208,9 @@ typedef PopupCreateResult (__cdecl *CreatePopupCallback)(
 
 // Called after native creates the WKView child HWND. C# must
 // register the child HWND in its HwndHostPanel so it becomes visible.
-typedef void (__cdecl *PopupReadyCallback)(HWND parentHwnd, HWND webViewHwnd);
+// Returns 1 when a host took the view; 0 when its host is gone (e.g. the
+// popup window closed first), and the engine must tear the view down.
+typedef int8_t (__cdecl *PopupReadyCallback)(HWND parentHwnd, HWND webViewHwnd);
 
 // Where a navigation diverted out of the current view should open.
 // Values must stay in sync with the C# OrionBackend.OpenDisposition enum.

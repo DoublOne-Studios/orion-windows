@@ -955,8 +955,15 @@ public:
                 ++g_private_view_count;
             orion::log_info("CEF: OnAfterCreated (popup) — hwnd=%p parent=%p",
                 hwnd, m_entry->popupParentHwnd);
-            if (auto readyCb = getPopupReadyCallback())
-                readyCb(m_entry->popupParentHwnd, hwnd);
+            auto readyCb = getPopupReadyCallback();
+            if (!readyCb || !readyCb(m_entry->popupParentHwnd, hwnd)) {
+                // No host took the popup (its window closed before CEF
+                // finished creating it): nothing owns this view, and a
+                // private one would keep the private session alive. Tear it
+                // down once this callback has returned.
+                orion::log_info("CEF: OnAfterCreated (popup) — no host, closing hwnd=%p", hwnd);
+                CefPostTask(TID_UI, base::BindOnce([](HWND h) { destroyBrowserView(h); }, hwnd));
+            }
         }
     }
 

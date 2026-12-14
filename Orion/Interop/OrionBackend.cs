@@ -341,7 +341,7 @@ namespace Orion
         // register it inside the PopupWindow's HwndHostPanel and make it
         // visible.
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-        public delegate void PopupReadyCallback(Win32.HWND parentHwnd, Win32.HWND webViewHwnd);
+        public delegate sbyte PopupReadyCallback(Win32.HWND parentHwnd, Win32.HWND webViewHwnd);
 
         // Where a navigation diverted out of the current view should open.
         // Values must stay in sync with OpenDisposition in browser_engine_types.h.
@@ -950,7 +950,8 @@ namespace Orion
             public static extern void CancelDownload(long downloadId);
 
             [DllImport(OrionDll)]
-            public static extern void RestartDownload(long downloadId);
+            [return: MarshalAs(UnmanagedType.U1)]
+            public static extern bool RestartDownload(long downloadId);
         }
 
         [DllImport(OrionDll)]
@@ -2145,10 +2146,12 @@ namespace Orion
             Dll.CancelDownload(downloadId);
         }
 
-        public static void RestartDownload(long downloadId)
-        {
-            Dll.RestartDownload(downloadId);
-        }
+        /// <summary>
+        /// Restarts a download. Returns false when no regular browser could
+        /// start it (e.g. only private windows are open); the record is then
+        /// left unchanged.
+        /// </summary>
+        public static bool RestartDownload(long downloadId) => Dll.RestartDownload(downloadId);
 
     }
 

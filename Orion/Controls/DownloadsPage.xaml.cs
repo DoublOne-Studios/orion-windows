@@ -262,11 +262,13 @@ namespace Orion
             }
         }
 
-        private void Restart_Click(object sender, RoutedEventArgs e)
+        private async void Restart_Click(object sender, RoutedEventArgs e)
         {
-            if (sender is FrameworkElement { Tag: long id })
+            if (sender is FrameworkElement { Tag: long id } && !OrionBackend.RestartDownload(id))
             {
-                OrionBackend.RestartDownload(id);
+                // Restarts run in the regular session, never a private one.
+                _ = await PopupDialog.ShowMessageAsync(this, "Can't restart download",
+                    "Open a regular (non-private) window, then try again.");
             }
         }
 

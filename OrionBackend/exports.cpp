@@ -29,6 +29,7 @@
 #include "common/src/log.h"
 #include <cassert>
 #include <chrono>
+#include <optional>
 #include <map>
 #include <memory>
 #include <cstdlib>
@@ -3208,9 +3209,12 @@ PendingRestart bridgeConsumePendingRestart(const std::string& url)
     return result;
 }
 
-extern "C" __declspec(dllexport) void RestartDownload(int64_t downloadId)
+// Returns false only when no browser could start the download (e.g. only
+// private windows are open), so the caller can tell the user; the record is
+// then left unchanged. Other no-ops (no core, unknown record) return true.
+extern "C" __declspec(dllexport) bool RestartDownload(int64_t downloadId)
 {
-    if (!g_core_api || downloadId == 0) return;
+    if (!g_core_api || downloadId == 0) return true;
     BrowserEngine* engine = orionLoadedEngine();
     if (!engine)
         abort();
@@ -3225,17 +3229,24 @@ extern "C" __declspec(dllexport) void RestartDownload(int64_t downloadId)
         });
     while (!done) orion::tls_run_loop()->pump();
 
-    if (downloads.empty() || downloads[0].origin_uri.empty()) return;
+    if (downloads.empty() || downloads[0].origin_uri.empty()) return true;
     auto& dto = downloads[0];
 
     // Register pending restart so the engine download flow reuses this
     // entry. The engine's download callback runs later, so registering
     // before starting is safe; if nothing could start the download (e.g.
-    // only private windows are open), retire it and leave the record as is.
+    // only private windows are open), put back whatever reservation the URL
+    // had before and leave the record as is.
+    std::optional<PendingRestart> previous;
+    if (auto it = g_pending_restarts.find(dto.origin_uri); it != g_pending_restarts.end())
+        previous = it->second;
     g_pending_restarts[dto.origin_uri] = { downloadId, dto.path };
     if (!engine->startDownload(dto.origin_uri.c_str())) {
-        g_pending_restarts.erase(dto.origin_uri);
-        return;
+        if (previous)
+            g_pending_restarts[dto.origin_uri] = std::move(*previous);
+        else
+            g_pending_restarts.erase(dto.origin_uri);
+        return false;
     }
 
     // Reset the DB entry to downloading state
@@ -3246,6 +3257,7 @@ extern "C" __declspec(dllexport) void RestartDownload(int64_t downloadId)
     q.update_current_size = true;
     q.current_size = 0;
     g_core_api->update_downloads({q}, [](orion::Error) {});
+    return true;
 }
 
 extern "C" __declspec(dllexport) void SetDownloadCallbacks(

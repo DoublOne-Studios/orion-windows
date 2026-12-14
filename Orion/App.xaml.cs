@@ -575,7 +575,9 @@ namespace Orion
             };
         }
 
-        private void OnPopupReady(Win32.HWND parentHwnd, Win32.HWND webViewHwnd)
+        /// <returns>1 when a pending popup or tab took the view; 0 when its
+        /// host is gone, and the engine tears the view down.</returns>
+        private sbyte OnPopupReady(Win32.HWND parentHwnd, Win32.HWND webViewHwnd)
         {
             if (_pendingPopups.TryGetValue(parentHwnd.Value, out PopupWindowContent? popupContent))
             {
@@ -589,16 +591,16 @@ namespace Orion
                 _ = popupContent.DispatcherQueue.TryEnqueue(
                     DispatcherQueuePriority.Low,
                     popupContent.DeferredResizeWebView);
+                return 1;
             }
-            else if (_pendingNewTabs.TryGetValue(parentHwnd.Value, out (MainWindowContent content, BrowserTab tab) tabEntry))
+            if (_pendingNewTabs.TryGetValue(parentHwnd.Value, out (MainWindowContent content, BrowserTab tab) tabEntry))
             {
                 _ = _pendingNewTabs.Remove(parentHwnd.Value);
                 tabEntry.content.AttachNewTabWebView(tabEntry.tab, webViewHwnd);
+                return 1;
             }
-            else
-            {
-                LogError($"OnPopupReady: no pending popup or tab for parentHwnd={parentHwnd}");
-            }
+            LogError($"OnPopupReady: no pending popup or tab for parentHwnd={parentHwnd}");
+            return 0;
         }
 
         private void OnOpenURL(Win32.HWND originatingHwnd, string targetUrl, int disposition)
