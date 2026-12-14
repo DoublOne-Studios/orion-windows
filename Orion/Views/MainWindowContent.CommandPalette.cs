@@ -418,7 +418,7 @@ namespace Orion
             if (_commandPaletteRestorePage)
                 FocusActivePageSoon();
             else if (_commandPaletteRestoreControl is { XamlRoot: not null } control && !control.Focus(FocusState.Programmatic))
-                FocusActivePageSoon();
+                FocusPageIfStillCurrent();
             _commandPaletteRestoreControl = null;
         }
 
@@ -426,6 +426,41 @@ namespace Orion
         /// Gives Win32 focus to the active page once tab activation settles;
         /// otherwise focus stays in the XAML island and typing goes nowhere.
         /// </summary>
+        /// <summary>
+        /// The chrome control the palette was opened from can't take focus
+        /// back (e.g. Focus Mode hid it): give it to the page instead, but
+        /// only if the same tab is still active and no other page has taken
+        /// focus meanwhile. (Focus moving within the app's own UI, as when
+        /// the palette's popup closes, doesn't count.)
+        /// </summary>
+        private void FocusPageIfStillCurrent()
+        {
+            NativeWebView? target = ViewModel.ActiveTabViewModel?.NativeWebView;
+            if (target == null)
+                return;
+            _isEditingAddressBar = false;
+            UpdateSidebarAddressDisplay();
+            _ = DispatcherQueue.TryEnqueue(() =>
+            {
+                if (ViewModel.ActiveTabViewModel?.NativeWebView != target || !Win32.IsWindow(target.Hwnd))
+                    return;
+                if (FocusedHostedBrowser() is { } focused && focused != target.Hwnd)
+                    return;
+                _ = Win32.SetFocus(target.Hwnd);
+            });
+        }
+
+        /// <summary>The hosted browser window holding keyboard focus, if any.</summary>
+        private Win32.HWND? FocusedHostedBrowser()
+        {
+            for (IntPtr h = Win32.GetFocus(); h != IntPtr.Zero; h = Win32.GetParent(h))
+            {
+                if (WebViewHost.Contains(h))
+                    return h;
+            }
+            return null;
+        }
+
         private void FocusActivePageSoon()
         {
             _isEditingAddressBar = false;
