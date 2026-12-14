@@ -342,19 +342,19 @@ namespace Orion
 
         private void NavigateTabToStartPage(BrowserTab target)
         {
-            if (target == ViewModel.ActiveTab)
-            {
-                NavigateToUrl(BrowserTab.StartPageUrl);
-                return;
-            }
             target.Url = BrowserTab.StartPageUrl;
             target.Title = MainWindowViewModel.InternalPageTitle(BrowserTab.StartPageUrl) ?? "New tab";
-            // The model URL is not saved on change; persist it so the tab
-            // reopens on the Start Page after a restart.
+            // The model URL is not saved on change; persist it (active or
+            // not) so the tab reopens on the Start Page after a restart.
             if (target.Id != 0)
             {
                 OrionBackend.UpdateTabUri(target.Id, target.Url);
                 OrionBackend.UpdateTabName(target.Id, target.Title);
+            }
+            if (target == ViewModel.ActiveTab)
+            {
+                NavigateToUrl(BrowserTab.StartPageUrl);
+                return;
             }
             ViewModel.FindTabViewModel(target)?.NativeWebView?.LoadUrl("about:blank");
         }

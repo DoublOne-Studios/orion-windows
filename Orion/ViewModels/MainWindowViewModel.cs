@@ -1006,6 +1006,12 @@ namespace Orion
 
             TabGroup group = ActiveGroup.Model;
 
+            // A forced close deletes the shared pinned row by ID. A command
+            // captured before an unpin reconciled this copy away must not
+            // delete the row the remaining tab now owns.
+            if (force && tab.IsPinned && !group.FlattenedTabs.Contains(tab))
+                return false;
+
             bool returnToLastActive = OrionBackend.GetBoolSetting(_profileId,
                 "settings::tabs::return_to_last_active_tab_when_closing_current_tab", "settings::tabs",
                 "return_to_last_active_tab_when_closing_current_tab", true);

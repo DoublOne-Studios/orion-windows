@@ -74,6 +74,12 @@ namespace Orion
             webView.TitleChanged += title =>
             {
                 if (tab.IsCrashed) return;
+                // An internal page (orion://) parks its native view on
+                // about:blank; that load's title (CEF: "about:blank",
+                // WebKit: empty) must not replace the page title.
+                if ((title.Length == 0 || title == "about:blank")
+                    && tab.Url.StartsWith("orion://", StringComparison.Ordinal))
+                    return;
                 tab.Title = title;
                 if (!string.IsNullOrEmpty(tab.Url) && !string.IsNullOrEmpty(title))
                 {
