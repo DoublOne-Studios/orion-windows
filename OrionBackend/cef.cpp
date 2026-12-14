@@ -894,7 +894,8 @@ public:
             if (auto cb = getOpenURLCallback()) {
                 int32_t disposition = OpenDisposition::NewForegroundTab;
                 toOpenDisposition(target_disposition, disposition);
-                cb(m_entry->mainWindowHwnd, target_url.ToWString().c_str(), disposition);
+                cb(m_entry->mainWindowHwnd, target_url.ToWString().c_str(), disposition,
+                   m_entry->isPrivate ? 1 : 0);
             }
             return true;
         }
@@ -1033,7 +1034,8 @@ public:
 
         orion::log_info("CEF: OnOpenURLFromTab — url='%ls' disposition=%d",
             logUrl(*m_entry, target_url.ToWString()), (int)target_disposition);
-        cb(m_entry->mainWindowHwnd, target_url.ToWString().c_str(), disposition);
+        cb(m_entry->mainWindowHwnd, target_url.ToWString().c_str(), disposition,
+           m_entry->isPrivate ? 1 : 0);
         return true;
     }
 

@@ -177,7 +177,7 @@ namespace Orion
         private WebContextMenuPresenter EnsureWebContextMenu() =>
             _webContextMenu ??= new WebContextMenuPresenter(
                 WebViewHost,
-                (url, disposition) => ((App)Application.Current).OpenUrlFrom(OriginatingMainHwnd, url, disposition));
+                (url, disposition) => ((App)Application.Current).OpenUrlFrom(OriginatingMainHwnd, url, disposition, IsPrivate));
 
         internal void DeferredResizeWebView()
         {

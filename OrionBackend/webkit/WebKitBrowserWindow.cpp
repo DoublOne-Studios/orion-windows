@@ -1117,7 +1117,7 @@ static void openNavigationActionURL(WKNavigationActionRef navigationAction, HWND
 {
     auto request = adoptWK(WKNavigationActionCopyRequest(navigationAction));
     auto url = adoptWK(WKURLRequestCopyURL(request.get()));
-    cb(originatingHwnd, createString(url.get()).c_str(), disposition);
+    cb(originatingHwnd, createString(url.get()).c_str(), disposition, /*isPrivate*/ 0);
 }
 
 void WebKitBrowserWindow::decidePolicyForNavigationAction(WKPageRef page, WKNavigationActionRef navigationAction, WKFramePolicyListenerRef listener, WKTypeRef, const void* clientInfo)

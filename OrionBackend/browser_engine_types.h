@@ -225,4 +225,7 @@ namespace OpenDisposition {
 // window.open / target=_blank that CEF routes to a tab. C# opens a tab or
 // window in the MainWindow identified by originatingHwnd and navigates it
 // to targetUrl.  The resulting view is standalone (no opener link).
-typedef void (__cdecl *OpenURLCallback)(HWND originatingHwnd, const wchar_t* targetUrl, int32_t disposition);
+// isPrivate: 1 when the request comes from a private view. C# opens it only
+// in a window of the same mode: originatingHwnd can be stale (a popup's
+// opener closed and Windows reused its handle).
+typedef void (__cdecl *OpenURLCallback)(HWND originatingHwnd, const wchar_t* targetUrl, int32_t disposition, int8_t isPrivate);

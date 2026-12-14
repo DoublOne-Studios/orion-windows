@@ -358,7 +358,7 @@ namespace Orion
         // resulting view is standalone (no opener link).
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         public delegate void OpenURLCallback(Win32.HWND originatingHwnd,
-            [MarshalAs(UnmanagedType.LPWStr)] string targetUrl, int disposition);
+            [MarshalAs(UnmanagedType.LPWStr)] string targetUrl, int disposition, sbyte isPrivate);
 
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
         private static extern bool SetDllDirectory(string lpPathName);
