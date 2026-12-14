@@ -1138,6 +1138,13 @@ public:
             return true;
         }
 
+        // A private download saves the file but is never recorded in the
+        // profile's download history (name, location, source URL).
+        if (m_entry->isPrivate) {
+            callback->Continue(destPath, false);
+            return true;
+        }
+
         int64_t totalSize = download_item->GetTotalBytes();
         if (totalSize < 0) totalSize = 0;
 
@@ -1155,6 +1162,11 @@ public:
                            CefRefPtr<CefDownloadItem> download_item,
                            CefRefPtr<CefDownloadItemCallback> callback) override
     {
+        // Private downloads have no history record to update (or create, in
+        // "ask" mode).
+        if (m_entry->isPrivate)
+            return;
+
         auto it = m_cefDownloadMap.find(download_item->GetId());
         if (it == m_cefDownloadMap.end()) {
             // "Ask" mode: DB entry deferred until user picks a location via CEF's save dialog.
