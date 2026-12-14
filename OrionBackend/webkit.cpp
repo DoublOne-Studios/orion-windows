@@ -248,6 +248,11 @@ HWND createPrivateBrowserView(HWND /*hwndParent*/, BrowserCallbacks /*callbacks*
     return nullptr;
 }
 
+void releasePrivateSession()
+{
+    // No private views on WebKit yet, so there is no session to end.
+}
+
 HWND createBrowserView(HWND hwndParent, BrowserCallbacks callbacks, int64_t profileId, const char* /*initialUrl*/)
 {
     std::filesystem::path profilePath;

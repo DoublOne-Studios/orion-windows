@@ -28,6 +28,7 @@ public:
 
     virtual HWND createBrowserView(HWND parentHwnd, BrowserCallbacks callbacks, int64_t profileId, const char* initialUrl) = 0;
     virtual HWND createPrivateBrowserView(HWND /*parentHwnd*/, BrowserCallbacks /*callbacks*/, int64_t /*profileId*/, const char* /*initialUrl*/) { return nullptr; }
+    virtual void releasePrivateSession() {}
     virtual void destroyBrowserView(HWND hwnd) = 0;
     virtual void cleanBrowserEngine() = 0;
 

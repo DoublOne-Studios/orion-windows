@@ -194,6 +194,12 @@ namespace Orion
                 MainContent.Cleanup();
             }
 
+            // The private session spans every private window: end it with the
+            // last one (a private window showing only the start page has no
+            // web view, so the engine can't tell on its own).
+            if (IsPrivate && !_allWindows.Any(w => w.IsPrivate))
+                OrionBackend.ReleasePrivateSession();
+
             if (_allWindows.Count == 0)
             {
                 // Clean up this profile's backend windows based on

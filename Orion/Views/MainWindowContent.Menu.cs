@@ -627,6 +627,13 @@ namespace Orion
         {
             menu.Items.Clear();
 
+            // These are the profile's regular tabs and windows.
+            if (ViewModel.IsPrivate)
+            {
+                menu.Items.Add(new MenuFlyoutItem { Text = "Not available in private windows", IsEnabled = false });
+                return;
+            }
+
             List<OrionBackend.RecentlyClosedTab> tabs = OrionBackend.GetRecentlyClosedTabs(ViewModel.ActiveProfileId);
             List<OrionBackend.RecentlyClosedWindow> windows = OrionBackend.GetRecentlyClosedWindows(ViewModel.ActiveProfileId);
 

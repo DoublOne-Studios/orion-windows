@@ -453,7 +453,10 @@ namespace Orion
                 }
                 catch (Exception ex)
                 {
-                    LogDebug($"Favicon download failed for {(isPrivate ? "(private)" : iconUrl)}: {ex.Message}");
+                    // A connection error's message names the host and port.
+                    LogDebug(isPrivate
+                        ? $"Favicon download failed for (private): {ex.GetType().Name}"
+                        : $"Favicon download failed for {iconUrl}: {ex.Message}");
                 }
             }
         }

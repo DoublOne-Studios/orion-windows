@@ -1169,6 +1169,10 @@ namespace Orion
         /// </summary>
         public BrowserTab? ReopenClosedTab()
         {
+            // Recently closed tabs are the profile's regular tabs.
+            if (IsPrivate)
+                return null;
+
             List<OrionBackend.RecentlyClosedTab> closed = OrionBackend.GetRecentlyClosedTabs(_profileId);
             if (closed.Count == 0)
                 return null;
@@ -1183,7 +1187,9 @@ namespace Orion
         /// </summary>
         public BrowserTab? UndoCloseTab()
         {
-            if (ActiveGroup == null)
+            // A private group keeps no undo history, and falling back to the
+            // profile's recently closed tabs would open a regular tab here.
+            if (ActiveGroup == null || IsPrivate)
                 return null;
 
             TabGroup group = ActiveGroup.Model;
@@ -1243,7 +1249,7 @@ namespace Orion
         /// </summary>
         public void RedoCloseTab()
         {
-            if (ActiveGroup == null)
+            if (ActiveGroup == null || IsPrivate)
                 return;
 
             TabGroup group = ActiveGroup.Model;
@@ -1328,6 +1334,10 @@ namespace Orion
         /// <returns>The persisted tab group record for the detached group, or null if not found.</returns>
         public OrionBackend.PersistedTabGroup? DetachTabGroup(TabGroup group)
         {
+            // A private group has no database row to hand to a new window.
+            if (IsPrivate)
+                return null;
+
             TabGroupViewModel? vm = FindViewModel(group);
             if (vm == null)
                 return null;
