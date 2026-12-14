@@ -249,6 +249,17 @@ struct BrowserEntry
     bool closeInitiated = false;   // close came from our code, not the page
 };
 
+// Addresses visited in private views stay out of the log.
+static const wchar_t* logUrl(const BrowserEntry& entry, const std::wstring& url)
+{
+    return entry.isPrivate ? L"(private)" : url.c_str();
+}
+
+static const char* logUrl(const BrowserEntry& entry, const std::string& url)
+{
+    return entry.isPrivate ? "(private)" : url.c_str();
+}
+
 // ---------------------------------------------------------------------------
 // Tab snapshot capture — requests a screenshot of the current viewport via
 // the DevTools protocol (Page.captureScreenshot); the JPEG bytes are
@@ -655,7 +666,7 @@ public:
         if (g_shutting_down) return;
         std::wstring wurl = url.ToWString();
         orion::log_info("CEF: OnAddressChange — url='%ls' isMain=%d hasCb=%d",
-            wurl.c_str(), frame->IsMain() ? 1 : 0,
+            logUrl(*m_entry, wurl), frame->IsMain() ? 1 : 0,
             m_entry->callbacks.activeURLChanged ? 1 : 0);
         if (frame->IsMain() && m_entry->callbacks.activeURLChanged) {
             // Don't update the address bar with internal URLs.
@@ -861,7 +872,7 @@ public:
     {
         if (g_shutting_down) return true;
         orion::log_info("CEF: OnBeforePopup — target_url='%ls' disposition=%d isPopup=%d",
-            target_url.ToWString().c_str(), (int)target_disposition, popupFeatures.isPopup);
+            logUrl(*m_entry, target_url.ToWString()), (int)target_disposition, popupFeatures.isPopup);
 
         // No features → open as a new standalone tab or window (no opener
         // link), honoring the disposition Blink computed from the click's
@@ -996,7 +1007,7 @@ public:
             return false;
 
         orion::log_info("CEF: OnOpenURLFromTab — url='%ls' disposition=%d",
-            target_url.ToWString().c_str(), (int)target_disposition);
+            logUrl(*m_entry, target_url.ToWString()), (int)target_disposition);
         cb(m_entry->mainWindowHwnd, target_url.ToWString().c_str(), disposition);
         return true;
     }
@@ -1414,7 +1425,7 @@ static HWND createBrowserViewInternal(HWND parentHwnd, BrowserCallbacks callback
 {
     const char* url = (initialUrl && *initialUrl) ? initialUrl : "about:blank";
     orion::log_info("CEF: createBrowserView%s — parent=%p profileId=%lld initialUrl='%s'",
-        isPrivate ? " (private)" : "", parentHwnd, profileId, url);
+        isPrivate ? " (private)" : "", parentHwnd, profileId, isPrivate ? "(private)" : url);
 
     ensureCefInitialized(profileId);
     if (!g_cef_initialized) {
@@ -1615,8 +1626,9 @@ void cleanBrowserEngine()
 
 HRESULT loadURL(HWND hwnd, const std::string& url)
 {
-    orion::log_info("CEF: loadURL — hwnd=%p url='%s'", hwnd, url.c_str());
     auto it = g_browsers.find(hwnd);
+    orion::log_info("CEF: loadURL — hwnd=%p url='%s'", hwnd,
+        it != g_browsers.end() ? logUrl(*it->second, url) : url.c_str());
     if (it == g_browsers.end()) {
         orion::log_error("CEF: loadURL — hwnd not in g_browsers (size=%zu)", g_browsers.size());
         return E_HANDLE;

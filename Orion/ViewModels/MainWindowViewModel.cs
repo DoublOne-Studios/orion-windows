@@ -693,6 +693,19 @@ namespace Orion
         /// <returns>The ViewModel for the newly saved group.</returns>
         public TabGroupViewModel SaveUnsavedGroup(string name)
         {
+            // A private window's group stays in memory: saving would publish
+            // its live private tabs to every regular window of the profile.
+            if (IsPrivate)
+            {
+                TabGroupViewModel? privateVm = UnsavedTabGroup != null ? FindViewModel(UnsavedTabGroup) : ActiveGroup;
+                if (privateVm != null)
+                {
+                    privateVm.Model.Name = name;
+                    return privateVm;
+                }
+                return CreateTabGroup();
+            }
+
             if (UnsavedTabGroup == null)
                 return CreateTabGroup();
 
@@ -808,6 +821,15 @@ namespace Orion
         /// <returns>The newly created tab group.</returns>
         public TabGroupViewModel CreateTabGroup(bool forceEmpty = false)
         {
+            // New groups are saved groups shared with the profile's regular
+            // windows, so a private window never creates one: it keeps its
+            // single in-memory group.
+            if (IsPrivate)
+            {
+                OrionBackend.LogDebug("CreateTabGroup: not available in a private window");
+                return ActiveGroup ?? CreateTabGroupFromDb(tabGroupId: 0, name: "Private");
+            }
+
             string name = GenerateTabGroupName();
             long id = OrionBackend.CreateTabGroupEntry(_profileId,
                 isTabGroup: false, hasUiWindow: true);

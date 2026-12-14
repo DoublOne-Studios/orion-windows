@@ -104,6 +104,12 @@ namespace Orion
             ((MenuFlyoutItem)file.Items[^1]).Click += NewWindow_Click;
             var newPrivateWindowItem = new MenuFlyoutItem { Text = "New Private Window", KeyboardAcceleratorTextOverride = ShortcutText("NewPrivateWindow") };
             newPrivateWindowItem.Click += (_, _) => _ = MainWindow.OpenPrivateForProfile(ViewModel.ActiveProfile);
+            if (!OrionBackend.IsBlinkEngine)
+            {
+                // Private browsing needs Blink's in-memory request context; say
+                // so (a disabled item can't show a tooltip).
+                newPrivateWindowItem.Text = "New Private Window (Blink engine only)";
+            }
             file.Items.Add(OrionBackend.IsBlinkEngine ? newPrivateWindowItem : Disabled(newPrivateWindowItem));
             file.Items.Add(Disabled(new MenuFlyoutItem { Text = "New Focus Window", KeyboardAcceleratorTextOverride = "Ctrl+U" }));
             file.Items.Add(new MenuFlyoutSeparator());

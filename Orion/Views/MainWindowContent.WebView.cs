@@ -13,7 +13,13 @@ namespace Orion
         private const int MaxFaviconBytes = 512 * 1024;
         private static readonly byte[] s_pdfMagic = [(byte)'%', (byte)'P', (byte)'D', (byte)'F'];
 
-        private static readonly HttpClient s_faviconHttpClient = new(new HttpClientHandler { AutomaticDecompression = System.Net.DecompressionMethods.All })
+        // No cookie jar: icon fetches from private and regular windows share
+        // this client, and a cookie set for one must never reach the other.
+        private static readonly HttpClient s_faviconHttpClient = new(new HttpClientHandler
+        {
+            AutomaticDecompression = System.Net.DecompressionMethods.All,
+            UseCookies = false,
+        })
         {
             Timeout = TimeSpan.FromSeconds(10),
         };
@@ -405,13 +411,20 @@ namespace Orion
             if (iconUrls.Length == 0)
                 return;
 
-            LogDebug($"Favicon candidates for {pageUrl}: {iconUrls.Length} URLs");
-            foreach (string u in iconUrls)
-                LogDebug($"  candidate: {u} (score={ScoreFaviconUrl(u)})");
+            // Private windows keep visited addresses out of the log and the
+            // profile's favicon database; the icon is only shown in memory.
+            bool isPrivate = ViewModel.IsPrivate;
+            if (!isPrivate)
+            {
+                LogDebug($"Favicon candidates for {pageUrl}: {iconUrls.Length} URLs");
+                foreach (string u in iconUrls)
+                    LogDebug($"  candidate: {u} (score={ScoreFaviconUrl(u)})");
+            }
 
             Array.Sort(iconUrls, (a, b) => ScoreFaviconUrl(b).CompareTo(ScoreFaviconUrl(a)));
 
-            LogDebug($"  picking: {iconUrls[0]}");
+            if (!isPrivate)
+                LogDebug($"  picking: {iconUrls[0]}");
 
             foreach (string iconUrl in iconUrls)
             {
@@ -422,24 +435,25 @@ namespace Orion
                         continue;
                     if (data.Length >= 4 && data.AsSpan(0, 4).SequenceEqual(s_pdfMagic))
                     {
-                        LogDebug($"Favicon rejected (PDF): {iconUrl}");
+                        LogDebug($"Favicon rejected (PDF): {(isPrivate ? "(private)" : iconUrl)}");
                         continue;
                     }
                     Microsoft.UI.Xaml.Media.ImageSource? image =
                         await BrowserTab.CreateFaviconImageAsync(data, iconUrl);
                     if (image == null)
                     {
-                        LogDebug($"Favicon rejected (failed to decode): {iconUrl}");
+                        LogDebug($"Favicon rejected (failed to decode): {(isPrivate ? "(private)" : iconUrl)}");
                         continue;
                     }
-                    OrionBackend.SetFavicon(pageUrl, iconUrl, data);
+                    if (!isPrivate)
+                        OrionBackend.SetFavicon(pageUrl, iconUrl, data);
                     tab.FaviconImage = image;
                     UpdateFavoriteTileIcon(pageUrl, image);
                     return;
                 }
                 catch (Exception ex)
                 {
-                    LogDebug($"Favicon download failed for {iconUrl}: {ex.Message}");
+                    LogDebug($"Favicon download failed for {(isPrivate ? "(private)" : iconUrl)}: {ex.Message}");
                 }
             }
         }

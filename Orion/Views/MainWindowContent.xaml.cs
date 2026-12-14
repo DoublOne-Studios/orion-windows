@@ -89,6 +89,7 @@ namespace Orion
 
             // Wire up start page
             StartPageContent.IsPrivate = ViewModel.IsPrivate;
+            StartPageContent.SearchUrlTemplateProvider = ViewModel.GetSearchUrlTemplate;
             StartPageContent.NavigateRequested += (_, url) => NavigateToUrl(url);
             if (ViewModel.IsPrivate)
             {

@@ -92,6 +92,13 @@ namespace Orion
         public bool IsPrivate { get; set; }
 
         /// <summary>
+        /// The search URL template for the hosting window (its view model
+        /// resolves the private-window engine override). Null falls back to the
+        /// profile's default engine.
+        /// </summary>
+        public Func<string>? SearchUrlTemplateProvider { get; set; }
+
+        /// <summary>
         /// Re-reads favourites, recent pages and the reading list if the page is
         /// on screen (e.g. after history was cleared); a no-op otherwise, since
         /// the page refreshes itself whenever it is shown.
@@ -513,10 +520,19 @@ namespace Orion
                 return;
             e.Handled = true;
 
-            long profileId = OrionBackend.GetCurrentProfileId();
-            var engine = (SearchEngine)OrionBackend.GetIntSetting(profileId,
-                "settings::search::search_engine", "settings::search", "search_engine", (int)SearchEngine.kagi);
-            string url = MainWindowViewModel.NormalizeUrl(SearchTextBox.Text.Trim(), SearchEngines.Get(engine).UrlTemplate);
+            string template;
+            if (SearchUrlTemplateProvider != null)
+            {
+                template = SearchUrlTemplateProvider();
+            }
+            else
+            {
+                long profileId = OrionBackend.GetCurrentProfileId();
+                var engine = (SearchEngine)OrionBackend.GetIntSetting(profileId,
+                    "settings::search::search_engine", "settings::search", "search_engine", (int)SearchEngine.kagi);
+                template = SearchEngines.Get(engine).UrlTemplate;
+            }
+            string url = MainWindowViewModel.NormalizeUrl(SearchTextBox.Text.Trim(), template);
             SearchTextBox.Text = "";
             NavigateRequested?.Invoke(this, url);
         }
