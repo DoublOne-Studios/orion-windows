@@ -261,6 +261,11 @@ struct BrowserEntry
     bool closeInitiated = false;   // close came from our code, not the page
 };
 
+// Popups CEF has accepted (OnBeforePopup) but not yet registered in
+// g_browsers (OnAfterCreated). forgetMainWindow sweeps these too: an opener
+// can close in between.
+static std::vector<std::weak_ptr<BrowserEntry>> g_pending_popup_entries;
+
 // Addresses visited in private views stay out of the log.
 static const wchar_t* logUrl(const BrowserEntry& entry, const std::wstring& url)
 {
@@ -916,6 +921,7 @@ public:
         if (!result.parentHwnd) return true;
 
         auto popupEntry = std::make_shared<BrowserEntry>();
+        g_pending_popup_entries.push_back(popupEntry);
         popupEntry->callbacks = result.callbacks;
         popupEntry->popupParentHwnd = result.parentHwnd;
         popupEntry->isPrivate = m_entry->isPrivate;
@@ -955,6 +961,10 @@ public:
             applyUserAgentOverride(*m_entry);
 
         if (m_entry->popupParentHwnd) {
+            std::erase_if(g_pending_popup_entries, [this](const std::weak_ptr<BrowserEntry>& p) {
+                auto e = p.lock();
+                return !e || e == m_entry;
+            });
             HWND hwnd = browser->GetHost()->GetWindowHandle();
             g_browsers[hwnd] = m_entry;
             if (m_entry->isPrivate)
@@ -1542,6 +1552,25 @@ HWND createBrowserView(HWND parentHwnd, BrowserCallbacks callbacks, int64_t prof
 HWND createPrivateBrowserView(HWND parentHwnd, BrowserCallbacks callbacks, int64_t profileId, const char* initialUrl)
 {
     return createBrowserViewInternal(parentHwnd, callbacks, profileId, initialUrl, true);
+}
+
+void forgetMainWindow(HWND mainWindowHwnd)
+{
+    if (!mainWindowHwnd)
+        return;
+    for (auto& [hwnd, entry] : g_browsers) {
+        if (entry->popupParentHwnd && entry->mainWindowHwnd == mainWindowHwnd)
+            entry->mainWindowHwnd = nullptr;
+    }
+    // Also popups still being created (dropping any CEF abandoned).
+    std::erase_if(g_pending_popup_entries, [mainWindowHwnd](const std::weak_ptr<BrowserEntry>& p) {
+        auto e = p.lock();
+        if (!e)
+            return true;
+        if (e->mainWindowHwnd == mainWindowHwnd)
+            e->mainWindowHwnd = nullptr;
+        return false;
+    });
 }
 
 void setPrivateSessionOpen(bool open)

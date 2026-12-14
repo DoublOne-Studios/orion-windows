@@ -23,6 +23,7 @@ public:
         return ::createPrivateBrowserView(parentHwnd, callbacks, profileId, initialUrl);
     }
     void setPrivateSessionOpen(bool open) override { ::setPrivateSessionOpen(open); }
+    void forgetMainWindow(HWND mainWindowHwnd) override { ::forgetMainWindow(mainWindowHwnd); }
     void destroyBrowserView(HWND hwnd) override { ::destroyBrowserView(hwnd); }
     void cleanBrowserEngine() override { ::cleanBrowserEngine(); }
     HRESULT loadURL(HWND hwnd, const std::string& url) override { return ::loadURL(hwnd, url); }

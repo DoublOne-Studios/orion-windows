@@ -23,6 +23,9 @@ HWND createPrivateBrowserView(HWND parentHwnd, BrowserCallbacks callbacks, int64
 // Whether any private window is open. While false, the private session's
 // in-memory data is discarded once no private view (or popup) remains.
 void setPrivateSessionOpen(bool open);
+// A main window closed: popups that inherited its handle as their routing
+// target forget it, so a later window reusing the handle can't receive them.
+void forgetMainWindow(HWND mainWindowHwnd);
 void destroyBrowserView(HWND hwnd);
 void cleanBrowserEngine();
 

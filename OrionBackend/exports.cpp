@@ -878,6 +878,14 @@ extern "C" __declspec(dllexport) HWND CreatePrivateOrionWindowWithUrl(HWND paren
 // Called with true when a private window opens and false when the last one
 // closes; the private session's cookies, storage and cache are discarded once
 // no private window or private view (including a popup) remains.
+// Called when a main window closes: popups opened from it stop routing
+// links and new tabs to its handle, which Windows can reuse.
+extern "C" __declspec(dllexport) void ForgetMainWindow(HWND mainWindowHwnd)
+{
+    if (BrowserEngine* engine = orionLoadedEngine())
+        engine->forgetMainWindow(mainWindowHwnd);
+}
+
 extern "C" __declspec(dllexport) void SetPrivateSessionOpen(bool open)
 {
     if (BrowserEngine* engine = orionLoadedEngine())

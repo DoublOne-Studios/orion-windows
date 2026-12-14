@@ -248,6 +248,11 @@ HWND createPrivateBrowserView(HWND /*hwndParent*/, BrowserCallbacks /*callbacks*
     return nullptr;
 }
 
+void forgetMainWindow(HWND /*mainWindowHwnd*/)
+{
+    // WebKit popups don't inherit a main-window routing handle.
+}
+
 void setPrivateSessionOpen(bool /*open*/)
 {
     // No private views on WebKit yet, so there is no session to track.

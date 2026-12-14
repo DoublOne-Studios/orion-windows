@@ -171,6 +171,10 @@ namespace Orion
             // treating this as a mid-session close would discard the session.
             bool lastRegularWindow = !IsPrivate && !_allWindows.Any(w => !w.IsPrivate);
 
+            // Popups opened from this window must not route to its handle
+            // once Windows reuses it for another window.
+            OrionBackend.ForgetMainWindow(WinRT.Interop.WindowNative.GetWindowHandle(this));
+
             if (_isExiting || _allWindows.Count == 0 || lastRegularWindow)
             {
                 // Full app exit, last window, or last regular window —

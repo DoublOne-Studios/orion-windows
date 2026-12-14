@@ -443,6 +443,9 @@ namespace Orion
             public static extern void SetPrivateSessionOpen([MarshalAs(UnmanagedType.U1)] bool open);
 
             [DllImport(OrionDll)]
+            public static extern void ForgetMainWindow(Win32.HWND mainWindowHwnd);
+
+            [DllImport(OrionDll)]
             public static extern void SetCreatePopupCallback(CreatePopupCallback cb);
 
             [DllImport(OrionDll)]
@@ -1154,6 +1157,12 @@ namespace Orion
         /// private view (including a popup) remains.
         /// </summary>
         public static void SetPrivateSessionOpen(bool open) => Dll.SetPrivateSessionOpen(open);
+
+        /// <summary>
+        /// Tells the engine a main window closed, so popups opened from it stop
+        /// routing to its handle (Windows can reuse it for another window).
+        /// </summary>
+        public static void ForgetMainWindow(Win32.HWND mainWindowHwnd) => Dll.ForgetMainWindow(mainWindowHwnd);
 
         // Holds strong references so the GC doesn't collect the delegates
         // while native code still holds their function pointers.

@@ -535,7 +535,7 @@ namespace Orion
             bool locationBar = wantLocationBar != 0;
 
             var popup = new PopupWindow(w, h, locationBar);
-            popup.Content_.OriginatingMainHwnd = originatingHwnd;
+            popup.Content_.OriginatingWindow = FindMainWindowByHwnd(originatingHwnd);
             popup.Content_.IsPrivate = isPrivate;
             popup.Closed += (_, _) => popup.Content_.Cleanup();
             popup.Activate();
@@ -632,12 +632,24 @@ namespace Orion
         }
 
         /// <summary>
-        /// Opens a URL in the MainWindow identified by originatingHwnd —
-        /// popup windows route their context-menu link items through this.
-        /// The window must match <paramref name="isPrivate"/>.
+        /// Opens a URL in the popup's opener window — popup windows route
+        /// their context-menu link items through this. The window must still
+        /// be open and match <paramref name="isPrivate"/>.
         /// </summary>
-        internal void OpenUrlFrom(Win32.HWND originatingHwnd, string url, OrionBackend.OpenDisposition disposition,
-            bool isPrivate) =>
-            OnOpenURL(originatingHwnd, url, (int)disposition, isPrivate ? (sbyte)1 : (sbyte)0);
+        internal void OpenUrlFrom(MainWindowContent? originatingWindow, string url, OrionBackend.OpenDisposition disposition,
+            bool isPrivate)
+        {
+            if (originatingWindow == null || !MainWindow.AllWindows.Any(w => w.MainWindowContent == originatingWindow))
+            {
+                LogWarning("OpenUrlFrom: the popup's opener window has closed");
+                return;
+            }
+            if (originatingWindow.ViewModel.IsPrivate != isPrivate)
+            {
+                LogWarning("OpenUrlFrom: refused — opener window mode does not match");
+                return;
+            }
+            originatingWindow.OpenLink(url, disposition);
+        }
     }
 }
