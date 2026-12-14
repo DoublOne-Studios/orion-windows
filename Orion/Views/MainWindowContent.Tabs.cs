@@ -185,7 +185,7 @@ namespace Orion
 
         /// <summary>
         /// Writes the current active tab's title to the parent Window's title bar.
-        /// Falls back to "Orion Browser" when no active tab or no title yet.
+        /// Falls back to "DoublOne Orion Browser" when no active tab or no title yet.
         /// </summary>
         private void UpdateWindowTitle()
         {
@@ -193,8 +193,8 @@ namespace Orion
                 return;
             string? title = ViewModel.ActiveTab?.Title;
             ParentWindow.Title = string.IsNullOrEmpty(title)
-                ? "Orion Browser"
-                : $"{title} — Orion Browser";
+                ? "DoublOne Orion Browser"
+                : $"{title} — DoublOne Orion Browser";
         }
 
         /// <summary>
