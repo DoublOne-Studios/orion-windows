@@ -1062,6 +1062,16 @@ namespace Orion
             bool onlyPinnedRemain = group.Tabs.Count > 0 && group.Tabs.All(t => t.IsPinned);
             bool noTabsRemain = group.Tabs.Count == 0;
 
+            // "Close Pinned Tab" removes the pin only: it must not delete the
+            // space or close the window as a last-tab close would. Keep the
+            // space usable with a fresh tab if the pin was all it had.
+            if (tab.IsPinned && force)
+            {
+                if (noTabsRemain)
+                    _ = CreateNewTab();
+                return false;
+            }
+
             if (noTabsRemain || onlyPinnedRemain)
             {
                 bool closeWindow = OrionBackend.GetBoolSetting(_profileId,

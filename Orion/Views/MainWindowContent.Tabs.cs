@@ -351,12 +351,12 @@ namespace Orion
                 OrionBackend.UpdateTabUri(target.Id, target.Url);
                 OrionBackend.UpdateTabName(target.Id, target.Title);
             }
-            if (target == ViewModel.ActiveTab)
-            {
-                NavigateToUrl(BrowserTab.StartPageUrl);
-                return;
-            }
+            // Park the native view on about:blank (selected or not): the old
+            // page, left loaded behind the Start Page, could otherwise report
+            // a new title or URL and overwrite the reset.
             ViewModel.FindTabViewModel(target)?.NativeWebView?.LoadUrl("about:blank");
+            if (target == ViewModel.ActiveTab)
+                NavigateToUrl(BrowserTab.StartPageUrl);
         }
 
         private void VerticalTabClose_Click(object sender, RoutedEventArgs e)
