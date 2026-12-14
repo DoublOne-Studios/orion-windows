@@ -421,14 +421,15 @@ void setDefaultUserAgent(const wchar_t* userAgent)
     setWebKitDefaultUserAgent(userAgent ? userAgent : L"");
 }
 
-void startDownload(const char* url)
+bool startDownload(const char* url)
 {
     for (auto& [hwnd, window] : temp_browserWindows) {
         auto* wkbw = static_cast<WebKitBrowserWindow*>(window.get());
         auto wkUrl = adoptWK(WKURLCreateWithUTF8CString(url));
         WKPageLoadURL(wkbw->pageRef(), wkUrl.get());
-        return;
+        return true;
     }
+    return false;
 }
 
 void setUseDarkAppearance(bool useDarkAppearance)

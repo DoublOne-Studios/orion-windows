@@ -53,7 +53,8 @@ public:
     // reaches the CreatePopupCallback gate. No-op on WebKit (no native
     // blocker).
     virtual void setNativePopupBlocking(bool enabled) = 0;
-    virtual void startDownload(const char* url) = 0;
+    // Returns false when no browser could start the download.
+    virtual bool startDownload(const char* url) = 0;
     // Asks the page to leave HTML5 element fullscreen (UI-initiated exit,
     // e.g. F11 or tab switch). The engine confirms via
     // elementFullscreenChanged(false).

@@ -40,7 +40,7 @@ public:
     void setMinimumFontSize(int32_t size) override { ::setMinimumFontSize(size); }
     void setJavaScriptEnabled(bool enabled) override { ::setJavaScriptEnabled(enabled); }
     void setNativePopupBlocking(bool enabled) override { ::setNativePopupBlocking(enabled); }
-    void startDownload(const char* url) override { ::startDownload(url); }
+    bool startDownload(const char* url) override { return ::startDownload(url); }
     void requestExitElementFullscreen(HWND hwnd) override { ::requestExitElementFullscreen(hwnd); }
     void executeContextMenuCommand(HWND hwnd, WebContextMenuCommand command, const char* arg, int32_t x, int32_t y) override
     {

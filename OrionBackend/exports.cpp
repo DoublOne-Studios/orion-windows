@@ -3179,9 +3179,12 @@ bool bridgeCancelDownload(int64_t downloadId)
     return true;
 }
 
+static void retirePendingRestart(int64_t downloadId);
+
 extern "C" __declspec(dllexport) void CancelDownload(int64_t downloadId)
 {
     bridgeCancelDownload(downloadId);
+    retirePendingRestart(downloadId);
 
     if (!g_core_api || downloadId == 0) return;
     orion::UpdateDownloadQuery q;
@@ -3196,6 +3199,15 @@ static std::unordered_map<std::string, PendingRestart> g_pending_restarts;
 bool bridgeHasPendingRestart(const std::string& url)
 {
     return g_pending_restarts.count(url) > 0;
+}
+
+// Drops a restart that no download has claimed yet (cancelled or deleted
+// before the engine's download callback), so a later download of the same
+// URL can't inherit its record and destination.
+static void retirePendingRestart(int64_t downloadId)
+{
+    std::erase_if(g_pending_restarts,
+        [downloadId](const auto& kv) { return kv.second.downloadId == downloadId; });
 }
 
 PendingRestart bridgeConsumePendingRestart(const std::string& url)
@@ -3228,6 +3240,16 @@ extern "C" __declspec(dllexport) void RestartDownload(int64_t downloadId)
     if (downloads.empty() || downloads[0].origin_uri.empty()) return;
     auto& dto = downloads[0];
 
+    // Register pending restart so the engine download flow reuses this
+    // entry. The engine's download callback runs later, so registering
+    // before starting is safe; if nothing could start the download (e.g.
+    // only private windows are open), retire it and leave the record as is.
+    g_pending_restarts[dto.origin_uri] = { downloadId, dto.path };
+    if (!engine->startDownload(dto.origin_uri.c_str())) {
+        g_pending_restarts.erase(dto.origin_uri);
+        return;
+    }
+
     // Reset the DB entry to downloading state
     orion::UpdateDownloadQuery q;
     q.id = orion::DownloadId(downloadId);
@@ -3236,11 +3258,6 @@ extern "C" __declspec(dllexport) void RestartDownload(int64_t downloadId)
     q.update_current_size = true;
     q.current_size = 0;
     g_core_api->update_downloads({q}, [](orion::Error) {});
-
-    // Register pending restart so the engine download flow reuses this entry
-    g_pending_restarts[dto.origin_uri] = { downloadId, dto.path };
-
-    engine->startDownload(dto.origin_uri.c_str());
 }
 
 extern "C" __declspec(dllexport) void SetDownloadCallbacks(
@@ -3353,8 +3370,10 @@ extern "C" __declspec(dllexport) void DeleteDownloads(const int64_t* ids, int co
 {
     if (!g_core_api || !ids || count <= 0) return;
     orion::DeleteDownloadsQuery query;
-    for (int i = 0; i < count; i++)
+    for (int i = 0; i < count; i++) {
         query.ids.push_back(orion::DownloadId(ids[i]));
+        retirePendingRestart(ids[i]);
+    }
     g_core_api->delete_downloads(query, [](orion::DeleteDownloadsReply) {});
 }
 

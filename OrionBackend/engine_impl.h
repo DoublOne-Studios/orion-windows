@@ -27,7 +27,8 @@ void destroyBrowserView(HWND hwnd);
 void cleanBrowserEngine();
 
 HRESULT loadURL(HWND hwnd, const std::string& url);
-void startDownload(const char* url);
+// Returns false when no browser could start the download.
+bool startDownload(const char* url);
 // Asks the page to leave HTML5 element fullscreen (UI-initiated exit, e.g.
 // F11 or tab switch). The engine confirms via elementFullscreenChanged(false).
 void requestExitElementFullscreen(HWND hwnd);

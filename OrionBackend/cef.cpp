@@ -1808,7 +1808,7 @@ void setDefaultUserAgent(const wchar_t* userAgent)
                            "takes effect on next launch");
 }
 
-void startDownload(const char* url)
+bool startDownload(const char* url)
 {
     // A restart belongs to the profile's regular session: never issue it
     // through a private browser (wrong cookies, and the response would be
@@ -1816,10 +1816,11 @@ void startDownload(const char* url)
     for (auto& [hwnd, entry] : g_browsers) {
         if (entry->browser && !entry->isPrivate) {
             entry->browser->GetHost()->StartDownload(url);
-            return;
+            return true;
         }
     }
     orion::log_warning("CEF: startDownload — no regular browser to download through");
+    return false;
 }
 
 void setUseDarkAppearance(bool useDarkAppearance)
