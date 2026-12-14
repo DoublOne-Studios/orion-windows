@@ -498,8 +498,11 @@ namespace Orion
                 {
                     OrionBackend.LogInfo(
                         $"OnCreatePopup: blocked pop-up without user gesture to '{logTarget}'");
+                    // The banner shows the target and can open it: only in a
+                    // window of the opener's mode (the handle can be stale).
                     if (EnginePreferences.PopupWindowsMode == 3
-                        && FindMainWindowByHwnd(originatingHwnd) is { } blockedContent)
+                        && FindMainWindowByHwnd(originatingHwnd) is { } blockedContent
+                        && blockedContent.ViewModel.IsPrivate == (isPrivate != 0))
                     {
                         // Called from inside an engine callback — defer the
                         // banner UI to the next dispatcher tick.
