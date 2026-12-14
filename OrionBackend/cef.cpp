@@ -1099,8 +1099,11 @@ public:
                           const CefString& suggested_name,
                           CefRefPtr<CefBeforeDownloadCallback> callback) override
     {
-        auto originUrl = download_item->GetOriginalUrl().ToString();
-        auto restart = bridgeConsumePendingRestart(originUrl);
+        // Pending restarts are regular downloads, matched by URL only: a
+        // private download of the same URL must not claim one.
+        PendingRestart restart{};
+        if (!m_entry->isPrivate)
+            restart = bridgeConsumePendingRestart(download_item->GetOriginalUrl().ToString());
         if (restart.downloadId > 0) {
             m_cefDownloadMap[download_item->GetId()] = restart.downloadId;
             callback->Continue(widen(restart.filePath), false);
@@ -1795,12 +1798,16 @@ void setDefaultUserAgent(const wchar_t* userAgent)
 
 void startDownload(const char* url)
 {
+    // A restart belongs to the profile's regular session: never issue it
+    // through a private browser (wrong cookies, and the response would be
+    // tied to the regular download record).
     for (auto& [hwnd, entry] : g_browsers) {
-        if (entry->browser) {
+        if (entry->browser && !entry->isPrivate) {
             entry->browser->GetHost()->StartDownload(url);
             return;
         }
     }
+    orion::log_warning("CEF: startDownload — no regular browser to download through");
 }
 
 void setUseDarkAppearance(bool useDarkAppearance)
