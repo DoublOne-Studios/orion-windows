@@ -43,32 +43,54 @@ namespace Orion
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                 "Orion", $"space_styles_{profileId}.json");
 
+        /// <summary>The current profile's styles, for display; defaults while the file can't be read.</summary>
         private static SpaceStyleStore LoadStore()
+        {
+            _ = TryLoadStore(out SpaceStyleStore store);
+            return store;
+        }
+
+        /// <summary>
+        /// Loads the current profile's styles. False when the file exists but
+        /// could not be read (locked, access denied, I/O error): the defaults
+        /// returned then are not cached, so the next call reads again, and
+        /// writers must not use them as a baseline, which would replace every
+        /// saved choice. A missing file or unparseable JSON is a real (empty)
+        /// baseline.
+        /// </summary>
+        private static bool TryLoadStore(out SpaceStyleStore store)
         {
             long profileId = CurrentProfileId();
             if (_storesByProfile.TryGetValue(profileId, out SpaceStyleStore? cached))
-                return cached;
+            {
+                store = cached;
+                return true;
+            }
 
             SpaceStyleStore? loaded = null;
             try
             {
                 string path = StorePathForProfile(profileId);
                 if (File.Exists(path))
-                {
-                    string json = File.ReadAllText(path);
-                    loaded = JsonSerializer.Deserialize<SpaceStyleStore>(json);
-                }
+                    loaded = JsonSerializer.Deserialize<SpaceStyleStore>(File.ReadAllText(path));
             }
-            catch
+            catch (JsonException)
             {
-                // Ignore corrupt/unreadable preference file and fall back to defaults.
+                // Corrupt file: nothing recoverable, start from defaults.
+            }
+            catch (Exception)
+            {
+                // Locked, access denied, I/O error: possibly transient.
+                store = new SpaceStyleStore();
+                return false;
             }
 
             loaded ??= new SpaceStyleStore();
             loaded.Colors ??= [];
             loaded.Emojis ??= [];
             _storesByProfile[profileId] = loaded;
-            return loaded;
+            store = loaded;
+            return true;
         }
 
         private static bool SaveStore(long profileId, SpaceStyleStore store)
@@ -100,7 +122,9 @@ namespace Orion
         private static bool MutateStore(long notifyGroupId, Func<SpaceStyleStore, bool> mutator)
         {
             long profileId = CurrentProfileId();
-            SpaceStyleStore current = LoadStore();
+            // Never write from defaults standing in for an unreadable file.
+            if (!TryLoadStore(out SpaceStyleStore current))
+                return false;
             var candidate = new SpaceStyleStore
             {
                 Colors = new Dictionary<long, int>(current.Colors),
