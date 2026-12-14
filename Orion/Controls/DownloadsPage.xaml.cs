@@ -268,7 +268,7 @@ namespace Orion
             {
                 // Restarts run in the regular session, never a private one.
                 _ = await PopupDialog.ShowMessageAsync(this, "Can't restart download",
-                    "Open a regular (non-private) window, then try again.");
+                    "Open a web page in a regular (non-private) window, then try again.");
             }
         }
 

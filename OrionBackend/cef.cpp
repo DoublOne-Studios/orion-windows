@@ -918,6 +918,11 @@ public:
         popupEntry->callbacks = result.callbacks;
         popupEntry->popupParentHwnd = result.parentHwnd;
         popupEntry->isPrivate = m_entry->isPrivate;
+        // Inherit the opener's profile (download folder and settings) and its
+        // main window, so the popup's own link and popup requests route to
+        // that window, through any depth of nested popups.
+        popupEntry->profileId = m_entry->profileId;
+        popupEntry->mainWindowHwnd = m_entry->mainWindowHwnd;
 
         windowInfo.SetAsChild(result.parentHwnd, CefRect(0, 0, 800, 600));
         client = new OrionCefClient(popupEntry);
