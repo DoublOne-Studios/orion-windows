@@ -483,8 +483,11 @@ namespace Orion
         {
             try
             {
+                // Addresses from private windows stay out of the log.
+                string logTarget = FindMainWindowByHwnd(originatingHwnd)?.ViewModel.IsPrivate == true
+                    ? "(private)" : targetUrl;
                 LogDebug($"OnCreatePopup: wantsPopup={wantsPopup} userGesture={userGesture} " +
-                         $"targetUrl='{targetUrl}' size={requestedWidth}x{requestedHeight} " +
+                         $"targetUrl='{logTarget}' size={requestedWidth}x{requestedHeight} " +
                          $"originating={originatingHwnd}");
 
                 // Pop-up blocking (Allow=1, Block=2, BlockAndNotify=3): like
@@ -494,7 +497,7 @@ namespace Orion
                 if (userGesture == 0 && EnginePreferences.PopupWindowsMode is 2 or 3)
                 {
                     OrionBackend.LogInfo(
-                        $"OnCreatePopup: blocked pop-up without user gesture to '{targetUrl}'");
+                        $"OnCreatePopup: blocked pop-up without user gesture to '{logTarget}'");
                     if (EnginePreferences.PopupWindowsMode == 3
                         && FindMainWindowByHwnd(originatingHwnd) is { } blockedContent)
                     {

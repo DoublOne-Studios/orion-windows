@@ -823,6 +823,16 @@ namespace Orion
 
         private async void RestoreSnapshot_Click(object sender, RoutedEventArgs e)
         {
+            if (ViewModel.IsPrivate)
+            {
+                await PopupDialog.ShowConfirmAsync(this,
+                    "Restore Snapshot",
+                    "Snapshots restore your regular tabs. Restore one from a regular window.",
+                    confirmButton: "OK",
+                    cancelButton: "");
+                return;
+            }
+
             long timestamp = OrionBackend.GetLastSnapshotTimestamp(ViewModel.ActiveProfileId);
             if (timestamp == 0)
             {

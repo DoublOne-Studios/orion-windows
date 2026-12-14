@@ -1044,7 +1044,7 @@ public:
                 int64_t requestId = g_nextAuthRequestId++;
                 g_pendingAuthRequests[requestId] = { callback, browserId };
                 orion::log_info("CEF: auth challenge from %ls:%d (proxy=%d) — request %lld",
-                    host.c_str(), port, isProxy ? 1 : 0, (long long)requestId);
+                    logUrl(*entry, host), port, isProxy ? 1 : 0, (long long)requestId);
                 entry->callbacks.authCredentialsRequested(
                     host.c_str(), port, isProxy ? 1 : 0, realm.c_str(), requestId);
             },

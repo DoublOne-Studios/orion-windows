@@ -502,9 +502,13 @@ namespace Orion
         public partial TabGroup? UnsavedTabGroup { get; private set; }
 
         /// <summary>
-        /// Saved tab groups shared across all windows.
+        /// Saved tab groups shared across all windows. A private window gets
+        /// its own empty list: switching to, or duplicating, a profile-wide
+        /// group from it would mix private tabs into regular windows.
         /// </summary>
-        public ObservableCollection<TabGroup> SavedTabGroups => SharedSavedGroupsForProfile;
+        public ObservableCollection<TabGroup> SavedTabGroups => IsPrivate ? _privateSavedGroups : SharedSavedGroupsForProfile;
+
+        private readonly ObservableCollection<TabGroup> _privateSavedGroups = [];
 
         /// <summary>
         /// Finds the ViewModel wrapper for a given TabGroup model.
@@ -765,8 +769,15 @@ namespace Orion
         /// </summary>
         /// <param name="source">The group to duplicate.</param>
         /// <returns>The ViewModel for the new duplicated group.</returns>
-        public TabGroupViewModel DuplicateTabGroup(TabGroup source)
+        public TabGroupViewModel? DuplicateTabGroup(TabGroup source)
         {
+            // The copy is a persisted group shared with regular windows.
+            if (IsPrivate)
+            {
+                OrionBackend.LogDebug("DuplicateTabGroup: not available in a private window");
+                return null;
+            }
+
             string name = $"{source.Name} Copy";
             long newId = OrionBackend.CreateTabGroupEntry(_profileId,
                 isTabGroup: false, hasUiWindow: true);
@@ -1115,7 +1126,10 @@ namespace Orion
             foreach (BrowserTab t in toClose)
             {
                 group.RemoveTab(t);
-                _ = _tabViewModels.Remove(t);
+                // Dispose, not just forget: an undisposed private view keeps
+                // the private session (cookies, storage) alive for the next
+                // private window.
+                DisposeTabViewModel(t);
             }
             if (dbIds.Length > 0)
                 OrionBackend.DeleteTabs(dbIds);
@@ -1144,7 +1158,7 @@ namespace Orion
             foreach (BrowserTab t in toClose)
             {
                 ActiveGroup.Model.RemoveTab(t);
-                _ = _tabViewModels.Remove(t);
+                DisposeTabViewModel(t);
             }
             if (dbIds.Length > 0)
                 OrionBackend.DeleteTabs(dbIds);
@@ -1559,6 +1573,11 @@ namespace Orion
 
         internal void RestoreFromSnapshot()
         {
+            // Restored tabs are persisted tabs; in a private window their
+            // navigation would be written back to the profile.
+            if (IsPrivate)
+                return;
+
             DestroyAllWebViews();
 
             // Clear UI state without touching the DB (restore already replaced it)

@@ -392,7 +392,7 @@ namespace Orion
                 total += read;
             if (total > MaxFaviconBytes)
             {
-                LogDebug($"Favicon too large (>{MaxFaviconBytes} bytes): {iconUrl}");
+                LogDebug($"Favicon too large (>{MaxFaviconBytes} bytes): {(ViewModel.IsPrivate ? "(private)" : iconUrl)}");
                 return null;
             }
             if (total == 0)

@@ -162,9 +162,15 @@ namespace Orion
 
             _ = _allWindows.Remove(this);
 
-            if (_isExiting || _allWindows.Count == 0)
+            // The last regular window keeps its tabs for session restore even
+            // while private windows stay open: those are never restored, so
+            // treating this as a mid-session close would discard the session.
+            bool lastRegularWindow = !IsPrivate && !_allWindows.Any(w => !w.IsPrivate);
+
+            if (_isExiting || _allWindows.Count == 0 || lastRegularWindow)
             {
-                // Full app exit or last window — preserve session for restore.
+                // Full app exit, last window, or last regular window —
+                // preserve session for restore.
                 MainContent.Cleanup();
             }
             else
