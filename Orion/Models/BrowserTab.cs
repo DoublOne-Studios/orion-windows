@@ -262,7 +262,20 @@ namespace Orion
         {
             if (Id != 0 && GroupId != 0)
                 OrionBackend.UpdateTabPinned(Id, GroupId, newValue);
+            if (oldValue && !newValue && Id != 0)
+                Unpinned?.Invoke(this);
         }
+
+        /// <summary>
+        /// Raised when a saved tab is unpinned. Restored pinned tabs have one
+        /// copy per group and window, all sharing the saved ID; unpinning one
+        /// moves the saved row into that copy's group, so the other copies
+        /// must go (MainWindowViewModel reconciles them).
+        /// </summary>
+        internal static event Action<BrowserTab>? Unpinned;
+
+        /// <summary>Clears <see cref="Unpinned"/> subscribers between unit tests.</summary>
+        internal static void ResetUnpinnedSubscribers() => Unpinned = null;
 
         public BrowserTab()
         {

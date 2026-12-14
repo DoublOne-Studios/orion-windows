@@ -86,6 +86,11 @@ namespace Orion
             webView.ActiveURLChanged += url =>
             {
                 if (tab.IsCrashed) return;
+                // A tab showing an internal page (orion://) parks its native
+                // view on about:blank; that load must not replace the tab's
+                // URL, or the tab would reopen on a blank page.
+                if (url == "about:blank" && tab.Url.StartsWith("orion://", StringComparison.Ordinal))
+                    return;
                 tab.Url = url;
                 AutofillPicker.Close();
                 CloseWebContextMenu();

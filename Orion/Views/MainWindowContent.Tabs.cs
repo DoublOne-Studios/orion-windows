@@ -349,6 +349,13 @@ namespace Orion
             }
             target.Url = BrowserTab.StartPageUrl;
             target.Title = MainWindowViewModel.InternalPageTitle(BrowserTab.StartPageUrl) ?? "New tab";
+            // The model URL is not saved on change; persist it so the tab
+            // reopens on the Start Page after a restart.
+            if (target.Id != 0)
+            {
+                OrionBackend.UpdateTabUri(target.Id, target.Url);
+                OrionBackend.UpdateTabName(target.Id, target.Title);
+            }
             ViewModel.FindTabViewModel(target)?.NativeWebView?.LoadUrl("about:blank");
         }
 

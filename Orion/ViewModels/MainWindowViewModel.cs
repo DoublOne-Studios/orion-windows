@@ -84,6 +84,7 @@ namespace Orion
         {
             _sharedSavedGroupsByProfile.Clear();
             SharedPinnedTabDeleted = null;
+            BrowserTab.ResetUnpinnedSubscribers();
         }
 
         /// <summary>
@@ -251,7 +252,18 @@ namespace Orion
             // React when other windows add/remove shared saved groups or delete shared pins.
             SharedSavedGroupsForProfile.CollectionChanged += OnSharedSavedGroupsChanged;
             SharedPinnedTabDeleted += OnSharedPinnedTabDeleted;
+            BrowserTab.Unpinned += OnTabUnpinned;
         }
+
+        /// <summary>
+        /// A copy of a shared pinned tab was unpinned (in this or another
+        /// window): its saved row now belongs to that copy's group, so the
+        /// remaining pinned copies are stale. Removing them keeps a stale copy
+        /// from later deleting the row ("Close Pinned Tab") behind the back of
+        /// the window that unpinned it. The unpinned copy itself is unaffected:
+        /// reconciliation only touches copies that are still pinned.
+        /// </summary>
+        private void OnTabUnpinned(BrowserTab tab) => OnSharedPinnedTabDeleted(_profileId, tab.Id);
 
         private void OnSharedPinnedTabDeleted(long profileId, long deletedTabId)
         {
@@ -282,8 +294,19 @@ namespace Orion
                     }
                     DisposeTabViewModel(copy);
                 }
-                if (matches.Length > 0 && groupVm.ActiveTab == null)
+                if (matches.Length == 0)
+                    continue;
+
+                // RemoveTab picks a replacement only when one exists, so the
+                // selection can still point at the removed copy.
+                if (groupVm.ActiveTab is not { } active || !groupVm.Model.TabExists(active))
                     groupVm.ActiveTab = groupVm.Model.FlattenedTabs.FirstOrDefault();
+
+                // Never leave the shown space without tabs: the initiating
+                // window's last-tab policy (close the window) does not apply
+                // to a peer that lost a tab it did not close.
+                if (groupVm.ActiveTab == null && groupVm == ActiveGroup)
+                    _ = CreateNewTab(ResolveNewWindowUrl());
             }
         }
 
@@ -1561,7 +1584,9 @@ namespace Orion
             TabGroups.Clear();
             ActiveGroup = null;
             UnsavedTabGroup = null;
-            ResetSharedState();
+            // Not ResetSharedState(): that also drops every other window's
+            // pin subscriptions, which must survive this window's restore.
+            _sharedSavedGroupsByProfile.Clear();
 
             var groups = OrionBackend.GetTabGroups(_profileId)
                 .Where(g => g.HasUiWindow).ToList();
@@ -1570,11 +1595,13 @@ namespace Orion
             LoadSavedTabGroups();
             SharedSavedGroupsForProfile.CollectionChanged += OnSharedSavedGroupsChanged;
             SharedPinnedTabDeleted += OnSharedPinnedTabDeleted;
+            BrowserTab.Unpinned += OnTabUnpinned;
         }
 
         internal void DestroyAllWebViews()
         {
             SharedPinnedTabDeleted -= OnSharedPinnedTabDeleted;
+            BrowserTab.Unpinned -= OnTabUnpinned;
             foreach (BrowserTabViewModel vm in _tabViewModels.Values)
             {
                 vm.NativeWebView?.Dispose();
