@@ -37,7 +37,7 @@ import sys
 from pathlib import Path
 
 PACK_ID = "one.doubl.orionbrowser"
-PACK_TITLE = "Orion Browser"
+PACK_TITLE = "DoublOne Orion Browser"
 PACK_AUTHORS = "DoublOne Studios"
 REPO_URL = "https://github.com/DoublOne-Studios/orion-windows"
 CHANNEL = "win"
@@ -59,7 +59,9 @@ OUT_DIR = ROOT / "publish" / "velopack"
 
 
 def run(cmd: list[str], **kw) -> None:
-    print(">", " ".join(cmd), flush=True)
+    # Never echo a secret: the value after --token is masked in the log line.
+    shown = ["***" if i > 0 and cmd[i - 1] == "--token" else arg for i, arg in enumerate(cmd)]
+    print(">", " ".join(shown), flush=True)
     subprocess.run(cmd, check=True, **kw)
 
 
