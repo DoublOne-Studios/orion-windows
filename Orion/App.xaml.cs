@@ -477,17 +477,15 @@ namespace Orion
             int requestedWidth, int requestedHeight,
             int requestedX, int requestedY,
             sbyte wantLocationBar, sbyte wantResizable,
-            sbyte wantsPopup, sbyte userGesture,
+            sbyte wantsPopup, sbyte userGesture, sbyte isPrivate,
             Win32.HWND originatingHwnd,
             string targetUrl)
         {
             try
             {
-                // Addresses from private windows stay out of the log. A popup
-                // opened from a popup has no originating main window, so log
-                // the address only when the opener is a known regular window.
-                string logTarget = FindMainWindowByHwnd(originatingHwnd) is { ViewModel.IsPrivate: false }
-                    ? targetUrl : "(private or unknown opener)";
+                // Addresses from private views (windows and popups) stay out
+                // of the log.
+                string logTarget = isPrivate != 0 ? "(private)" : targetUrl;
                 LogDebug($"OnCreatePopup: wantsPopup={wantsPopup} userGesture={userGesture} " +
                          $"targetUrl='{logTarget}' size={requestedWidth}x{requestedHeight} " +
                          $"originating={originatingHwnd}");
@@ -516,7 +514,7 @@ namespace Orion
                 if (wantsPopup == 0)
                     return CreateNewTabResult(originatingHwnd);
 
-                return CreatePopupResult(requestedWidth, requestedHeight, wantLocationBar, originatingHwnd);
+                return CreatePopupResult(requestedWidth, requestedHeight, wantLocationBar, originatingHwnd, isPrivate != 0);
             }
             catch (Exception ex)
             {
@@ -526,7 +524,8 @@ namespace Orion
         }
 
         private OrionBackend.PopupCreateResult CreatePopupResult(
-            int requestedWidth, int requestedHeight, sbyte wantLocationBar, Win32.HWND originatingHwnd)
+            int requestedWidth, int requestedHeight, sbyte wantLocationBar, Win32.HWND originatingHwnd,
+            bool isPrivate)
         {
             int w = requestedWidth > 0 ? requestedWidth : 800;
             int h = requestedHeight > 0 ? requestedHeight : 600;
@@ -534,6 +533,7 @@ namespace Orion
 
             var popup = new PopupWindow(w, h, locationBar);
             popup.Content_.OriginatingMainHwnd = originatingHwnd;
+            popup.Content_.IsPrivate = isPrivate;
             popup.Closed += (_, _) => popup.Content_.Cleanup();
             popup.Activate();
 

@@ -1788,7 +1788,7 @@ WKPageRef WebKitBrowserWindow::createNewPage(WKPageRef, WKPageConfigurationRef p
     PopupCreateResult result = createCb(
         width, height, x, y,
         wantLocationBar, wantResizable,
-        wantsPopup, userGesture, originatingHwnd,
+        wantsPopup, userGesture, /*isPrivate*/ 0, originatingHwnd,
         createString(targetUrl.get()).c_str());
 
     if (!result.parentHwnd)

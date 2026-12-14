@@ -333,7 +333,7 @@ namespace Orion
             int requestedWidth, int requestedHeight,
             int requestedX, int requestedY,
             sbyte wantLocationBar, sbyte wantResizable,
-            sbyte wantsPopup, sbyte userGesture,
+            sbyte wantsPopup, sbyte userGesture, sbyte isPrivate,
             Win32.HWND originatingHwnd,
             [MarshalAs(UnmanagedType.LPWStr)] string targetUrl);
 

@@ -3201,13 +3201,24 @@ bool bridgeHasPendingRestart(const std::string& url)
     return g_pending_restarts.count(url) > 0;
 }
 
-// Drops a restart that no download has claimed yet (cancelled or deleted
-// before the engine's download callback), so a later download of the same
-// URL can't inherit its record and destination.
+// When an unclaimed restart was cancelled, keyed by download ID. A cancelled
+// restart whose request never arrives must not abort a later, unrelated
+// download of the same URL, so the mark expires.
+static std::unordered_map<int64_t, std::chrono::steady_clock::time_point> g_cancelled_restart_times;
+static constexpr auto kCancelledRestartLifetime = std::chrono::minutes(1);
+
+// Marks a restart that no download has claimed yet (cancelled or deleted
+// before the engine's download callback) as cancelled: its request is still
+// in flight, and the engine aborts it when it arrives rather than recording
+// a new download.
 static void retirePendingRestart(int64_t downloadId)
 {
-    std::erase_if(g_pending_restarts,
-        [downloadId](const auto& kv) { return kv.second.downloadId == downloadId; });
+    for (auto& [url, restart] : g_pending_restarts) {
+        if (restart.downloadId == downloadId && !restart.cancelled) {
+            restart.cancelled = true;
+            g_cancelled_restart_times[downloadId] = std::chrono::steady_clock::now();
+        }
+    }
 }
 
 PendingRestart bridgeConsumePendingRestart(const std::string& url)
@@ -3217,6 +3228,15 @@ PendingRestart bridgeConsumePendingRestart(const std::string& url)
         return {};
     auto result = std::move(it->second);
     g_pending_restarts.erase(it);
+    if (result.cancelled) {
+        auto t = g_cancelled_restart_times.find(result.downloadId);
+        bool expired = t == g_cancelled_restart_times.end()
+            || std::chrono::steady_clock::now() - t->second > kCancelledRestartLifetime;
+        if (t != g_cancelled_restart_times.end())
+            g_cancelled_restart_times.erase(t);
+        if (expired)
+            return {};
+    }
     return result;
 }
 

@@ -31,6 +31,10 @@ bool bridgeCancelDownload(int64_t downloadId);
 struct PendingRestart {
     int64_t downloadId;
     std::string filePath;
+    // Cancelled or deleted before the engine's download callback: the
+    // request is still in flight, and the engine must abort it instead of
+    // treating it as a new download.
+    bool cancelled = false;
 };
 
 bool bridgeGetDownloadFolder(int64_t profileId, std::wstring& folderPath);

@@ -65,6 +65,10 @@ namespace Orion
         /// link items open tabs there.</summary>
         internal Win32.HWND OriginatingMainHwnd { get; set; }
 
+        /// <summary>Opened from a private view: the popup shares the private
+        /// session and must not write to the profile.</summary>
+        internal bool IsPrivate { get; set; }
+
         public PopupWindowContent()
         {
             InitializeComponent();
@@ -86,7 +90,7 @@ namespace Orion
         /// </summary>
         internal (Win32.HWND parentHwnd, OrionBackend.BrowserCallbacks callbacks) BuildForNative()
         {
-            _webView = NativeWebView.CreateDetached();
+            _webView = NativeWebView.CreateDetached(IsPrivate);
             WireWebViewEvents(_webView);
 
             if (ParentWindow == null)

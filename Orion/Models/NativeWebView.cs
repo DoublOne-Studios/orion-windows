@@ -171,10 +171,11 @@ namespace Orion
         /// to hold the callback delegates (keeping them alive) and to expose
         /// navigation commands once AttachHwnd has been called.
         /// </summary>
-        public static NativeWebView CreateDetached() => new();
+        public static NativeWebView CreateDetached(bool isPrivate) => new(isPrivate);
 
-        private NativeWebView()
+        private NativeWebView(bool isPrivate)
         {
+            IsPrivate = isPrivate;
             // Build callbacks that forward to THIS instance's events.  The
             // caller passes them to native via the popup creation callback;
             // events start firing once AttachHwnd wires up the HWND.

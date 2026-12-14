@@ -205,7 +205,7 @@ namespace Orion
             if (tab == null)
                 return null;
 
-            var webView = NativeWebView.CreateDetached();
+            var webView = NativeWebView.CreateDetached(ViewModel.IsPrivate);
             WireWebViewEvents(webView, tab);
 
             BrowserTabViewModel tabVm = ViewModel.GetOrCreateTabViewModel(tab);

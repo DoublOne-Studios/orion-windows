@@ -196,11 +196,13 @@ struct PopupCreateResult
 // userGesture: 1 when the window.open was backed by a user gesture (click,
 //              key press); 0 for script-initiated opens — popup blocking
 //              (C#-side) only ever blocks the latter.
+// isPrivate: 1 when the opener is a private view; the popup or tab created
+//            for it is private too (it shares the private session).
 typedef PopupCreateResult (__cdecl *CreatePopupCallback)(
     int32_t requestedWidth, int32_t requestedHeight,
     int32_t requestedX, int32_t requestedY,
     int8_t wantLocationBar, int8_t wantResizable,
-    int8_t wantsPopup, int8_t userGesture,
+    int8_t wantsPopup, int8_t userGesture, int8_t isPrivate,
     HWND originatingHwnd,
     const wchar_t* targetUrl);
 
