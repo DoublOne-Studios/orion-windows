@@ -24,6 +24,9 @@ namespace Orion
         private static readonly List<BuiltinShortcutInfo> _registry = [];
         private static Dictionary<string, string>? _overrides;
         private static DateTime _loadedMtimeUtc;
+        private static FileSystemWatcher? _watcher;
+        private static Microsoft.UI.Dispatching.DispatcherQueue? _dispatcher;
+        private static bool _externalCheckQueued;
 
         public static IReadOnlyList<BuiltinShortcutInfo> Registry => _registry;
 
@@ -73,19 +76,26 @@ namespace Orion
         private static bool WriteDiskMapUnlocked(Dictionary<string, string> map, out DateTime mtimeUtc)
         {
             mtimeUtc = DateTime.MinValue;
+            string? tmp = null;
             try
             {
                 string? dir = Path.GetDirectoryName(StorePath);
                 if (!string.IsNullOrEmpty(dir))
                     _ = Directory.CreateDirectory(dir);
-                string tmp = Path.Combine(dir!, $"shortcut_overrides.{Environment.ProcessId}.{Guid.NewGuid():N}.tmp");
+                tmp = Path.Combine(dir!, $"shortcut_overrides.{Environment.ProcessId}.{Guid.NewGuid():N}.tmp");
                 File.WriteAllText(tmp, JsonSerializer.Serialize(map));
                 File.Move(tmp, StorePath, overwrite: true);
+                tmp = null;
                 mtimeUtc = File.GetLastWriteTimeUtc(StorePath);
                 return true;
             }
             catch
             {
+                // The store file is untouched (the move is the only write to it).
+                if (tmp != null)
+                {
+                    try { File.Delete(tmp); } catch { }
+                }
                 return false;
             }
         }
@@ -99,15 +109,84 @@ namespace Orion
                 if (_overrides != null && currentMtime == _loadedMtimeUtc)
                     return _overrides;
 
-                Dictionary<string, string> fresh = WithCrossProcessLock(() => ReadDiskMapUnlocked(out _loadedMtimeUtc));
+                DateTime mtime = DateTime.MinValue;
+                Dictionary<string, string> fresh = WithCrossProcessLock(() => ReadDiskMapUnlocked(out mtime));
                 _overrides = fresh;
+                _loadedMtimeUtc = mtime;
                 return _overrides;
             }
             catch
             {
+                // Unreadable (locked mid-replace, corrupt): use the last good
+                // map, and leave the recorded mtime alone so the next call
+                // retries instead of caching the failure. Writes re-read the
+                // file under the lock and refuse to replace an unreadable one.
                 _overrides ??= [];
                 return _overrides;
             }
+        }
+
+        /// <summary>
+        /// Picks up edits saved by other profile processes (they share the
+        /// file): when it changes on disk, the map reloads and Changed fires
+        /// so open windows rebind live. Call on the UI thread; idempotent.
+        /// </summary>
+        public static void WatchForExternalChanges()
+        {
+            if (_watcher != null)
+                return;
+            _dispatcher = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
+            string? dir = Path.GetDirectoryName(StorePath);
+            if (_dispatcher == null || string.IsNullOrEmpty(dir))
+                return;
+            try
+            {
+                _ = Directory.CreateDirectory(dir);
+                // The prefix also matches the temp files a writer renames over the store.
+                var watcher = new FileSystemWatcher(dir, "shortcut_overrides*")
+                {
+                    NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite | NotifyFilters.Size,
+                };
+                watcher.Changed += OnStoreTouched;
+                watcher.Created += OnStoreTouched;
+                watcher.Deleted += OnStoreTouched;
+                watcher.Renamed += OnStoreTouched;
+                watcher.EnableRaisingEvents = true;
+                _watcher = watcher;
+            }
+            catch (Exception ex)
+            {
+                OrionBackend.LogWarning($"ShortcutOverrides: cannot watch {dir}: {ex.Message}");
+            }
+        }
+
+        // Raised on a thread-pool thread; coalesced onto the UI thread.
+        private static void OnStoreTouched(object sender, FileSystemEventArgs e)
+        {
+            if (_externalCheckQueued || _dispatcher == null)
+                return;
+            _externalCheckQueued = true;
+            if (!_dispatcher.TryEnqueue(ReloadIfChangedExternally))
+                _externalCheckQueued = false;
+        }
+
+        private static void ReloadIfChangedExternally()
+        {
+            _externalCheckQueued = false;
+            DateTime current;
+            try
+            {
+                current = File.Exists(StorePath) ? File.GetLastWriteTimeUtc(StorePath) : DateTime.MinValue;
+            }
+            catch
+            {
+                return;
+            }
+            // Our own writes record their mtime, so they don't re-notify.
+            if (_overrides != null && current == _loadedMtimeUtc)
+                return;
+            _ = Load();
+            Changed?.Invoke();
         }
 
         public static KeyCombo GetEffective(string id, KeyCombo defaultCombo)

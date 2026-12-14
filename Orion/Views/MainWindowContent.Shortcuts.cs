@@ -1,6 +1,7 @@
 using Microsoft.UI.Xaml.Input;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text;
 using Windows.System;
 
@@ -53,7 +54,9 @@ namespace Orion
             if (entry.Key == VirtualKey.None)
                 return "";
             var effective = new KeyCombo(entry.Key, entry.Modifiers);
-            if (!ShortcutOverrides.HasOverride(name) && entry.KeyName != null)
+            // KeyName spells the default key; a rebound key formats itself.
+            BuiltinShortcutInfo? info = ShortcutOverrides.Registry.FirstOrDefault(i => i.Id == name);
+            if (entry.KeyName != null && (info == null || info.DefaultCombo.Key == entry.Key))
             {
                 var sb = new StringBuilder();
                 if (entry.Modifiers.HasFlag(VirtualKeyModifiers.Control))
@@ -176,16 +179,9 @@ namespace Orion
                 if (entry.Action == null)
                     continue;
 
-                var defaultCombo = new KeyCombo(entry.Key, entry.Modifiers);
-                ShortcutOverrides.RegisterDefault(id, entry.DisplayName, defaultCombo);
-                KeyCombo effective = ShortcutOverrides.GetEffective(id, defaultCombo);
-                entry.Key = effective.Key;
-                entry.Modifiers = effective.Modifiers;
+                ShortcutOverrides.RegisterDefault(id, entry.DisplayName, new KeyCombo(entry.Key, entry.Modifiers));
 
-                ShortcutsByKeyCombo[(entry.Key, entry.Modifiers)] = entry;
-                // Feed the recorder conflict check; identical across windows.
-                EntityShortcuts.RegisterBuiltin(new KeyCombo(entry.Key, entry.Modifiers), entry.DisplayName);
-
+                // Key and modifiers are set from the effective bindings below.
                 var accel = new KeyboardAccelerator { Key = entry.Key, Modifiers = entry.Modifiers };
                 accel.Invoked += (s, e) =>
                 {
@@ -201,6 +197,9 @@ namespace Orion
                 entry.Accelerator = accel;
             }
 
+            ApplyEffectiveShortcutBindings();
+
+            ShortcutOverrides.WatchForExternalChanges();
             ShortcutOverrides.Changed += ApplyShortcutOverrides;
             EntityShortcuts.Changed += RebuildEntityAccelerators;
             RebuildEntityAccelerators();
@@ -208,25 +207,60 @@ namespace Orion
 
         private void ApplyShortcutOverrides()
         {
+            ApplyEffectiveShortcutBindings();
+            RebuildEntityAccelerators();
+            BuildMainMenu();
+        }
+
+        /// <summary>
+        /// Rebuilds the dispatch index, the accelerators and the recorder
+        /// conflict index from the effective bindings. Each chord gets one
+        /// owner: shortcuts still on their default claim first, then rebound
+        /// ones. A stored override that collides (written by an older build or
+        /// another process) is left inactive rather than silently shadowing,
+        /// or displacing, a reserved shortcut.
+        /// </summary>
+        private void ApplyEffectiveShortcutBindings()
+        {
             ShortcutsByKeyCombo.Clear();
             EntityShortcuts.ClearBuiltins();
+
+            var rebound = new List<(ShortcutEntry Entry, KeyCombo Combo)>();
             foreach (BuiltinShortcutInfo info in ShortcutOverrides.Registry)
             {
                 if (!Shortcuts.TryGetValue(info.Id, out ShortcutEntry? entry) || entry.Action == null)
                     continue;
                 KeyCombo effective = ShortcutOverrides.GetEffective(info.Id, info.DefaultCombo);
-                entry.Key = effective.Key;
-                entry.Modifiers = effective.Modifiers;
-                ShortcutsByKeyCombo[(entry.Key, entry.Modifiers)] = entry;
-                EntityShortcuts.RegisterBuiltin(effective, entry.DisplayName);
-                if (entry.Accelerator != null)
-                {
-                    entry.Accelerator.Key = entry.Key;
-                    entry.Accelerator.Modifiers = entry.Modifiers;
-                }
+                if (effective == info.DefaultCombo)
+                    ClaimShortcutCombo(entry, effective);
+                else
+                    rebound.Add((entry, effective));
             }
-            RebuildEntityAccelerators();
-            BuildMainMenu();
+            foreach ((ShortcutEntry entry, KeyCombo combo) in rebound)
+                ClaimShortcutCombo(entry, combo);
+        }
+
+        private void ClaimShortcutCombo(ShortcutEntry entry, KeyCombo combo)
+        {
+            entry.Key = combo.Key;
+            entry.Modifiers = combo.Modifiers;
+            bool free = !ShortcutsByKeyCombo.ContainsKey((combo.Key, combo.Modifiers));
+            if (free)
+            {
+                ShortcutsByKeyCombo[(combo.Key, combo.Modifiers)] = entry;
+                // Feed the recorder conflict check; identical across windows.
+                EntityShortcuts.RegisterBuiltin(combo, entry.DisplayName);
+            }
+            else
+            {
+                OrionBackend.LogWarning($"Shortcut {combo.ToDisplayString()} for \"{entry.DisplayName}\" is already taken; ignoring it");
+            }
+            if (entry.Accelerator != null)
+            {
+                entry.Accelerator.Key = combo.Key;
+                entry.Accelerator.Modifiers = combo.Modifiers;
+                entry.Accelerator.IsEnabled = free;
+            }
         }
 
         // Chrome-focus accelerators for entity shortcuts (tab groups /
