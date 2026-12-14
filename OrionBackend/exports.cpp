@@ -29,6 +29,7 @@
 #include "common/src/log.h"
 #include <cassert>
 #include <chrono>
+#include <optional>
 #include <map>
 #include <memory>
 #include <cstdlib>
@@ -852,6 +853,43 @@ extern "C" __declspec(dllexport) HWND CreateOrionWindowWithUrl(HWND parentWindow
         return nullptr;
     }
     return engine->createBrowserView(parentWindow, browserCallbacks, profileId, url);
+}
+
+extern "C" __declspec(dllexport) HWND CreatePrivateOrionWindow(HWND parentWindow, BrowserCallbacks browserCallbacks, int64_t profileId)
+{
+    BrowserEngine* engine = orionLoadedEngine();
+    if (!engine) {
+        orion::log_error("CreatePrivateOrionWindow: no browser engine loaded");
+        return nullptr;
+    }
+    return engine->createPrivateBrowserView(parentWindow, browserCallbacks, profileId, nullptr);
+}
+
+extern "C" __declspec(dllexport) HWND CreatePrivateOrionWindowWithUrl(HWND parentWindow, BrowserCallbacks browserCallbacks, int64_t profileId, const char* url)
+{
+    BrowserEngine* engine = orionLoadedEngine();
+    if (!engine) {
+        orion::log_error("CreatePrivateOrionWindowWithUrl: no browser engine loaded");
+        return nullptr;
+    }
+    return engine->createPrivateBrowserView(parentWindow, browserCallbacks, profileId, url);
+}
+
+// Called with true when a private window opens and false when the last one
+// closes; the private session's cookies, storage and cache are discarded once
+// no private window or private view (including a popup) remains.
+// Called when a main window closes: popups opened from it stop routing
+// links and new tabs to its handle, which Windows can reuse.
+extern "C" __declspec(dllexport) void ForgetMainWindow(HWND mainWindowHwnd)
+{
+    if (BrowserEngine* engine = orionLoadedEngine())
+        engine->forgetMainWindow(mainWindowHwnd);
+}
+
+extern "C" __declspec(dllexport) void SetPrivateSessionOpen(bool open)
+{
+    if (BrowserEngine* engine = orionLoadedEngine())
+        engine->setPrivateSessionOpen(open);
 }
 
 // Popup/OpenURL callbacks (set once by C# during app init); engines read
@@ -3179,9 +3217,12 @@ PendingRestart bridgeConsumePendingRestart(const std::string& url)
     return result;
 }
 
-extern "C" __declspec(dllexport) void RestartDownload(int64_t downloadId)
+// Returns false only when no browser could start the download (e.g. only
+// private windows are open), so the caller can tell the user; the record is
+// then left unchanged. Other no-ops (no core, unknown record) return true.
+extern "C" __declspec(dllexport) bool RestartDownload(int64_t downloadId)
 {
-    if (!g_core_api || downloadId == 0) return;
+    if (!g_core_api || downloadId == 0) return true;
     BrowserEngine* engine = orionLoadedEngine();
     if (!engine)
         abort();
@@ -3196,8 +3237,25 @@ extern "C" __declspec(dllexport) void RestartDownload(int64_t downloadId)
         });
     while (!done) orion::tls_run_loop()->pump();
 
-    if (downloads.empty() || downloads[0].origin_uri.empty()) return;
+    if (downloads.empty() || downloads[0].origin_uri.empty()) return true;
     auto& dto = downloads[0];
+
+    // Register pending restart so the engine download flow reuses this
+    // entry. The engine's download callback runs later, so registering
+    // before starting is safe; if nothing could start the download (e.g.
+    // only private windows are open), put back whatever reservation the URL
+    // had before and leave the record as is.
+    std::optional<PendingRestart> previous;
+    if (auto it = g_pending_restarts.find(dto.origin_uri); it != g_pending_restarts.end())
+        previous = it->second;
+    g_pending_restarts[dto.origin_uri] = { downloadId, dto.path };
+    if (!engine->startDownload(dto.origin_uri.c_str())) {
+        if (previous)
+            g_pending_restarts[dto.origin_uri] = std::move(*previous);
+        else
+            g_pending_restarts.erase(dto.origin_uri);
+        return false;
+    }
 
     // Reset the DB entry to downloading state
     orion::UpdateDownloadQuery q;
@@ -3207,11 +3265,7 @@ extern "C" __declspec(dllexport) void RestartDownload(int64_t downloadId)
     q.update_current_size = true;
     q.current_size = 0;
     g_core_api->update_downloads({q}, [](orion::Error) {});
-
-    // Register pending restart so the engine download flow reuses this entry
-    g_pending_restarts[dto.origin_uri] = { downloadId, dto.path };
-
-    engine->startDownload(dto.origin_uri.c_str());
+    return true;
 }
 
 extern "C" __declspec(dllexport) void SetDownloadCallbacks(

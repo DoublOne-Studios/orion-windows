@@ -12,7 +12,7 @@ namespace Orion
     {
         private static readonly Color[] Palette =
         [
-            Color.FromArgb(255, 0x8B, 0x7C, 0xFF), // violet
+            Color.FromArgb(255, 0xB8, 0x4A, 0x62), // burgundy-rose (DoublOne Orion wave)
             Color.FromArgb(255, 0x2F, 0xB5, 0x8C), // green
             Color.FromArgb(255, 0xE0, 0x89, 0x4B), // orange
             Color.FromArgb(255, 0x5A, 0xA7, 0xFF), // blue

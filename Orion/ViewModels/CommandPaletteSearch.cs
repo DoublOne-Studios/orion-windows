@@ -22,6 +22,7 @@ namespace Orion
         NewTab,
         NewTabInSpace,
         NewWindow,
+        NewPrivateWindow,
         ReopenClosedTab,
         Settings,
         Downloads,

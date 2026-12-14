@@ -238,7 +238,8 @@ namespace Orion
 
         private void OpenLinkInNewWindow(string url, string? title = null)
         {
-            var newWindow = new MainWindow(ViewModel.ActiveProfile);
+            // A link from a private window opens in a private window.
+            var newWindow = new MainWindow(ViewModel.ActiveProfile, tabGroups: null, isPrivate: ViewModel.IsPrivate);
             newWindow.Activate();
             MainWindowViewModel vm = newWindow.MainWindowContent.ViewModel;
             // Replace the default blank tab created by the constructor

@@ -477,14 +477,17 @@ namespace Orion
             int requestedWidth, int requestedHeight,
             int requestedX, int requestedY,
             sbyte wantLocationBar, sbyte wantResizable,
-            sbyte wantsPopup, sbyte userGesture,
+            sbyte wantsPopup, sbyte userGesture, sbyte isPrivate,
             Win32.HWND originatingHwnd,
             string targetUrl)
         {
             try
             {
+                // Addresses from private views (windows and popups) stay out
+                // of the log.
+                string logTarget = isPrivate != 0 ? "(private)" : targetUrl;
                 LogDebug($"OnCreatePopup: wantsPopup={wantsPopup} userGesture={userGesture} " +
-                         $"targetUrl='{targetUrl}' size={requestedWidth}x{requestedHeight} " +
+                         $"targetUrl='{logTarget}' size={requestedWidth}x{requestedHeight} " +
                          $"originating={originatingHwnd}");
 
                 // Pop-up blocking (Allow=1, Block=2, BlockAndNotify=3): like
@@ -494,9 +497,12 @@ namespace Orion
                 if (userGesture == 0 && EnginePreferences.PopupWindowsMode is 2 or 3)
                 {
                     OrionBackend.LogInfo(
-                        $"OnCreatePopup: blocked pop-up without user gesture to '{targetUrl}'");
+                        $"OnCreatePopup: blocked pop-up without user gesture to '{logTarget}'");
+                    // The banner shows the target and can open it: only in a
+                    // window of the opener's mode (the handle can be stale).
                     if (EnginePreferences.PopupWindowsMode == 3
-                        && FindMainWindowByHwnd(originatingHwnd) is { } blockedContent)
+                        && FindMainWindowByHwnd(originatingHwnd) is { } blockedContent
+                        && blockedContent.ViewModel.IsPrivate == (isPrivate != 0))
                     {
                         // Called from inside an engine callback — defer the
                         // banner UI to the next dispatcher tick.
@@ -509,9 +515,9 @@ namespace Orion
 
                 // window.open without features → open as new tab in the originating window
                 if (wantsPopup == 0)
-                    return CreateNewTabResult(originatingHwnd);
+                    return CreateNewTabResult(originatingHwnd, isPrivate != 0);
 
-                return CreatePopupResult(requestedWidth, requestedHeight, wantLocationBar, originatingHwnd);
+                return CreatePopupResult(requestedWidth, requestedHeight, wantLocationBar, originatingHwnd, isPrivate != 0);
             }
             catch (Exception ex)
             {
@@ -521,14 +527,16 @@ namespace Orion
         }
 
         private OrionBackend.PopupCreateResult CreatePopupResult(
-            int requestedWidth, int requestedHeight, sbyte wantLocationBar, Win32.HWND originatingHwnd)
+            int requestedWidth, int requestedHeight, sbyte wantLocationBar, Win32.HWND originatingHwnd,
+            bool isPrivate)
         {
             int w = requestedWidth > 0 ? requestedWidth : 800;
             int h = requestedHeight > 0 ? requestedHeight : 600;
             bool locationBar = wantLocationBar != 0;
 
             var popup = new PopupWindow(w, h, locationBar);
-            popup.Content_.OriginatingMainHwnd = originatingHwnd;
+            popup.Content_.OriginatingWindow = FindMainWindowByHwnd(originatingHwnd);
+            popup.Content_.IsPrivate = isPrivate;
             popup.Closed += (_, _) => popup.Content_.Cleanup();
             popup.Activate();
 
@@ -544,12 +552,19 @@ namespace Orion
             };
         }
 
-        private OrionBackend.PopupCreateResult CreateNewTabResult(Win32.HWND originatingHwnd)
+        private OrionBackend.PopupCreateResult CreateNewTabResult(Win32.HWND originatingHwnd, bool isPrivate)
         {
             MainWindowContent? mainContent = FindMainWindowByHwnd(originatingHwnd);
             if (mainContent == null)
             {
                 LogError($"CreateNewTabResult: no MainWindow for HWND {originatingHwnd}");
+                return new OrionBackend.PopupCreateResult { ParentHwnd = Win32.HWND.Zero };
+            }
+            // A stale handle must not put a private opener's tab in a regular
+            // window, or the reverse.
+            if (mainContent.ViewModel.IsPrivate != isPrivate)
+            {
+                LogWarning($"CreateNewTabResult: refused — HWND {originatingHwnd} is not a {(isPrivate ? "private" : "regular")} window");
                 return new OrionBackend.PopupCreateResult { ParentHwnd = Win32.HWND.Zero };
             }
 
@@ -570,7 +585,9 @@ namespace Orion
             };
         }
 
-        private void OnPopupReady(Win32.HWND parentHwnd, Win32.HWND webViewHwnd)
+        /// <returns>1 when a pending popup or tab took the view; 0 when its
+        /// host is gone, and the engine tears the view down.</returns>
+        private sbyte OnPopupReady(Win32.HWND parentHwnd, Win32.HWND webViewHwnd)
         {
             if (_pendingPopups.TryGetValue(parentHwnd.Value, out PopupWindowContent? popupContent))
             {
@@ -584,19 +601,19 @@ namespace Orion
                 _ = popupContent.DispatcherQueue.TryEnqueue(
                     DispatcherQueuePriority.Low,
                     popupContent.DeferredResizeWebView);
+                return 1;
             }
-            else if (_pendingNewTabs.TryGetValue(parentHwnd.Value, out (MainWindowContent content, BrowserTab tab) tabEntry))
+            if (_pendingNewTabs.TryGetValue(parentHwnd.Value, out (MainWindowContent content, BrowserTab tab) tabEntry))
             {
                 _ = _pendingNewTabs.Remove(parentHwnd.Value);
                 tabEntry.content.AttachNewTabWebView(tabEntry.tab, webViewHwnd);
+                return 1;
             }
-            else
-            {
-                LogError($"OnPopupReady: no pending popup or tab for parentHwnd={parentHwnd}");
-            }
+            LogError($"OnPopupReady: no pending popup or tab for parentHwnd={parentHwnd}");
+            return 0;
         }
 
-        private void OnOpenURL(Win32.HWND originatingHwnd, string targetUrl, int disposition)
+        private void OnOpenURL(Win32.HWND originatingHwnd, string targetUrl, int disposition, sbyte isPrivate)
         {
             MainWindowContent? mainContent = FindMainWindowByHwnd(originatingHwnd);
             if (mainContent == null)
@@ -604,14 +621,35 @@ namespace Orion
                 LogError($"OnOpenURL: no MainWindow for HWND {originatingHwnd}");
                 return;
             }
+            // The handle can be stale (a popup's opener closed and Windows
+            // reused it): never move a link between private and regular.
+            if (mainContent.ViewModel.IsPrivate != (isPrivate != 0))
+            {
+                LogWarning($"OnOpenURL: refused — HWND {originatingHwnd} is not a {(isPrivate != 0 ? "private" : "regular")} window");
+                return;
+            }
             mainContent.OpenLink(targetUrl, (OrionBackend.OpenDisposition)disposition);
         }
 
         /// <summary>
-        /// Opens a URL in the MainWindow identified by originatingHwnd —
-        /// popup windows route their context-menu link items through this.
+        /// Opens a URL in the popup's opener window — popup windows route
+        /// their context-menu link items through this. The window must still
+        /// be open and match <paramref name="isPrivate"/>.
         /// </summary>
-        internal void OpenUrlFrom(Win32.HWND originatingHwnd, string url, OrionBackend.OpenDisposition disposition) =>
-            OnOpenURL(originatingHwnd, url, (int)disposition);
+        internal void OpenUrlFrom(MainWindowContent? originatingWindow, string url, OrionBackend.OpenDisposition disposition,
+            bool isPrivate)
+        {
+            if (originatingWindow == null || !MainWindow.AllWindows.Any(w => w.MainWindowContent == originatingWindow))
+            {
+                LogWarning("OpenUrlFrom: the popup's opener window has closed");
+                return;
+            }
+            if (originatingWindow.ViewModel.IsPrivate != isPrivate)
+            {
+                LogWarning("OpenUrlFrom: refused — opener window mode does not match");
+                return;
+            }
+            originatingWindow.OpenLink(url, disposition);
+        }
     }
 }

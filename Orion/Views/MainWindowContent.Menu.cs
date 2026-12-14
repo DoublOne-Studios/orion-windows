@@ -102,7 +102,15 @@ namespace Orion
             ((MenuFlyoutItem)file.Items[^1]).Click += NewTab_Click;
             file.Items.Add(new MenuFlyoutItem { Text = "New Window", KeyboardAcceleratorTextOverride = ShortcutText("NewWindow") });
             ((MenuFlyoutItem)file.Items[^1]).Click += NewWindow_Click;
-            file.Items.Add(Disabled(new MenuFlyoutItem { Text = "New Private Window", KeyboardAcceleratorTextOverride = "Ctrl+U" }));
+            var newPrivateWindowItem = new MenuFlyoutItem { Text = "New Private Window", KeyboardAcceleratorTextOverride = ShortcutText("NewPrivateWindow") };
+            newPrivateWindowItem.Click += (_, _) => _ = MainWindow.OpenPrivateForProfile(ViewModel.ActiveProfile);
+            if (!OrionBackend.IsBlinkEngine)
+            {
+                // Private browsing needs Blink's in-memory request context; say
+                // so (a disabled item can't show a tooltip).
+                newPrivateWindowItem.Text = "New Private Window (Blink engine only)";
+            }
+            file.Items.Add(OrionBackend.IsBlinkEngine ? newPrivateWindowItem : Disabled(newPrivateWindowItem));
             file.Items.Add(Disabled(new MenuFlyoutItem { Text = "New Focus Window", KeyboardAcceleratorTextOverride = "Ctrl+U" }));
             file.Items.Add(new MenuFlyoutSeparator());
             file.Items.Add(Disabled(new MenuFlyoutItem { Text = "Open File...", KeyboardAcceleratorTextOverride = "Ctrl+O" }));
@@ -619,6 +627,13 @@ namespace Orion
         {
             menu.Items.Clear();
 
+            // These are the profile's regular tabs and windows.
+            if (ViewModel.IsPrivate)
+            {
+                menu.Items.Add(new MenuFlyoutItem { Text = "Not available in private windows", IsEnabled = false });
+                return;
+            }
+
             List<OrionBackend.RecentlyClosedTab> tabs = OrionBackend.GetRecentlyClosedTabs(ViewModel.ActiveProfileId);
             List<OrionBackend.RecentlyClosedWindow> windows = OrionBackend.GetRecentlyClosedWindows(ViewModel.ActiveProfileId);
 
@@ -815,6 +830,16 @@ namespace Orion
 
         private async void RestoreSnapshot_Click(object sender, RoutedEventArgs e)
         {
+            if (ViewModel.IsPrivate)
+            {
+                await PopupDialog.ShowConfirmAsync(this,
+                    "Restore Snapshot",
+                    "Snapshots restore your regular tabs. Restore one from a regular window.",
+                    confirmButton: "OK",
+                    cancelButton: "");
+                return;
+            }
+
             long timestamp = OrionBackend.GetLastSnapshotTimestamp(ViewModel.ActiveProfileId);
             if (timestamp == 0)
             {

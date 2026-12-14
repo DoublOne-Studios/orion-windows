@@ -333,7 +333,7 @@ namespace Orion
             int requestedWidth, int requestedHeight,
             int requestedX, int requestedY,
             sbyte wantLocationBar, sbyte wantResizable,
-            sbyte wantsPopup, sbyte userGesture,
+            sbyte wantsPopup, sbyte userGesture, sbyte isPrivate,
             Win32.HWND originatingHwnd,
             [MarshalAs(UnmanagedType.LPWStr)] string targetUrl);
 
@@ -341,7 +341,7 @@ namespace Orion
         // register it inside the PopupWindow's HwndHostPanel and make it
         // visible.
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-        public delegate void PopupReadyCallback(Win32.HWND parentHwnd, Win32.HWND webViewHwnd);
+        public delegate sbyte PopupReadyCallback(Win32.HWND parentHwnd, Win32.HWND webViewHwnd);
 
         // Where a navigation diverted out of the current view should open.
         // Values must stay in sync with OpenDisposition in browser_engine_types.h.
@@ -358,7 +358,7 @@ namespace Orion
         // resulting view is standalone (no opener link).
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         public delegate void OpenURLCallback(Win32.HWND originatingHwnd,
-            [MarshalAs(UnmanagedType.LPWStr)] string targetUrl, int disposition);
+            [MarshalAs(UnmanagedType.LPWStr)] string targetUrl, int disposition, sbyte isPrivate);
 
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
         private static extern bool SetDllDirectory(string lpPathName);
@@ -432,6 +432,18 @@ namespace Orion
 
             [DllImport(OrionDll)]
             public static extern Win32.HWND CreateOrionWindowWithUrl(Win32.HWND parentWindow, BrowserCallbacks browserCallbacks, long profileId, [MarshalAs(UnmanagedType.LPUTF8Str)] string url);
+
+            [DllImport(OrionDll)]
+            public static extern Win32.HWND CreatePrivateOrionWindow(Win32.HWND parentWindow, BrowserCallbacks browserCallbacks, long profileId);
+
+            [DllImport(OrionDll)]
+            public static extern Win32.HWND CreatePrivateOrionWindowWithUrl(Win32.HWND parentWindow, BrowserCallbacks browserCallbacks, long profileId, [MarshalAs(UnmanagedType.LPUTF8Str)] string url);
+
+            [DllImport(OrionDll)]
+            public static extern void SetPrivateSessionOpen([MarshalAs(UnmanagedType.U1)] bool open);
+
+            [DllImport(OrionDll)]
+            public static extern void ForgetMainWindow(Win32.HWND mainWindowHwnd);
 
             [DllImport(OrionDll)]
             public static extern void SetCreatePopupCallback(CreatePopupCallback cb);
@@ -941,7 +953,8 @@ namespace Orion
             public static extern void CancelDownload(long downloadId);
 
             [DllImport(OrionDll)]
-            public static extern void RestartDownload(long downloadId);
+            [return: MarshalAs(UnmanagedType.U1)]
+            public static extern bool RestartDownload(long downloadId);
         }
 
         [DllImport(OrionDll)]
@@ -1126,6 +1139,30 @@ namespace Orion
         {
             return Dll.CreateOrionWindowWithUrl(parentWindow, browserCallbacks, profileId, url);
         }
+
+        public static Win32.HWND CreatePrivateOrionWindow(Win32.HWND parentWindow, BrowserCallbacks browserCallbacks, long profileId)
+        {
+            return Dll.CreatePrivateOrionWindow(parentWindow, browserCallbacks, profileId);
+        }
+
+        public static Win32.HWND CreatePrivateOrionWindowWithUrl(Win32.HWND parentWindow, BrowserCallbacks browserCallbacks, long profileId, string url)
+        {
+            return Dll.CreatePrivateOrionWindowWithUrl(parentWindow, browserCallbacks, profileId, url);
+        }
+
+        /// <summary>
+        /// Reports whether any private window is open: true when one opens,
+        /// false when the last one closes. The engine discards the private
+        /// session's cookies, storage and cache once no private window or
+        /// private view (including a popup) remains.
+        /// </summary>
+        public static void SetPrivateSessionOpen(bool open) => Dll.SetPrivateSessionOpen(open);
+
+        /// <summary>
+        /// Tells the engine a main window closed, so popups opened from it stop
+        /// routing to its handle (Windows can reuse it for another window).
+        /// </summary>
+        public static void ForgetMainWindow(Win32.HWND mainWindowHwnd) => Dll.ForgetMainWindow(mainWindowHwnd);
 
         // Holds strong references so the GC doesn't collect the delegates
         // while native code still holds their function pointers.
@@ -2118,10 +2155,12 @@ namespace Orion
             Dll.CancelDownload(downloadId);
         }
 
-        public static void RestartDownload(long downloadId)
-        {
-            Dll.RestartDownload(downloadId);
-        }
+        /// <summary>
+        /// Restarts a download. Returns false when no regular browser could
+        /// start it (e.g. only private windows are open); the record is then
+        /// left unchanged.
+        /// </summary>
+        public static bool RestartDownload(long downloadId) => Dll.RestartDownload(downloadId);
 
     }
 
