@@ -110,9 +110,13 @@ namespace Orion
             else
             {
                 // Not during element fullscreen — that hides the sidebar
-                // regardless of this setting.
-                if (_sidebarHiddenForFullscreen && !ViewModel.ShowSidebar && _elementFullscreenWebView == null)
+                // regardless of this setting — nor in Focus Mode, whose exit
+                // restores the sidebar from its saved state.
+                if (_sidebarHiddenForFullscreen && !ViewModel.ShowSidebar && _elementFullscreenWebView == null
+                    && !_isFocusMode)
+                {
                     SetSidebarTransientGuarded(true);
+                }
                 _sidebarHiddenForFullscreen = false;
             }
         }
@@ -195,7 +199,9 @@ namespace Orion
                 // and re-show the sidebar only if the F11 rules would not have
                 // hidden it themselves.
                 ApplyFullscreenChromePolicy();
-                if (_sidebarHiddenForFullscreen && !GetAutoShowSidebarInFullscreen() && !ViewModel.ShowSidebar)
+                // In Focus Mode the marker is kept: leaving Focus Mode restores
+                // the sidebar under the then-current fullscreen policy.
+                if (_sidebarHiddenForFullscreen && !_isFocusMode && !GetAutoShowSidebarInFullscreen() && !ViewModel.ShowSidebar)
                 {
                     SetSidebarTransientGuarded(true);
                     _sidebarHiddenForFullscreen = false;
@@ -346,10 +352,20 @@ namespace Orion
                 {
                     ApplyFullscreenChromePolicy();
                     bool fullscreenHidesSidebar = _elementFullscreenWebView != null || GetAutoShowSidebarInFullscreen();
-                    if (fullscreenHidesSidebar && _sidebarVisibleBeforeFocus)
-                        _sidebarHiddenForFullscreen = true;
-                    else if (!_sidebarHiddenForFullscreen && _sidebarVisibleBeforeFocus)
-                        SetSidebarTransientGuarded(true);
+                    bool wantSidebar = _sidebarVisibleBeforeFocus || _sidebarHiddenForFullscreen;
+                    if (fullscreenHidesSidebar)
+                    {
+                        if (wantSidebar)
+                            _sidebarHiddenForFullscreen = true;
+                    }
+                    else
+                    {
+                        // The policy shows the sidebar now, including one hidden
+                        // for an element fullscreen that ended during Focus Mode.
+                        _sidebarHiddenForFullscreen = false;
+                        if (wantSidebar && !ViewModel.ShowSidebar)
+                            SetSidebarTransientGuarded(true);
+                    }
                 }
                 else
                 {
