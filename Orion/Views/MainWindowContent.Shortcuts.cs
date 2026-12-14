@@ -200,7 +200,18 @@ namespace Orion
             }
 
             EntityShortcuts.Changed += RebuildEntityAccelerators;
+            ViewModel.TabGroups.CollectionChanged += OnTabGroupsChangedForShortcuts;
             RebuildEntityAccelerators();
+        }
+
+        /// <summary>
+        /// A deleted group's shortcut frees its chord (e.g. Ctrl+Shift+D back
+        /// to Mark as Done): refresh so every window rebuilds its bindings.
+        /// </summary>
+        private void OnTabGroupsChangedForShortcuts(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
+        {
+            if (e.OldItems?.OfType<TabGroupViewModel>().Any(vm => !string.IsNullOrEmpty(vm.Model.KeyboardShortcut)) == true)
+                _ = DispatcherQueue.TryEnqueue(EntityShortcuts.Refresh);
         }
 
         // Chrome-focus accelerators for entity shortcuts (tab groups /

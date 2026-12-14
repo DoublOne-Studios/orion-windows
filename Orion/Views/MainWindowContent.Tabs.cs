@@ -370,6 +370,15 @@ namespace Orion
             }
             target.Url = BrowserTab.StartPageUrl;
             target.Title = MainWindowViewModel.InternalPageTitle(BrowserTab.StartPageUrl) ?? "New tab";
+            // Persist now: a hibernated target has no web view to report the
+            // change, and session restore reads the stored URI and name.
+            if (target.Id != 0)
+            {
+                OrionBackend.UpdateTabUri(target.Id, target.Url);
+                OrionBackend.UpdateTabName(target.Id, target.Title);
+            }
+            // Unload the archived page. The web view's about:blank reports are
+            // ignored while the tab shows an orion:// page (WireWebViewEvents).
             ViewModel.FindTabViewModel(target)?.NativeWebView?.LoadUrl("about:blank");
         }
 

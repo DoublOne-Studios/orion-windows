@@ -65,6 +65,16 @@ namespace Orion
         }
 
         /// <summary>
+        /// True while a tab shows an orion:// page and its hidden web view was
+        /// only cleared (about:blank, e.g. Mark as Done resetting a background
+        /// parent): such reports must not replace the internal page's URL or
+        /// title. Navigations to real pages set tab.Url first, so they pass.
+        /// </summary>
+        private static bool IsHiddenViewReset(BrowserTab tab, string? reportedUrl) =>
+            tab.Url.StartsWith("orion://", StringComparison.Ordinal)
+            && (reportedUrl == null || reportedUrl == "about:blank");
+
+        /// <summary>
         /// Factory implementation for creating NativeWebView instances.
         /// Wires native events to update the tab's observable properties.
         /// Set as ViewModel.WebViewFactory once the host panel is ready.
@@ -73,7 +83,7 @@ namespace Orion
         {
             webView.TitleChanged += title =>
             {
-                if (tab.IsCrashed) return;
+                if (tab.IsCrashed || IsHiddenViewReset(tab, null)) return;
                 tab.Title = title;
                 if (!string.IsNullOrEmpty(tab.Url) && !string.IsNullOrEmpty(title))
                 {
@@ -85,7 +95,7 @@ namespace Orion
             };
             webView.ActiveURLChanged += url =>
             {
-                if (tab.IsCrashed) return;
+                if (tab.IsCrashed || IsHiddenViewReset(tab, url)) return;
                 tab.Url = url;
                 AutofillPicker.Close();
                 CloseWebContextMenu();
