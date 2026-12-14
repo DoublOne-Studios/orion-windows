@@ -70,9 +70,14 @@ namespace Orion
             SpaceStyleStore? loaded = null;
             try
             {
+                // Read directly: File.Exists also answers false when access
+                // fails, which would make an unreadable file look missing.
                 string path = StorePathForProfile(profileId);
-                if (File.Exists(path))
-                    loaded = JsonSerializer.Deserialize<SpaceStyleStore>(File.ReadAllText(path));
+                loaded = JsonSerializer.Deserialize<SpaceStyleStore>(File.ReadAllText(path));
+            }
+            catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+            {
+                // No styles saved yet: an empty baseline.
             }
             catch (JsonException)
             {
