@@ -55,15 +55,18 @@ namespace Orion
 
         private void InitializeFullscreen()
         {
-            // A user sidebar toggle during fullscreen takes precedence over our
-            // auto-hide: stop tracking so exit doesn't fight the user's choice.
+            // A user sidebar toggle takes precedence over our automatic
+            // hiding: in fullscreen, stop tracking so exit doesn't fight the
+            // user's choice; in Focus Mode, the user's latest choice is what
+            // Focus Mode exit restores.
             ViewModel.PropertyChanged += (s, e) =>
             {
-                if (e.PropertyName == nameof(MainWindowViewModel.ShowSidebar)
-                    && _isFullscreen && !_inFullscreenSidebarChange)
-                {
+                if (e.PropertyName != nameof(MainWindowViewModel.ShowSidebar) || _inFullscreenSidebarChange)
+                    return;
+                if (_isFullscreen)
                     _sidebarHiddenForFullscreen = false;
-                }
+                if (_isFocusMode)
+                    _sidebarVisibleBeforeFocus = ViewModel.ShowSidebar;
             };
 
             // Live-apply fullscreen settings on any committed write (View menu,
@@ -264,7 +267,11 @@ namespace Orion
             if (_isFocusMode)
             {
                 // Preserve Focus Mode chrome & sidebar hiding when leaving F11.
+                // A sidebar fullscreen was holding back becomes Focus Mode's
+                // to restore when it ends.
                 ViewModel.IsChromeHiddenForFullscreen = true;
+                if (restoreSidebar)
+                    _sidebarVisibleBeforeFocus = true;
             }
             else
             {
