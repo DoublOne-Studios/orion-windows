@@ -109,14 +109,15 @@ namespace Orion
             }
             else
             {
+                // Focus Mode keeps the sidebar hidden: leave the marker for
+                // its exit, which restores the sidebar under the policy then
+                // in force.
+                if (_isFocusMode)
+                    return;
                 // Not during element fullscreen — that hides the sidebar
-                // regardless of this setting — nor in Focus Mode, whose exit
-                // restores the sidebar from its saved state.
-                if (_sidebarHiddenForFullscreen && !ViewModel.ShowSidebar && _elementFullscreenWebView == null
-                    && !_isFocusMode)
-                {
+                // regardless of this setting.
+                if (_sidebarHiddenForFullscreen && !ViewModel.ShowSidebar && _elementFullscreenWebView == null)
                     SetSidebarTransientGuarded(true);
-                }
                 _sidebarHiddenForFullscreen = false;
             }
         }
