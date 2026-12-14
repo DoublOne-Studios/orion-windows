@@ -108,6 +108,10 @@ namespace Orion
             bool isPrivate = false)
         {
             IsPrivate = isPrivate;
+            // Keeps the private session alive while this window is open, even
+            // if a private popup from an earlier window closes meanwhile.
+            if (isPrivate)
+                OrionBackend.SetPrivateSessionOpen(true);
             PendingProfile = profile;
             PendingTabGroups = tabGroups;
             PendingIsPrivate = isPrivate;
@@ -198,7 +202,7 @@ namespace Orion
             // last one (a private window showing only the start page has no
             // web view, so the engine can't tell on its own).
             if (IsPrivate && !_allWindows.Any(w => w.IsPrivate))
-                OrionBackend.ReleasePrivateSession();
+                OrionBackend.SetPrivateSessionOpen(false);
 
             if (_allWindows.Count == 0)
             {

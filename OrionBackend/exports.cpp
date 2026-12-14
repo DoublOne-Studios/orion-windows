@@ -874,12 +874,13 @@ extern "C" __declspec(dllexport) HWND CreatePrivateOrionWindowWithUrl(HWND paren
     return engine->createPrivateBrowserView(parentWindow, browserCallbacks, profileId, url);
 }
 
-// Called when the last private window closes: ends the private session so
-// its cookies, storage and cache are discarded.
-extern "C" __declspec(dllexport) void ReleasePrivateSession()
+// Called with true when a private window opens and false when the last one
+// closes; the private session's cookies, storage and cache are discarded once
+// no private window or private view (including a popup) remains.
+extern "C" __declspec(dllexport) void SetPrivateSessionOpen(bool open)
 {
     if (BrowserEngine* engine = orionLoadedEngine())
-        engine->releasePrivateSession();
+        engine->setPrivateSessionOpen(open);
 }
 
 // Popup/OpenURL callbacks (set once by C# during app init); engines read

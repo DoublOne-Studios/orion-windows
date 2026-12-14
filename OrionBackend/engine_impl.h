@@ -20,9 +20,9 @@ void pumpCefMessageLoop();
 
 HWND createBrowserView(HWND parentHwnd, BrowserCallbacks callbacks, int64_t profileId, const char* initialUrl = nullptr);
 HWND createPrivateBrowserView(HWND parentHwnd, BrowserCallbacks callbacks, int64_t profileId, const char* initialUrl = nullptr);
-// Ends the private browsing session (the last private window closed): its
-// in-memory data is discarded once no private view remains.
-void releasePrivateSession();
+// Whether any private window is open. While false, the private session's
+// in-memory data is discarded once no private view (or popup) remains.
+void setPrivateSessionOpen(bool open);
 void destroyBrowserView(HWND hwnd);
 void cleanBrowserEngine();
 

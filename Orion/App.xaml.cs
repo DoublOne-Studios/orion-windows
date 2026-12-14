@@ -483,9 +483,11 @@ namespace Orion
         {
             try
             {
-                // Addresses from private windows stay out of the log.
-                string logTarget = FindMainWindowByHwnd(originatingHwnd)?.ViewModel.IsPrivate == true
-                    ? "(private)" : targetUrl;
+                // Addresses from private windows stay out of the log. A popup
+                // opened from a popup has no originating main window, so log
+                // the address only when the opener is a known regular window.
+                string logTarget = FindMainWindowByHwnd(originatingHwnd) is { ViewModel.IsPrivate: false }
+                    ? targetUrl : "(private or unknown opener)";
                 LogDebug($"OnCreatePopup: wantsPopup={wantsPopup} userGesture={userGesture} " +
                          $"targetUrl='{logTarget}' size={requestedWidth}x{requestedHeight} " +
                          $"originating={originatingHwnd}");

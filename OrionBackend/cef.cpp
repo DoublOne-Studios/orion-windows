@@ -190,19 +190,18 @@ static int  g_live_browser_count = 0;
 // one profile per process).
 static int64_t g_cef_profile_id = 0;
 // Shared in-memory request context for private/incognito views. Created
-// lazily on the first private view. It lives as long as a private window is
-// open (a private window showing only the start page has no view, but its
-// session must survive), and is released once the host has ended the private
-// session (releasePrivateSession, on the last private window's close) and no
-// private view (including a popup) remains — discarding cookies, storage
-// and cache.
+// lazily on the first private view. It lives while any private window is
+// open (the host reports that through setPrivateSessionOpen; a private window
+// showing only the start page has no view, but its session must survive) or
+// any private view, including a popup, remains. Then it is released,
+// discarding cookies, storage and cache.
 static CefRefPtr<CefRequestContext> g_private_context;
 static int g_private_view_count = 0;
-static bool g_private_session_ended = false;
+static bool g_private_windows_open = false;
 
 static void releasePrivateContextIfDone()
 {
-    if (g_private_session_ended && g_private_view_count == 0 && g_private_context) {
+    if (!g_private_windows_open && g_private_view_count == 0 && g_private_context) {
         g_private_context = nullptr;
         orion::log_info("CEF: Released private CefRequestContext (private session ended)");
     }
@@ -1454,8 +1453,6 @@ static HWND createBrowserViewInternal(HWND parentHwnd, BrowserCallbacks callback
 
     CefRefPtr<CefRequestContext> requestContext;
     if (isPrivate) {
-        // A new private view continues (or starts) the private session.
-        g_private_session_ended = false;
         if (!g_private_context) {
             CefRequestContextSettings ctxSettings;
             // Empty cache_path creates an isolated in-memory incognito context.
@@ -1517,9 +1514,9 @@ HWND createPrivateBrowserView(HWND parentHwnd, BrowserCallbacks callbacks, int64
     return createBrowserViewInternal(parentHwnd, callbacks, profileId, initialUrl, true);
 }
 
-void releasePrivateSession()
+void setPrivateSessionOpen(bool open)
 {
-    g_private_session_ended = true;
+    g_private_windows_open = open;
     releasePrivateContextIfDone();
 }
 

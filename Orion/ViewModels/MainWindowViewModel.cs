@@ -1155,6 +1155,7 @@ namespace Orion
 
             BrowserTab[] toClose = [.. flat.Skip(index + 1).Where(t => !(protectPinned && t.IsPinned))];
             long[] dbIds = [.. toClose.Where(t => t.Id != 0).Select(t => t.Id)];
+            BrowserTab? active = ActiveGroup.ActiveTab;
             foreach (BrowserTab t in toClose)
             {
                 ActiveGroup.Model.RemoveTab(t);
@@ -1162,6 +1163,11 @@ namespace Orion
             }
             if (dbIds.Length > 0)
                 OrionBackend.DeleteTabs(dbIds);
+
+            // The selected tab's view was just disposed: select the tab the
+            // command was run on, which survives.
+            if (active != null && toClose.Contains(active))
+                ActiveGroup.ActiveTab = tab;
         }
 
         /// <summary>

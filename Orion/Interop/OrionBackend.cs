@@ -440,7 +440,7 @@ namespace Orion
             public static extern Win32.HWND CreatePrivateOrionWindowWithUrl(Win32.HWND parentWindow, BrowserCallbacks browserCallbacks, long profileId, [MarshalAs(UnmanagedType.LPUTF8Str)] string url);
 
             [DllImport(OrionDll)]
-            public static extern void ReleasePrivateSession();
+            public static extern void SetPrivateSessionOpen([MarshalAs(UnmanagedType.U1)] bool open);
 
             [DllImport(OrionDll)]
             public static extern void SetCreatePopupCallback(CreatePopupCallback cb);
@@ -1147,11 +1147,12 @@ namespace Orion
         }
 
         /// <summary>
-        /// Ends the private browsing session. Call when the last private
-        /// window closes; the engine discards the session's cookies, storage
-        /// and cache once no private view remains.
+        /// Reports whether any private window is open: true when one opens,
+        /// false when the last one closes. The engine discards the private
+        /// session's cookies, storage and cache once no private window or
+        /// private view (including a popup) remains.
         /// </summary>
-        public static void ReleasePrivateSession() => Dll.ReleasePrivateSession();
+        public static void SetPrivateSessionOpen(bool open) => Dll.SetPrivateSessionOpen(open);
 
         // Holds strong references so the GC doesn't collect the delegates
         // while native code still holds their function pointers.
