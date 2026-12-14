@@ -27,7 +27,6 @@
 #include "window/orion_webview_tabview_widgets/scripts/autofill_scripts.h"
 
 #include <memory>
-#include <unordered_set>
 #include <shlobj.h>
 
 // ---------------------------------------------------------------------------
@@ -1106,18 +1105,6 @@ public:
         PendingRestart restart{};
         if (!m_entry->isPrivate)
             restart = bridgeConsumePendingRestart(download_item->GetOriginalUrl().ToString());
-        if (restart.downloadId > 0 && restart.cancelled) {
-            // The restart was cancelled (or its record deleted) while its
-            // request was in flight: abort it on the first update. Write to a
-            // throwaway temp file so the original destination is untouched.
-            m_cancelledRestarts.insert(download_item->GetId());
-            wchar_t tempDir[MAX_PATH + 1];
-            DWORD n = GetTempPathW(MAX_PATH + 1, tempDir);
-            std::wstring tempPath = (n > 0 && n <= MAX_PATH ? std::wstring(tempDir, n) : std::wstring(L".\\"))
-                + L"orion-cancelled-" + std::to_wstring(download_item->GetId()) + L".tmp";
-            callback->Continue(tempPath, false);
-            return true;
-        }
         if (restart.downloadId > 0) {
             m_cefDownloadMap[download_item->GetId()] = restart.downloadId;
             callback->Continue(widen(restart.filePath), false);
@@ -1180,15 +1167,6 @@ public:
         // "ask" mode).
         if (m_entry->isPrivate)
             return;
-
-        // A restart cancelled before it arrived: abort it, record nothing.
-        if (auto c = m_cancelledRestarts.find(download_item->GetId()); c != m_cancelledRestarts.end()) {
-            if (download_item->IsInProgress())
-                callback->Cancel();
-            else
-                m_cancelledRestarts.erase(c);
-            return;
-        }
 
         auto it = m_cefDownloadMap.find(download_item->GetId());
         if (it == m_cefDownloadMap.end()) {
@@ -1305,7 +1283,6 @@ public:
 private:
     std::shared_ptr<BrowserEntry> m_entry;
     std::unordered_map<uint32_t, int64_t> m_cefDownloadMap;
-    std::unordered_set<uint32_t> m_cancelledRestarts;
 
     IMPLEMENT_REFCOUNTING(OrionCefClient);
 };

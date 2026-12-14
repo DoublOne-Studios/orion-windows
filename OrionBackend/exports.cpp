@@ -3179,12 +3179,9 @@ bool bridgeCancelDownload(int64_t downloadId)
     return true;
 }
 
-static void retirePendingRestart(int64_t downloadId);
-
 extern "C" __declspec(dllexport) void CancelDownload(int64_t downloadId)
 {
     bridgeCancelDownload(downloadId);
-    retirePendingRestart(downloadId);
 
     if (!g_core_api || downloadId == 0) return;
     orion::UpdateDownloadQuery q;
@@ -3201,26 +3198,6 @@ bool bridgeHasPendingRestart(const std::string& url)
     return g_pending_restarts.count(url) > 0;
 }
 
-// When an unclaimed restart was cancelled, keyed by download ID. A cancelled
-// restart whose request never arrives must not abort a later, unrelated
-// download of the same URL, so the mark expires.
-static std::unordered_map<int64_t, std::chrono::steady_clock::time_point> g_cancelled_restart_times;
-static constexpr auto kCancelledRestartLifetime = std::chrono::minutes(1);
-
-// Marks a restart that no download has claimed yet (cancelled or deleted
-// before the engine's download callback) as cancelled: its request is still
-// in flight, and the engine aborts it when it arrives rather than recording
-// a new download.
-static void retirePendingRestart(int64_t downloadId)
-{
-    for (auto& [url, restart] : g_pending_restarts) {
-        if (restart.downloadId == downloadId && !restart.cancelled) {
-            restart.cancelled = true;
-            g_cancelled_restart_times[downloadId] = std::chrono::steady_clock::now();
-        }
-    }
-}
-
 PendingRestart bridgeConsumePendingRestart(const std::string& url)
 {
     auto it = g_pending_restarts.find(url);
@@ -3228,15 +3205,6 @@ PendingRestart bridgeConsumePendingRestart(const std::string& url)
         return {};
     auto result = std::move(it->second);
     g_pending_restarts.erase(it);
-    if (result.cancelled) {
-        auto t = g_cancelled_restart_times.find(result.downloadId);
-        bool expired = t == g_cancelled_restart_times.end()
-            || std::chrono::steady_clock::now() - t->second > kCancelledRestartLifetime;
-        if (t != g_cancelled_restart_times.end())
-            g_cancelled_restart_times.erase(t);
-        if (expired)
-            return {};
-    }
     return result;
 }
 
@@ -3390,10 +3358,8 @@ extern "C" __declspec(dllexport) void DeleteDownloads(const int64_t* ids, int co
 {
     if (!g_core_api || !ids || count <= 0) return;
     orion::DeleteDownloadsQuery query;
-    for (int i = 0; i < count; i++) {
+    for (int i = 0; i < count; i++)
         query.ids.push_back(orion::DownloadId(ids[i]));
-        retirePendingRestart(ids[i]);
-    }
     g_core_api->delete_downloads(query, [](orion::DeleteDownloadsReply) {});
 }
 
