@@ -419,13 +419,17 @@ namespace Orion
             // Reopened before the previous palette's focus return ran: native
             // focus hasn't reached the page yet, so inherit that return
             // instead of capturing the interim state.
-            if (!pageFocused && webView != null && ReferenceEquals(_commandPalettePendingPage, webView))
+            // A control that took focus meanwhile (e.g. Find in Page) is newer
+            // than that return and wins.
+            Control? focusedControl = FocusManager.GetFocusedElement(XamlRoot) as Control;
+            // Containers that merely hold focus in between (not tab stops) don't count.
+            bool controlTookFocus = focusedControl is { IsTabStop: true, Visibility: Visibility.Visible };
+            if (!pageFocused && !controlTookFocus && webView != null
+                && ReferenceEquals(_commandPalettePendingPage, webView))
                 pageFocused = true;
             _commandPalettePendingPage = null;
             _commandPaletteRestorePage = pageFocused ? webView : null;
-            _commandPaletteRestoreControl = pageFocused
-                ? null
-                : FocusManager.GetFocusedElement(XamlRoot) as Control;
+            _commandPaletteRestoreControl = pageFocused ? null : focusedControl;
         }
 
         private void RestoreFocusAfterCommandPalette()
