@@ -802,5 +802,85 @@ namespace Orion
 
             Assert.Equal(countBefore - 1, vm.ActiveGroup.Model.Tabs.Count);
         }
+
+        /// <summary>
+        /// Opens a pinned tab in <paramref name="vm"/>; with <paramref name="sharedId"/>
+        /// it is another window's copy of that saved pin.
+        /// </summary>
+        private static BrowserTab OpenPinnedTab(MainWindowViewModel vm, long sharedId = 0)
+        {
+            BrowserTab? tab = vm.CreateNewTab("https://pinned.com", "Pinned");
+            Assert.NotNull(tab);
+            if (sharedId != 0)
+                tab.Id = sharedId;
+            tab.IsPinned = true;
+            return tab;
+        }
+
+        [Fact]
+        public void ResetTabToStartPage_ResetsPinnedCopiesInOtherWindows()
+        {
+            var windowA = new MainWindowViewModel(TestProfile);
+            var windowB = new MainWindowViewModel(TestProfile);
+            BrowserTab pinnedA = OpenPinnedTab(windowA);
+            BrowserTab pinnedB = OpenPinnedTab(windowB, pinnedA.Id);
+            BrowserTab? otherB = windowB.CreateNewTab("https://other.com", "Other");
+            Assert.NotNull(otherB);
+            List<BrowserTab> resetInB = [];
+            windowB.TabResetToStartPage += resetInB.Add;
+
+            windowA.ResetTabToStartPage(pinnedA);
+
+            Assert.Equal(BrowserTab.StartPageUrl, pinnedA.Url);
+            Assert.Equal(BrowserTab.StartPageUrl, pinnedB.Url);
+            Assert.Equal(pinnedA.Title, pinnedB.Title);
+            Assert.Equal([pinnedB], resetInB);
+            Assert.Equal("https://other.com", otherB.Url);
+            Assert.Contains(OrionBackend.GetTabs(windowA.ActiveGroup!.Model.Id),
+                t => t.Id == pinnedA.Id && t.Uri == BrowserTab.StartPageUrl && t.Name == pinnedA.Title);
+        }
+
+        [Fact]
+        public void ResetTabToStartPage_PrivateWindowNotNotified()
+        {
+            var regular = new MainWindowViewModel(TestProfile);
+            var privateWindow = new MainWindowViewModel(TestProfile, isPrivate: true);
+            BrowserTab pinned = OpenPinnedTab(regular);
+            int resetInPrivate = 0;
+            privateWindow.TabResetToStartPage += _ => resetInPrivate++;
+
+            regular.ResetTabToStartPage(pinned);
+
+            Assert.Equal(0, resetInPrivate);
+        }
+
+        [Fact]
+        public void ForceClosePinnedTab_RemovesPeerCopiesAfterDelete()
+        {
+            var windowA = new MainWindowViewModel(TestProfile);
+            var windowB = new MainWindowViewModel(TestProfile);
+            BrowserTab pinnedA = OpenPinnedTab(windowA);
+            BrowserTab pinnedB = OpenPinnedTab(windowB, pinnedA.Id);
+
+            _ = windowA.CloseTab(pinnedA, out _, force: true);
+
+            Assert.DoesNotContain(pinnedA, windowA.ActiveGroup!.Model.FlattenedTabs);
+            Assert.DoesNotContain(pinnedB, windowB.ActiveGroup!.Model.FlattenedTabs);
+        }
+
+        [Fact]
+        public void ForceClosePinnedTab_FailedDelete_KeepsEveryCopy()
+        {
+            OrionBackend.FailDeleteTabs.Value = true;
+            var windowA = new MainWindowViewModel(TestProfile);
+            var windowB = new MainWindowViewModel(TestProfile);
+            BrowserTab pinnedA = OpenPinnedTab(windowA);
+            BrowserTab pinnedB = OpenPinnedTab(windowB, pinnedA.Id);
+
+            _ = windowA.CloseTab(pinnedA, out _, force: true);
+
+            Assert.Contains(pinnedA, windowA.ActiveGroup!.Model.FlattenedTabs);
+            Assert.Contains(pinnedB, windowB.ActiveGroup!.Model.FlattenedTabs);
+        }
     }
 }

@@ -759,6 +759,11 @@ namespace Orion
                 [MarshalAs(UnmanagedType.LPUTF8Str)] string name);
 
             [DllImport(OrionDll)]
+            public static extern sbyte UpdateTabUriAndName(long tabId,
+                [MarshalAs(UnmanagedType.LPUTF8Str)] string uri,
+                [MarshalAs(UnmanagedType.LPUTF8Str)] string name);
+
+            [DllImport(OrionDll)]
             public static extern sbyte UpdateTabPinned(long tabId, long windowId, sbyte isPinned);
 
             [DllImport(OrionDll)]
@@ -769,6 +774,10 @@ namespace Orion
 
             [DllImport(OrionDll)]
             public static extern void DeleteTabs(
+                [MarshalAs(UnmanagedType.LPArray)] long[] ids, int count);
+
+            [DllImport(OrionDll)]
+            public static extern sbyte DeleteTabsAndWait(
                 [MarshalAs(UnmanagedType.LPArray)] long[] ids, int count);
 
             // Recently Closed Tabs
@@ -1796,6 +1805,13 @@ namespace Orion
         public static void UpdateTabName(long tabId, string name) => Dll.UpdateTabName(tabId, name);
 
         /// <summary>
+        /// Saves the tab's URL and title in one write. Blocks until the write
+        /// completes; false if it failed.
+        /// </summary>
+        public static bool UpdateTabUriAndName(long tabId, string uri, string name) =>
+            Dll.UpdateTabUriAndName(tabId, uri, name) != 0;
+
+        /// <summary>
         /// Moves the tab's row into <paramref name="windowId"/> and sets its pin
         /// state. Blocks until the write completes; false if it failed.
         /// </summary>
@@ -1821,6 +1837,13 @@ namespace Orion
             if (ids.Length > 0)
                 Dll.DeleteTabs(ids, ids.Length);
         }
+
+        /// <summary>
+        /// Deletes the tabs' rows and blocks until the core is done; false if
+        /// the delete failed.
+        /// </summary>
+        public static bool DeleteTabsAndWait(long[] ids) =>
+            ids.Length > 0 && Dll.DeleteTabsAndWait(ids, ids.Length) != 0;
 
         // ---------------------------------------------------------------
         // Recently Closed Tabs

@@ -29,6 +29,7 @@ namespace Orion
         private void InitializeTabTracking()
         {
             ViewModel.PropertyChanged += OnViewModelPropertyChanged;
+            ViewModel.TabResetToStartPage += OnTabResetToStartPage;
             UpdateCompactTabsColumn();
             UpdateVerticalTabStripSource();
 
@@ -341,22 +342,19 @@ namespace Orion
             SyncTabStripSelection();
         }
 
-        private void NavigateTabToStartPage(BrowserTab target)
+        private void NavigateTabToStartPage(BrowserTab target) => ViewModel.ResetTabToStartPage(target);
+
+        /// <summary>
+        /// A tab of this window was reset to the Start Page, here or in another
+        /// window showing the same tab.
+        /// </summary>
+        private void OnTabResetToStartPage(BrowserTab tab)
         {
-            target.Url = BrowserTab.StartPageUrl;
-            target.Title = MainWindowViewModel.InternalPageTitle(BrowserTab.StartPageUrl) ?? "New tab";
-            // The model URL is not saved on change; persist it (active or
-            // not) so the tab reopens on the Start Page after a restart.
-            if (target.Id != 0)
-            {
-                OrionBackend.UpdateTabUri(target.Id, target.Url);
-                OrionBackend.UpdateTabName(target.Id, target.Title);
-            }
             // Park the native view on about:blank (selected or not): the old
             // page, left loaded behind the Start Page, could otherwise report
             // a new title or URL and overwrite the reset.
-            ViewModel.FindTabViewModel(target)?.NativeWebView?.LoadUrl("about:blank");
-            if (target == ViewModel.ActiveTab)
+            ViewModel.FindTabViewModel(tab)?.NativeWebView?.LoadUrl("about:blank");
+            if (tab == ViewModel.ActiveTab)
                 NavigateToUrl(BrowserTab.StartPageUrl);
         }
 
