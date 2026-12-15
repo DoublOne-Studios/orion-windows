@@ -32,7 +32,7 @@ namespace Orion
 
         private (long ProfileId, DateTime LoadedAt, List<CommandPaletteCandidate> History, List<CommandPaletteCandidate> Bookmarks)? _commandPaletteLibrary;
         private Control? _commandPaletteRestoreControl;
-        private bool _commandPaletteRestorePage;
+        private NativeWebView? _commandPaletteRestorePage;
 
         internal bool IsCommandPaletteOpen => _commandPalette?.IsOpen == true;
 
@@ -406,37 +406,38 @@ namespace Orion
         {
             NativeWebView? webView = ViewModel.ActiveTabViewModel?.NativeWebView;
             IntPtr focus = Win32.GetFocus();
-            _commandPaletteRestorePage = webView != null && focus != IntPtr.Zero
+            bool pageFocused = webView != null && focus != IntPtr.Zero
                 && (focus == webView.Hwnd.Value || Win32.IsChild(webView.Hwnd, focus));
-            _commandPaletteRestoreControl = _commandPaletteRestorePage
+            _commandPaletteRestorePage = pageFocused ? webView : null;
+            _commandPaletteRestoreControl = pageFocused
                 ? null
                 : FocusManager.GetFocusedElement(XamlRoot) as Control;
         }
 
         private void RestoreFocusAfterCommandPalette()
         {
-            if (_commandPaletteRestorePage)
-                FocusActivePageSoon();
+            // The page the palette was opened from, not whichever tab is active
+            // by then: a tab close landing meanwhile must not hand focus to its
+            // successor.
+            if (_commandPaletteRestorePage is { } page)
+                FocusPageIfStillCurrent(page);
             else if (_commandPaletteRestoreControl is { XamlRoot: not null } control && !control.Focus(FocusState.Programmatic))
-                FocusPageIfStillCurrent();
+                FocusPageIfStillCurrent(ViewModel.ActiveTabViewModel?.NativeWebView);
+            _commandPaletteRestorePage = null;
             _commandPaletteRestoreControl = null;
         }
 
         /// <summary>
-        /// Gives Win32 focus to the active page once tab activation settles;
-        /// otherwise focus stays in the XAML island and typing goes nowhere.
+        /// Gives focus back to <paramref name="target"/> (the page the palette
+        /// was opened from, or the page standing in for a chrome control that
+        /// can't take focus back, e.g. one Focus Mode hid), but only if it is
+        /// still the active tab's page and no other page has taken focus
+        /// meanwhile. (Focus moving within the app's own UI, as when the
+        /// palette's popup closes, doesn't count.)
         /// </summary>
-        /// <summary>
-        /// The chrome control the palette was opened from can't take focus
-        /// back (e.g. Focus Mode hid it): give it to the page instead, but
-        /// only if the same tab is still active and no other page has taken
-        /// focus meanwhile. (Focus moving within the app's own UI, as when
-        /// the palette's popup closes, doesn't count.)
-        /// </summary>
-        private void FocusPageIfStillCurrent()
+        private void FocusPageIfStillCurrent(NativeWebView? target)
         {
-            NativeWebView? target = ViewModel.ActiveTabViewModel?.NativeWebView;
-            if (target == null)
+            if (target == null || ViewModel.ActiveTabViewModel?.NativeWebView != target)
                 return;
             _isEditingAddressBar = false;
             UpdateSidebarAddressDisplay();
@@ -461,6 +462,10 @@ namespace Orion
             return null;
         }
 
+        /// <summary>
+        /// Gives Win32 focus to the active page once tab activation settles;
+        /// otherwise focus stays in the XAML island and typing goes nowhere.
+        /// </summary>
         private void FocusActivePageSoon()
         {
             _isEditingAddressBar = false;
