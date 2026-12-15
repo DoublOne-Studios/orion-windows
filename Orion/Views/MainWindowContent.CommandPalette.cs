@@ -439,7 +439,9 @@ namespace Orion
         /// still the active tab's page and no other page has taken focus
         /// meanwhile. (Focus moving within the app's own UI, as when the
         /// palette's popup closes, doesn't count.) Nor if the palette has
-        /// reopened by then: its search box keeps focus.
+        /// reopened by then: its search box keeps focus. Nor if a control
+        /// took focus after the restore was requested (e.g. Find in Page
+        /// opened meanwhile): a newer command put it there on purpose.
         /// </summary>
         private void FocusPageIfStillCurrent(NativeWebView? target)
         {
@@ -448,9 +450,13 @@ namespace Orion
             _isEditingAddressBar = false;
             UpdateSidebarAddressDisplay();
             int session = _commandPaletteSession;
+            object? focusedAtRequest = XamlRoot != null ? FocusManager.GetFocusedElement(XamlRoot) : null;
             _ = DispatcherQueue.TryEnqueue(() =>
             {
                 if (session != _commandPaletteSession || IsCommandPaletteOpen)
+                    return;
+                if (XamlRoot != null && FocusManager.GetFocusedElement(XamlRoot) is Control focusedNow
+                    && !ReferenceEquals(focusedNow, focusedAtRequest))
                     return;
                 if (ViewModel.ActiveTabViewModel?.NativeWebView != target || !Win32.IsWindow(target.Hwnd))
                     return;
