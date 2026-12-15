@@ -2132,15 +2132,26 @@ extern "C" __declspec(dllexport) int64_t GetSharedPinnedTabsWindowId(int64_t pro
     return window_id.value;
 }
 
-extern "C" __declspec(dllexport) void UpdateTabPinned(int64_t tab_id, int64_t window_id, int8_t is_pinned)
+// Waits for the write: a caller that tells other windows about the new pin
+// state must know the row actually changed (returns 1 on success).
+extern "C" __declspec(dllexport) int8_t UpdateTabPinned(int64_t tab_id, int64_t window_id, int8_t is_pinned)
 {
-    if (!g_core_api || tab_id == 0 || window_id == 0) return;
+    if (!g_core_api || tab_id == 0 || window_id == 0) return 0;
     orion::UpdateTabQuery q;
     q.id               = orion::TabId(tab_id);
     q.window_id        = orion::WindowId(window_id);
     q.is_pinned        = is_pinned != 0;
     q.update_is_pinned = true;
-    g_core_api->update_tab(q, [](orion::Error) {});
+    bool ok = false;
+    bool done = false;
+    g_core_api->update_tab(q, [&](orion::Error err) {
+        if (err)
+            orion::log_error("UpdateTabPinned: %s", err.message().c_str());
+        ok = !err;
+        done = true;
+    });
+    while (!done) orion::tls_run_loop()->pump();
+    return ok ? 1 : 0;
 }
 
 extern "C" __declspec(dllexport) void UpdateTabWindowId(int64_t tab_id, int64_t window_id)

@@ -759,7 +759,7 @@ namespace Orion
                 [MarshalAs(UnmanagedType.LPUTF8Str)] string name);
 
             [DllImport(OrionDll)]
-            public static extern void UpdateTabPinned(long tabId, long windowId, sbyte isPinned);
+            public static extern sbyte UpdateTabPinned(long tabId, long windowId, sbyte isPinned);
 
             [DllImport(OrionDll)]
             public static extern void UpdateTabWindowId(long tabId, long windowId);
@@ -1795,9 +1795,13 @@ namespace Orion
 
         public static void UpdateTabName(long tabId, string name) => Dll.UpdateTabName(tabId, name);
 
-        public static void UpdateTabPinned(long tabId, long windowId, bool isPinned)
+        /// <summary>
+        /// Moves the tab's row into <paramref name="windowId"/> and sets its pin
+        /// state. Blocks until the write completes; false if it failed.
+        /// </summary>
+        public static bool UpdateTabPinned(long tabId, long windowId, bool isPinned)
         {
-            Dll.UpdateTabPinned(tabId, windowId, (sbyte)(isPinned ? 1 : 0));
+            return Dll.UpdateTabPinned(tabId, windowId, (sbyte)(isPinned ? 1 : 0)) != 0;
         }
 
         public static void UpdateTabGroupId(long tabId, long tabGroupId) => Dll.UpdateTabWindowId(tabId, tabGroupId);

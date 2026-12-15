@@ -258,10 +258,22 @@ namespace Orion
                 Title = title;
         }
 
+        private bool _revertingPin;
+
         partial void OnIsPinnedChanged(bool oldValue, bool newValue)
         {
-            if (Id != 0 && GroupId != 0)
-                OrionBackend.UpdateTabPinned(Id, GroupId, newValue);
+            if (_revertingPin)
+                return;
+            if (Id != 0 && GroupId != 0 && !OrionBackend.UpdateTabPinned(Id, GroupId, newValue))
+            {
+                // The saved row keeps its old pin state: undo the local change
+                // so this copy matches it, and don't tell peer windows to drop
+                // their copies of a pin that still exists.
+                _revertingPin = true;
+                try { IsPinned = oldValue; }
+                finally { _revertingPin = false; }
+                return;
+            }
             if (oldValue && !newValue && Id != 0)
                 Unpinned?.Invoke(this);
         }

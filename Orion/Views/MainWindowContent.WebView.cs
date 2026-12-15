@@ -147,9 +147,21 @@ namespace Orion
             webView.DevToolsViewChanged += (previous, current) => OnDevToolsViewChanged(tab, previous, current);
             // window.close() arrives from inside an engine callback and
             // closing the tab destroys the web view, so defer the teardown
-            // to the next dispatcher tick.
+            // to the next dispatcher tick. The request belongs to the
+            // document that made it: if the tab was reset (e.g. to the Start
+            // Page), navigated or lost this view before the queued close
+            // runs, that document is gone and the request is dropped.
             webView.CloseRequested += () =>
-                _ = DispatcherQueue.TryEnqueue(() => CloseTab(tab));
+            {
+                string requestingUrl = tab.Url;
+                _ = DispatcherQueue.TryEnqueue(() =>
+                {
+                    if (tab.Url != requestingUrl
+                        || ViewModel.FindTabViewModel(tab)?.NativeWebView != webView)
+                        return;
+                    CloseTab(tab);
+                });
+            };
             webView.AuthCredentialsRequested += (host, port, isProxy, realm, requestId) =>
                 _ = DispatcherQueue.TryEnqueue(
                     () => ShowHttpAuthDialog(host, port, isProxy, realm, requestId));
