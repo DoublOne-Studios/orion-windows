@@ -190,6 +190,10 @@ namespace Orion
         {
             if (fromGroupId == toGroupId)
                 return true;
+            // 0 is no persisted group (a failed allocation, or a private
+            // window's in-memory space): never give it a stored style.
+            if (toGroupId == 0)
+                return false;
             return MutateStore(toGroupId, store =>
             {
                 bool copied = false;
