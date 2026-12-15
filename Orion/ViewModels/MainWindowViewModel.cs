@@ -888,7 +888,7 @@ namespace Orion
             _ => BrowserTab.StartPageUrl,
         };
 
-        private static string? InternalPageTitle(string url)
+        internal static string? InternalPageTitle(string url)
         {
             if (url.StartsWith("orion://newtab")) return "New tab";
             if (url.StartsWith("orion://settings")) return "Settings";

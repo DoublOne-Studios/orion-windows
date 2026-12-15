@@ -320,7 +320,29 @@ namespace Orion
         /// <summary>
         /// Closes a tab. If the last tab was closed, closes the window.
         /// </summary>
-        private void CloseTab(BrowserTab tab)
+        private void MarkTabDone(BrowserTab tab)
+        {
+            // Like SigmaOS's "Done" workflow: archive the unpinned tab into
+            // recently closed (undoable via Ctrl+Shift+T). Pinned tabs stay put.
+            if (tab.IsPinned)
+                return;
+
+            string archivedTitle = tab.Title;
+            string archivedUrl = tab.Url;
+            CloseTabCore(tab, _ =>
+            {
+                if (!string.IsNullOrEmpty(archivedUrl)
+                    && archivedUrl != "about:blank"
+                    && !BrowserTab.IsStartPageUrl(archivedUrl))
+                {
+                    OrionBackend.CreateRecentlyClosedTab(ViewModel.ActiveProfileId, archivedTitle, archivedUrl);
+                }
+            });
+        }
+
+        private void CloseTab(BrowserTab tab) => CloseTabCore(tab);
+
+        private void CloseTabCore(BrowserTab tab, Action<BrowserTab>? onPreserveParent = null)
         {
             _suppressTabStripSelection = true;
             try
@@ -328,13 +350,37 @@ namespace Orion
                 if (ViewModel.CloseTab(tab, out BrowserTab? navigateToStartPage))
                     ParentWindow?.Close();
                 else if (navigateToStartPage != null)
-                    NavigateToUrl(BrowserTab.StartPageUrl);
+                {
+                    onPreserveParent?.Invoke(navigateToStartPage);
+                    NavigateTabToStartPage(navigateToStartPage);
+                }
             }
             finally
             {
                 _suppressTabStripSelection = false;
             }
             SyncTabStripSelection();
+        }
+
+        private void NavigateTabToStartPage(BrowserTab target)
+        {
+            if (target == ViewModel.ActiveTab)
+            {
+                NavigateToUrl(BrowserTab.StartPageUrl);
+                return;
+            }
+            target.Url = BrowserTab.StartPageUrl;
+            target.Title = MainWindowViewModel.InternalPageTitle(BrowserTab.StartPageUrl) ?? "New tab";
+            // Persist now: a hibernated target has no web view to report the
+            // change, and session restore reads the stored URI and name.
+            if (target.Id != 0)
+            {
+                OrionBackend.UpdateTabUri(target.Id, target.Url);
+                OrionBackend.UpdateTabName(target.Id, target.Title);
+            }
+            // Unload the archived page. The web view's about:blank reports are
+            // ignored while the tab shows an orion:// page (WireWebViewEvents).
+            ViewModel.FindTabViewModel(target)?.NativeWebView?.LoadUrl("about:blank");
         }
 
         private void VerticalTabClose_Click(object sender, RoutedEventArgs e)
@@ -431,6 +477,13 @@ namespace Orion
             flyout.Items.Add(suspendOthers);
 
             flyout.Items.Add(new MenuFlyoutSeparator());
+
+            if (!tab.IsPinned)
+            {
+                var markDone = new MenuFlyoutItem { Text = "Mark as Done", KeyboardAcceleratorTextOverride = ShortcutText("MarkTabDone") };
+                markDone.Click += (s, e) => MarkTabDone(tab);
+                flyout.Items.Add(markDone);
+            }
 
             var close = new MenuFlyoutItem { Text = "Close Tab" };
             close.Click += (s, e) => CloseTab(tab);
