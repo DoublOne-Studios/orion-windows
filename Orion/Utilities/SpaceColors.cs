@@ -207,6 +207,10 @@ namespace Orion
             });
         }
 
+        /// <summary>Forgets a deleted space's color and emoji; a no-op when it has neither.</summary>
+        public static bool RemoveOverrides(long groupId) =>
+            MutateStore(groupId, store => store.Colors.Remove(groupId) | store.Emojis.Remove(groupId));
+
         /// <summary>Opaque mix of <paramref name="accent"/> into <paramref name="baseColor"/>, like CSS color-mix.</summary>
         public static Color Mix(Color baseColor, Color accent, double amount)
         {

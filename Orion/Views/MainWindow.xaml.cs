@@ -197,6 +197,8 @@ namespace Orion
                         if (vm.Model.IsSaved)
                             OrionBackend.UpdateTabGroupIsTabGroup(vm.Model.Id, false);
                         OrionBackend.DeleteTabGroup(vm.Model.Id);
+                        if (!vm.Model.IsSaved && !SpaceColors.RemoveOverrides(vm.Model.Id))
+                            OrionBackend.LogWarning($"OnWindowClosed: could not remove style overrides for group {vm.Model.Id}");
                     }
                 }
                 MainContent.Cleanup();

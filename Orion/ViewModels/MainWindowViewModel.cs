@@ -1407,6 +1407,9 @@ namespace Orion
             if (group.IsSaved)
                 OrionBackend.UpdateTabGroupIsTabGroup(group.Id, true);
             OrionBackend.DeleteTabGroup(group.Id);
+            // A private space has no saved style to forget, and must not write.
+            if (!IsPrivate && !SpaceColors.RemoveOverrides(group.Id))
+                OrionBackend.LogWarning($"DeleteTabGroup: could not remove style overrides for group {group.Id}");
             return true;
         }
 
