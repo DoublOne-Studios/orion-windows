@@ -374,7 +374,15 @@ namespace Orion
                     }
                     DisposeTabViewModel(copy);
                 }
-                if (matches.Length == 0)
+
+                // A saved group's model is shared by every window, so the
+                // initiating window may already have removed the tab from it:
+                // this window then finds no copy, but its own selection can
+                // still point at the removed tab.
+                bool staleSelection = groupVm.ActiveTab is { } selected
+                    && selected.IsPinned && selected.Id == deletedTabId
+                    && !groupVm.Model.TabExists(selected);
+                if (matches.Length == 0 && !staleSelection)
                     continue;
 
                 // RemoveTab picks a replacement only when one exists, so the
@@ -388,6 +396,14 @@ namespace Orion
                 if (groupVm.ActiveTab == null && groupVm == ActiveGroup)
                     _ = CreateNewTab(ResolveNewWindowUrl());
             }
+
+            // Likewise, this window's native views for a tab already gone from
+            // a shared model: dispose every one no group of this window holds.
+            BrowserTab[] orphaned = [.. _tabViewModels.Keys
+                .Where(t => t.IsPinned && t.Id == deletedTabId
+                    && !TabGroups.Any(g => g.Model.TabExists(t)))];
+            foreach (BrowserTab tab in orphaned)
+                DisposeTabViewModel(tab);
         }
 
         private void RestoreTabGroups(List<OrionBackend.PersistedTabGroup> groups)

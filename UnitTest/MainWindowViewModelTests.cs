@@ -869,6 +869,30 @@ namespace Orion
         }
 
         [Fact]
+        public void ForceClosePinnedTab_InSharedSavedGroup_CleansUpPeerWindow()
+        {
+            var windowA = new MainWindowViewModel(TestProfile);
+            var windowB = new MainWindowViewModel(TestProfile);
+            TabGroupViewModel savedA = windowA.CreateTabGroup();
+            BrowserTab pinned = OpenPinnedTab(windowA);
+            Assert.Contains(pinned, savedA.Model.FlattenedTabs);
+
+            // Window B shows the same saved group (one shared model) with the
+            // pinned tab selected and its own native-view wrapper.
+            windowB.SelectTabGroup(savedA.Model);
+            TabGroupViewModel savedB = windowB.ActiveGroup!;
+            Assert.Same(savedA.Model, savedB.Model);
+            savedB.ActiveTab = pinned;
+            _ = windowB.GetOrCreateTabViewModel(pinned);
+
+            _ = windowA.CloseTab(pinned, out _, force: true);
+
+            Assert.DoesNotContain(pinned, savedB.Model.FlattenedTabs);
+            Assert.NotSame(pinned, savedB.ActiveTab);
+            Assert.Null(windowB.FindTabViewModel(pinned));
+        }
+
+        [Fact]
         public void ForceClosePinnedTab_FailedDelete_KeepsEveryCopy()
         {
             OrionBackend.FailDeleteTabs.Value = true;
