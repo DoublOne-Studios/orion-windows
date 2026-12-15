@@ -392,9 +392,11 @@ namespace Orion
 
                 // Never leave the shown space without tabs: the initiating
                 // window's last-tab policy (close the window) does not apply
-                // to a peer that lost a tab it did not close.
+                // to a peer that lost a tab it did not close. The replacement
+                // is a new tab in an existing window, so it follows the
+                // new-tab page setting.
                 if (groupVm.ActiveTab == null && groupVm == ActiveGroup)
-                    _ = CreateNewTab(ResolveNewWindowUrl());
+                    _ = CreateNewTab(ResolveNewTabUrl());
             }
 
             // Likewise, this window's native views for a tab already gone from
@@ -678,6 +680,19 @@ namespace Orion
         /// Finds the per-window BrowserTabViewModel for a tab, if it exists.
         /// </summary>
         public BrowserTabViewModel? FindTabViewModel(BrowserTab tab) => _tabViewModels.GetValueOrDefault(tab);
+
+        /// <summary>
+        /// Disposes the tab's per-window native view but keeps its view model,
+        /// so the next load creates a fresh view.
+        /// </summary>
+        public void RetireTabView(BrowserTab tab)
+        {
+            if (_tabViewModels.TryGetValue(tab, out BrowserTabViewModel? vm) && vm.NativeWebView != null)
+            {
+                vm.NativeWebView.Dispose();
+                vm.NativeWebView = null;
+            }
+        }
 
         private void DisposeTabViewModel(BrowserTab tab)
         {

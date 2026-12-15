@@ -150,16 +150,26 @@ namespace Orion
             // to the next dispatcher tick. The request belongs to the
             // document that made it: if the tab was reset (e.g. to the Start
             // Page), navigated or lost this view before the queued close
-            // runs, that document is gone and the request is dropped.
+            // runs, that document is gone and the request is dropped. A tab
+            // on an internal page shows no web document at all, so a close
+            // from its native view always comes from a page it already left.
             webView.CloseRequested += () =>
             {
                 string requestingUrl = tab.Url;
                 _ = DispatcherQueue.TryEnqueue(() =>
                 {
-                    if (tab.Url != requestingUrl
-                        || ViewModel.FindTabViewModel(tab)?.NativeWebView != webView)
+                    bool viewAttached = ViewModel.FindTabViewModel(tab)?.NativeWebView == webView;
+                    if (viewAttached && tab.Url == requestingUrl && !tab.IsInternalPage)
+                    {
+                        CloseTab(tab);
                         return;
-                    CloseTab(tab);
+                    }
+                    // The tab stays, but the engine may already be tearing
+                    // this view down (CEF hands its destruction to the host
+                    // once DoClose runs), so retire it; the tab gets a fresh
+                    // view on its next load.
+                    if (viewAttached)
+                        RetireClosedWebView(tab);
                 });
             };
             webView.AuthCredentialsRequested += (host, port, isProxy, realm, requestId) =>
@@ -300,6 +310,18 @@ namespace Orion
                 if (width > 0 && height > 0)
                     webView.Resize(width, height);
             }
+        }
+
+        /// <summary>
+        /// Drops a tab's native view whose document asked to close while the
+        /// tab itself stays open. The active web tab reloads its URL into a new
+        /// view at once; any other tab creates one when next activated.
+        /// </summary>
+        private void RetireClosedWebView(BrowserTab tab)
+        {
+            ViewModel.RetireTabView(tab);
+            if (tab == ViewModel.ActiveTab && !tab.IsInternalPage)
+                NavigateToUrl(tab.Url);
         }
 
         /// <summary>
