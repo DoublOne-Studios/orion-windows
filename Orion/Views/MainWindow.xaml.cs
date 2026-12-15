@@ -21,6 +21,9 @@ namespace Orion
         /// </summary>
         internal static Profile? PendingProfile;
         internal static List<OrionBackend.PersistedTabGroup>? PendingTabGroups;
+        internal static bool PendingIsPrivate;
+
+        internal bool IsPrivate { get; }
 
         internal MainWindowContent MainWindowContent => MainContent;
 
@@ -86,14 +89,36 @@ namespace Orion
             return window;
         }
 
-        public MainWindow(Profile? profile = null,
-            List<OrionBackend.PersistedTabGroup>? tabGroups = null)
+        internal static MainWindow? OpenPrivateForProfile(Profile profile)
         {
+            // Private browsing relies on Blink's isolated in-memory CefRequestContext;
+            // fail closed rather than falling back to regular browsing on WebKit.
+            if (!OrionBackend.IsBlinkEngine)
+            {
+                OrionBackend.LogWarning("OpenPrivateForProfile: private browsing is only supported on the Blink engine");
+                return null;
+            }
+            var window = new MainWindow(profile, tabGroups: null, isPrivate: true);
+            window.Activate();
+            return window;
+        }
+
+        public MainWindow(Profile? profile = null,
+            List<OrionBackend.PersistedTabGroup>? tabGroups = null,
+            bool isPrivate = false)
+        {
+            IsPrivate = isPrivate;
+            // Keeps the private session alive while this window is open, even
+            // if a private popup from an earlier window closes meanwhile.
+            if (isPrivate)
+                OrionBackend.SetPrivateSessionOpen(true);
             PendingProfile = profile;
             PendingTabGroups = tabGroups;
+            PendingIsPrivate = isPrivate;
             InitializeComponent(); // Creates MainContent, which reads pending fields
             PendingProfile = null;
             PendingTabGroups = null;
+            PendingIsPrivate = false;
 
             // Give the content a reference to this Window for native interop
             MainContent.ParentWindow = this;
@@ -141,26 +166,47 @@ namespace Orion
 
             _ = _allWindows.Remove(this);
 
-            if (_isExiting || _allWindows.Count == 0)
+            // The last regular window keeps its tabs for session restore even
+            // while private windows stay open: those are never restored, so
+            // treating this as a mid-session close would discard the session.
+            bool lastRegularWindow = !IsPrivate && !_allWindows.Any(w => !w.IsPrivate);
+
+            // Popups opened from this window must not route to its handle
+            // once Windows reuses it for another window.
+            OrionBackend.ForgetMainWindow(WinRT.Interop.WindowNative.GetWindowHandle(this));
+
+            if (_isExiting || _allWindows.Count == 0 || lastRegularWindow)
             {
-                // Full app exit or last window — preserve session for restore.
+                // Full app exit, last window, or last regular window —
+                // preserve session for restore.
                 MainContent.Cleanup();
             }
             else
             {
-                // Mid-session close — close_window() handles each group:
-                //   unsaved (is_tab_group=true)  → deleted from DB
-                //   saved   (is_tab_group=false) → preserved with has_ui_window=false
-                // Ensure saved groups have is_tab_group=false before calling
-                // close_window, in case they were saved before this flag was used.
-                foreach (TabGroupViewModel vm in MainContent.ViewModel.TabGroups)
+                if (!IsPrivate)
                 {
-                    if (vm.Model.IsSaved)
-                        OrionBackend.UpdateTabGroupIsTabGroup(vm.Model.Id, false);
-                    OrionBackend.DeleteTabGroup(vm.Model.Id);
+                    // Mid-session close — close_window() handles each group:
+                    //   unsaved (is_tab_group=true)  → deleted from DB
+                    //   saved   (is_tab_group=false) → preserved with has_ui_window=false
+                    // Ensure saved groups have is_tab_group=false before calling
+                    // close_window, in case they were saved before this flag was used.
+                    foreach (TabGroupViewModel vm in MainContent.ViewModel.TabGroups)
+                    {
+                        if (vm.Model.Id == 0)
+                            continue;
+                        if (vm.Model.IsSaved)
+                            OrionBackend.UpdateTabGroupIsTabGroup(vm.Model.Id, false);
+                        OrionBackend.DeleteTabGroup(vm.Model.Id);
+                    }
                 }
                 MainContent.Cleanup();
             }
+
+            // The private session spans every private window: end it with the
+            // last one (a private window showing only the start page has no
+            // web view, so the engine can't tell on its own).
+            if (IsPrivate && !_allWindows.Any(w => w.IsPrivate))
+                OrionBackend.SetPrivateSessionOpen(false);
 
             if (_allWindows.Count == 0)
             {

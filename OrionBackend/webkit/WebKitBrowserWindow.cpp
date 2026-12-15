@@ -1117,7 +1117,7 @@ static void openNavigationActionURL(WKNavigationActionRef navigationAction, HWND
 {
     auto request = adoptWK(WKNavigationActionCopyRequest(navigationAction));
     auto url = adoptWK(WKURLRequestCopyURL(request.get()));
-    cb(originatingHwnd, createString(url.get()).c_str(), disposition);
+    cb(originatingHwnd, createString(url.get()).c_str(), disposition, /*isPrivate*/ 0);
 }
 
 void WebKitBrowserWindow::decidePolicyForNavigationAction(WKPageRef page, WKNavigationActionRef navigationAction, WKFramePolicyListenerRef listener, WKTypeRef, const void* clientInfo)
@@ -1788,7 +1788,7 @@ WKPageRef WebKitBrowserWindow::createNewPage(WKPageRef, WKPageConfigurationRef p
     PopupCreateResult result = createCb(
         width, height, x, y,
         wantLocationBar, wantResizable,
-        wantsPopup, userGesture, originatingHwnd,
+        wantsPopup, userGesture, /*isPrivate*/ 0, originatingHwnd,
         createString(targetUrl.get()).c_str());
 
     if (!result.parentHwnd)

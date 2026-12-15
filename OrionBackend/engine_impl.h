@@ -19,11 +19,19 @@ HANDLE getCefWakeupEventHandle();
 void pumpCefMessageLoop();
 
 HWND createBrowserView(HWND parentHwnd, BrowserCallbacks callbacks, int64_t profileId, const char* initialUrl = nullptr);
+HWND createPrivateBrowserView(HWND parentHwnd, BrowserCallbacks callbacks, int64_t profileId, const char* initialUrl = nullptr);
+// Whether any private window is open. While false, the private session's
+// in-memory data is discarded once no private view (or popup) remains.
+void setPrivateSessionOpen(bool open);
+// A main window closed: popups that inherited its handle as their routing
+// target forget it, so a later window reusing the handle can't receive them.
+void forgetMainWindow(HWND mainWindowHwnd);
 void destroyBrowserView(HWND hwnd);
 void cleanBrowserEngine();
 
 HRESULT loadURL(HWND hwnd, const std::string& url);
-void startDownload(const char* url);
+// Returns false when no browser could start the download.
+bool startDownload(const char* url);
 // Asks the page to leave HTML5 element fullscreen (UI-initiated exit, e.g.
 // F11 or tab switch). The engine confirms via elementFullscreenChanged(false).
 void requestExitElementFullscreen(HWND hwnd);

@@ -61,9 +61,14 @@ namespace Orion
         private NativeWebView? _webView;
         private WebContextMenuPresenter? _webContextMenu;
 
-        /// <summary>The MainWindow HWND that opened this popup — context-menu
-        /// link items open tabs there.</summary>
-        internal Win32.HWND OriginatingMainHwnd { get; set; }
+        /// <summary>The MainWindow that opened this popup — context-menu link
+        /// items open tabs there while it stays open. Held by reference, not
+        /// HWND: a closed window's handle can be reused by another window.</summary>
+        internal MainWindowContent? OriginatingWindow { get; set; }
+
+        /// <summary>Opened from a private view: the popup shares the private
+        /// session and must not write to the profile.</summary>
+        internal bool IsPrivate { get; set; }
 
         public PopupWindowContent()
         {
@@ -86,7 +91,7 @@ namespace Orion
         /// </summary>
         internal (Win32.HWND parentHwnd, OrionBackend.BrowserCallbacks callbacks) BuildForNative()
         {
-            _webView = NativeWebView.CreateDetached();
+            _webView = NativeWebView.CreateDetached(IsPrivate);
             WireWebViewEvents(_webView);
 
             if (ParentWindow == null)
@@ -173,7 +178,7 @@ namespace Orion
         private WebContextMenuPresenter EnsureWebContextMenu() =>
             _webContextMenu ??= new WebContextMenuPresenter(
                 WebViewHost,
-                (url, disposition) => ((App)Application.Current).OpenUrlFrom(OriginatingMainHwnd, url, disposition));
+                (url, disposition) => ((App)Application.Current).OpenUrlFrom(OriginatingWindow, url, disposition, IsPrivate));
 
         internal void DeferredResizeWebView()
         {

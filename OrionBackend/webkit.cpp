@@ -242,6 +242,22 @@ HWND createBrowserViewFromPageConf(HWND parentHwnd, WKPageConfigurationRef pageC
     return hwnd;
 }
 
+HWND createPrivateBrowserView(HWND /*hwndParent*/, BrowserCallbacks /*callbacks*/, int64_t /*profileId*/, const char* /*initialUrl*/)
+{
+    orion::log_error("WebKit createPrivateBrowserView: not implemented yet");
+    return nullptr;
+}
+
+void forgetMainWindow(HWND /*mainWindowHwnd*/)
+{
+    // WebKit popups don't inherit a main-window routing handle.
+}
+
+void setPrivateSessionOpen(bool /*open*/)
+{
+    // No private views on WebKit yet, so there is no session to track.
+}
+
 HWND createBrowserView(HWND hwndParent, BrowserCallbacks callbacks, int64_t profileId, const char* /*initialUrl*/)
 {
     std::filesystem::path profilePath;
@@ -410,14 +426,15 @@ void setDefaultUserAgent(const wchar_t* userAgent)
     setWebKitDefaultUserAgent(userAgent ? userAgent : L"");
 }
 
-void startDownload(const char* url)
+bool startDownload(const char* url)
 {
     for (auto& [hwnd, window] : temp_browserWindows) {
         auto* wkbw = static_cast<WebKitBrowserWindow*>(window.get());
         auto wkUrl = adoptWK(WKURLCreateWithUTF8CString(url));
         WKPageLoadURL(wkbw->pageRef(), wkUrl.get());
-        return;
+        return true;
     }
+    return false;
 }
 
 void setUseDarkAppearance(bool useDarkAppearance)

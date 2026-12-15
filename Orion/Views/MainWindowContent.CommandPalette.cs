@@ -87,8 +87,8 @@ namespace Orion
             long profileId = ViewModel.ActiveProfileId;
             List<CommandPaletteCandidate>? cachedHistory = null;
             List<CommandPaletteCandidate>? cachedBookmarks = null;
-            bool fresh = false;
-            if (_commandPaletteLibrary is { } library && library.ProfileId == profileId)
+            bool fresh = ViewModel.IsPrivate;
+            if (!ViewModel.IsPrivate && _commandPaletteLibrary is { } library && library.ProfileId == profileId)
             {
                 cachedHistory = library.History;
                 cachedBookmarks = library.Bookmarks;
@@ -143,6 +143,8 @@ namespace Orion
         /// <summary>The active space colour, falling back to the profile colour or default violet.</summary>
         private Windows.UI.Color CommandPaletteAccent()
         {
+            if (ViewModel.IsPrivate)
+                return Windows.UI.Color.FromArgb(255, 0x8B, 0x7C, 0xFF);
             if (IsSidebarLayout && ViewModel.ActiveGroup is { } activeGroup)
                 return SpaceColors.For(activeGroup.Model.Id);
             Windows.UI.Color color = ViewModel.ActiveProfile.IconForeground is SolidColorBrush brush
@@ -212,6 +214,9 @@ namespace Orion
                 action(CommandPaletteAction.FindInPage, "Find in page", PhosphorIcons.MagnifyingGlass, "search text", "Find"),
                 action(CommandPaletteAction.NewWindow, "New window", PhosphorIcons.AppWindow, "open", "NewWindow"),
             };
+
+            if (OrionBackend.IsBlinkEngine)
+                list.Insert(1, action(CommandPaletteAction.NewPrivateWindow, "New private window", PhosphorIcons.LockSimple, "incognito private anonymous", "NewPrivateWindow"));
 
             foreach (TabGroupViewModel group in ViewModel.TabGroups)
             {
@@ -363,6 +368,9 @@ namespace Orion
                     break;
                 case CommandPaletteAction.NewWindow:
                     MainWindow.OpenForProfile(ViewModel.ActiveProfile);
+                    break;
+                case CommandPaletteAction.NewPrivateWindow:
+                    _ = MainWindow.OpenPrivateForProfile(ViewModel.ActiveProfile);
                     break;
                 case CommandPaletteAction.ReopenClosedTab:
                     _ = ViewModel.UndoCloseTab();
