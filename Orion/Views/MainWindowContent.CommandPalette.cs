@@ -33,6 +33,9 @@ namespace Orion
         private (long ProfileId, DateTime LoadedAt, List<CommandPaletteCandidate> History, List<CommandPaletteCandidate> Bookmarks)? _commandPaletteLibrary;
         private Control? _commandPaletteRestoreControl;
         private NativeWebView? _commandPaletteRestorePage;
+        // The page a closed palette is about to give focus back to, until that
+        // queued return runs. A palette reopened meanwhile inherits it.
+        private NativeWebView? _commandPalettePendingPage;
 
         // Bumped on every opening, so focus queued for a palette session that
         // has since been replaced by a reopened palette stays put.
@@ -413,6 +416,12 @@ namespace Orion
             IntPtr focus = Win32.GetFocus();
             bool pageFocused = webView != null && focus != IntPtr.Zero
                 && (focus == webView.Hwnd.Value || Win32.IsChild(webView.Hwnd, focus));
+            // Reopened before the previous palette's focus return ran: native
+            // focus hasn't reached the page yet, so inherit that return
+            // instead of capturing the interim state.
+            if (!pageFocused && webView != null && ReferenceEquals(_commandPalettePendingPage, webView))
+                pageFocused = true;
+            _commandPalettePendingPage = null;
             _commandPaletteRestorePage = pageFocused ? webView : null;
             _commandPaletteRestoreControl = pageFocused
                 ? null
@@ -451,8 +460,11 @@ namespace Orion
             UpdateSidebarAddressDisplay();
             int session = _commandPaletteSession;
             object? focusedAtRequest = XamlRoot != null ? FocusManager.GetFocusedElement(XamlRoot) : null;
+            _commandPalettePendingPage = target;
             _ = DispatcherQueue.TryEnqueue(() =>
             {
+                if (ReferenceEquals(_commandPalettePendingPage, target))
+                    _commandPalettePendingPage = null;
                 if (session != _commandPaletteSession || IsCommandPaletteOpen)
                     return;
                 if (XamlRoot != null && FocusManager.GetFocusedElement(XamlRoot) is Control focusedNow
@@ -488,8 +500,13 @@ namespace Orion
             _isEditingAddressBar = false;
             UpdateSidebarAddressDisplay();
             int session = _commandPaletteSession;
+            NativeWebView? pending = afterCommandPalette ? ViewModel.ActiveTabViewModel?.NativeWebView : null;
+            if (pending != null)
+                _commandPalettePendingPage = pending;
             _ = DispatcherQueue.TryEnqueue(() =>
             {
+                if (pending != null && ReferenceEquals(_commandPalettePendingPage, pending))
+                    _commandPalettePendingPage = null;
                 if (afterCommandPalette && (session != _commandPaletteSession || IsCommandPaletteOpen))
                     return;
                 NativeWebView? webView = ViewModel.ActiveTabViewModel?.NativeWebView;
