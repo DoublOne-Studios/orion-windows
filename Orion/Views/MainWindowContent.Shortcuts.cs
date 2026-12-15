@@ -1,6 +1,7 @@
 using Microsoft.UI.Xaml.Input;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text;
 using Windows.System;
 
@@ -50,23 +51,25 @@ namespace Orion
         private string ShortcutText(string name)
         {
             ShortcutEntry entry = Shortcuts[name];
-            var sb = new StringBuilder();
-
-            if (entry.Modifiers.HasFlag(VirtualKeyModifiers.Control))
-                _ = sb.Append("Ctrl+");
-
-            if (entry.Modifiers.HasFlag(VirtualKeyModifiers.Menu))
-                _ = sb.Append("Alt+");
-
-            if (entry.Modifiers.HasFlag(VirtualKeyModifiers.Shift))
-                _ = sb.Append("Shift+");
-
-            // we can't reliably use the Windows key as a modifier, but include it in the text for consistency if it's set
-            if (entry.Modifiers.HasFlag(VirtualKeyModifiers.Windows))
-                _ = sb.Append("Win+");
-
-            _ = sb.Append(entry.KeyName ?? entry.Key.ToString());
-            return sb.ToString();
+            if (entry.Key == VirtualKey.None)
+                return "";
+            var effective = new KeyCombo(entry.Key, entry.Modifiers);
+            // KeyName spells the default key; a rebound key formats itself.
+            BuiltinShortcutInfo? info = ShortcutOverrides.Registry.FirstOrDefault(i => i.Id == name);
+            if (entry.KeyName != null && (info == null || info.DefaultCombo.Key == entry.Key))
+            {
+                var sb = new StringBuilder();
+                if (entry.Modifiers.HasFlag(VirtualKeyModifiers.Control))
+                    _ = sb.Append("Ctrl+");
+                if (entry.Modifiers.HasFlag(VirtualKeyModifiers.Menu))
+                    _ = sb.Append("Alt+");
+                if (entry.Modifiers.HasFlag(VirtualKeyModifiers.Shift))
+                    _ = sb.Append("Shift+");
+                if (entry.Modifiers.HasFlag(VirtualKeyModifiers.Windows))
+                    _ = sb.Append("Win+");
+                return sb.Append(entry.KeyName).ToString();
+            }
+            return effective.ToDisplayString();
         }
 
         private void RegisterKeyboardAccelerators()
@@ -172,15 +175,14 @@ namespace Orion
             // Ctrl+F4       — Close tab (Chrome, alternative binding)
 
             // Build dispatch index and register XAML KeyboardAccelerators.
-            foreach (ShortcutEntry entry in Shortcuts.Values)
+            foreach ((string id, ShortcutEntry entry) in Shortcuts)
             {
                 if (entry.Action == null)
                     continue;
 
-                ShortcutsByKeyCombo[(entry.Key, entry.Modifiers)] = entry;
-                // Feed the recorder conflict check; identical across windows.
-                EntityShortcuts.RegisterBuiltin(new KeyCombo(entry.Key, entry.Modifiers), entry.DisplayName);
+                ShortcutOverrides.RegisterDefault(id, entry.DisplayName, new KeyCombo(entry.Key, entry.Modifiers));
 
+                // Key and modifiers are set from the effective bindings below.
                 var accel = new KeyboardAccelerator { Key = entry.Key, Modifiers = entry.Modifiers };
                 accel.Invoked += (s, e) =>
                 {
@@ -196,8 +198,70 @@ namespace Orion
                 entry.Accelerator = accel;
             }
 
+            ApplyEffectiveShortcutBindings();
+
+            ShortcutOverrides.WatchForExternalChanges();
+            ShortcutOverrides.Changed += ApplyShortcutOverrides;
             EntityShortcuts.Changed += RebuildEntityAccelerators;
             RebuildEntityAccelerators();
+        }
+
+        private void ApplyShortcutOverrides()
+        {
+            ApplyEffectiveShortcutBindings();
+            RebuildEntityAccelerators();
+            BuildMainMenu();
+        }
+
+        /// <summary>
+        /// Rebuilds the dispatch index, the accelerators and the recorder
+        /// conflict index from the effective bindings. Each chord gets one
+        /// owner: shortcuts still on their default claim first, then rebound
+        /// ones. A stored override that collides (written by an older build or
+        /// another process) is left inactive rather than silently shadowing,
+        /// or displacing, a reserved shortcut.
+        /// </summary>
+        private void ApplyEffectiveShortcutBindings()
+        {
+            ShortcutsByKeyCombo.Clear();
+            EntityShortcuts.ClearBuiltins();
+
+            var rebound = new List<(ShortcutEntry Entry, KeyCombo Combo)>();
+            foreach (BuiltinShortcutInfo info in ShortcutOverrides.Registry)
+            {
+                if (!Shortcuts.TryGetValue(info.Id, out ShortcutEntry? entry) || entry.Action == null)
+                    continue;
+                KeyCombo effective = ShortcutOverrides.GetEffective(info.Id, info.DefaultCombo);
+                if (effective == info.DefaultCombo)
+                    ClaimShortcutCombo(entry, effective);
+                else
+                    rebound.Add((entry, effective));
+            }
+            foreach ((ShortcutEntry entry, KeyCombo combo) in rebound)
+                ClaimShortcutCombo(entry, combo);
+        }
+
+        private void ClaimShortcutCombo(ShortcutEntry entry, KeyCombo combo)
+        {
+            entry.Key = combo.Key;
+            entry.Modifiers = combo.Modifiers;
+            bool free = !ShortcutsByKeyCombo.ContainsKey((combo.Key, combo.Modifiers));
+            if (free)
+            {
+                ShortcutsByKeyCombo[(combo.Key, combo.Modifiers)] = entry;
+                // Feed the recorder conflict check; identical across windows.
+                EntityShortcuts.RegisterBuiltin(combo, entry.DisplayName);
+            }
+            else
+            {
+                OrionBackend.LogWarning($"Shortcut {combo.ToDisplayString()} for \"{entry.DisplayName}\" is already taken; ignoring it");
+            }
+            if (entry.Accelerator != null)
+            {
+                entry.Accelerator.Key = combo.Key;
+                entry.Accelerator.Modifiers = combo.Modifiers;
+                entry.Accelerator.IsEnabled = free;
+            }
         }
 
         // Chrome-focus accelerators for entity shortcuts (tab groups /
