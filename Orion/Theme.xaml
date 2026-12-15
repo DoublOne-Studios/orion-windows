@@ -31,6 +31,10 @@
             <SolidColorBrush x:Key="OrionTextPrimaryBrush" Color="#FFE6E8EE" />
             <SolidColorBrush x:Key="OrionTextSecondaryBrush" Color="#FFB7BBC6" />
             <SolidColorBrush x:Key="OrionTextTertiaryBrush" Color="#FF8A8F9C" />
+            <SolidColorBrush x:Key="OrionPrivateBadgeBackgroundBrush" Color="#247C6AE6" />
+            <SolidColorBrush x:Key="OrionPrivateBadgeBorderBrush" Color="#429A8CF0" />
+            <SolidColorBrush x:Key="OrionPrivateBadgeForegroundBrush" Color="#E4DEFF" />
+            <SolidColorBrush x:Key="OrionPrivateBadgeIconBrush" Color="#C4B8FF" />
             <!--  Tab and bookmark tree rows: calm fills, no accent bar  -->
             <StaticResource x:Key="TreeViewItemBackground" ResourceKey="SubtleFillColorTransparentBrush" />
             <StaticResource x:Key="TreeViewItemBackgroundPointerOver" ResourceKey="OrionRowHoverBrush" />
@@ -64,6 +68,10 @@
             <SolidColorBrush x:Key="OrionTextPrimaryBrush" Color="#FF1D1E22" />
             <SolidColorBrush x:Key="OrionTextSecondaryBrush" Color="#FF4A4F5C" />
             <SolidColorBrush x:Key="OrionTextTertiaryBrush" Color="#FF6C7180" />
+            <SolidColorBrush x:Key="OrionPrivateBadgeBackgroundBrush" Color="#187C6AE6" />
+            <SolidColorBrush x:Key="OrionPrivateBadgeBorderBrush" Color="#407C6AE6" />
+            <SolidColorBrush x:Key="OrionPrivateBadgeForegroundBrush" Color="#433285" />
+            <SolidColorBrush x:Key="OrionPrivateBadgeIconBrush" Color="#5641A8" />
             <!--  Tab and bookmark tree rows: calm fills, no accent bar  -->
             <StaticResource x:Key="TreeViewItemBackground" ResourceKey="SubtleFillColorTransparentBrush" />
             <StaticResource x:Key="TreeViewItemBackgroundPointerOver" ResourceKey="OrionRowHoverBrush" />
@@ -98,6 +106,10 @@
             <SolidColorBrush x:Key="OrionTextPrimaryBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
             <SolidColorBrush x:Key="OrionTextSecondaryBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
             <SolidColorBrush x:Key="OrionTextTertiaryBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="OrionPrivateBadgeBackgroundBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            <SolidColorBrush x:Key="OrionPrivateBadgeBorderBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="OrionPrivateBadgeForegroundBrush" Color="{ThemeResource SystemColorHighlightTextColor}" />
+            <SolidColorBrush x:Key="OrionPrivateBadgeIconBrush" Color="{ThemeResource SystemColorHighlightTextColor}" />
         </ResourceDictionary>
     </ResourceDictionary.ThemeDictionaries>
 

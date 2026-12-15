@@ -15,7 +15,7 @@ namespace Orion
     {
         public static readonly (string Name, Color Color)[] NamedPalette =
         [
-            ("Violet", Color.FromArgb(255, 0x8B, 0x7C, 0xFF)),
+            ("Rose",   Color.FromArgb(255, 0xB8, 0x4A, 0x62)), // burgundy-rose (DoublOne Orion wave)
             ("Green",  Color.FromArgb(255, 0x2F, 0xB5, 0x8C)),
             ("Orange", Color.FromArgb(255, 0xE0, 0x89, 0x4B)),
             ("Blue",   Color.FromArgb(255, 0x5A, 0xA7, 0xFF)),

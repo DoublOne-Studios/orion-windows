@@ -155,7 +155,9 @@ namespace Orion
             {
                 string shortcut = pending?.ToGtkAccelString() ?? string.Empty;
                 target.KeyboardShortcut = shortcut;
-                OrionBackend.UpdateTabGroupKeyboardShortcut(target.Id, shortcut);
+                // A private window's group has no database row (Id 0).
+                if (target.Id != 0)
+                    OrionBackend.UpdateTabGroupKeyboardShortcut(target.Id, shortcut);
                 EntityShortcuts.Refresh();
             }
         }

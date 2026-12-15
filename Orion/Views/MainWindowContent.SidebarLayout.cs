@@ -380,19 +380,24 @@ namespace Orion
             string url = tab?.Url ?? "";
             bool isInternal = string.IsNullOrEmpty(url) || url.StartsWith("orion://", StringComparison.OrdinalIgnoreCase) || url == "about:blank";
 
+            string titleText;
             if (url.StartsWith("orion://settings", StringComparison.OrdinalIgnoreCase))
             {
                 string cat = SettingsPageContent.CurrentCategoryDisplayName;
-                PageTitleText.Text = cat.Length > 0 ? $"Settings \u00b7 {cat}" : "Settings";
+                titleText = cat.Length > 0 ? $"Settings \u00b7 {cat}" : "Settings";
             }
             else if (BrowserTab.IsNewTabUrl(url))
             {
-                PageTitleText.Text = "New tab";
+                titleText = "New tab";
             }
             else
             {
-                PageTitleText.Text = tab?.Title ?? "";
+                titleText = tab?.Title ?? "";
             }
+
+            PageTitleText.Text = ViewModel.IsPrivate
+                ? (titleText.Length > 0 ? $"Private \u00b7 {titleText}" : "Private")
+                : titleText;
 
             if (IsSidebarLayout)
             {
@@ -443,13 +448,20 @@ namespace Orion
         /// <summary>Washes the window in the active space's colour.</summary>
         private void UpdateSpaceTint()
         {
-            if (!IsSidebarLayout || ViewModel.ActiveGroup is not { } group)
+            if (!IsSidebarLayout || ViewModel.ActiveGroup is not { } group || s_accessibility.HighContrast)
             {
                 SpaceTintLayer.Background = null;
                 return;
             }
 
             bool light = ActualTheme == ElementTheme.Light;
+            if (ViewModel.IsPrivate)
+            {
+                SpaceTintLayer.Background = new SolidColorBrush(
+                    light ? Color.FromArgb(255, 0xEC, 0xE7, 0xF6)
+                          : Color.FromArgb(255, 0x1A, 0x14, 0x29));
+                return;
+            }
             Color baseColor = light ? Color.FromArgb(255, 0xF1, 0xF1, 0xF4) : Color.FromArgb(255, 0x10, 0x11, 0x15);
             Color color = SpaceColors.For(group.Model.Id);
             SpaceTintLayer.Background = new SolidColorBrush(SpaceColors.Mix(baseColor, color, light ? 0.10 : 0.14));
@@ -466,7 +478,7 @@ namespace Orion
             FavoritesPanel.ColumnDefinitions.Clear();
             _favoriteTileSlots.Clear();
 
-            if (IsSidebarLayout)
+            if (IsSidebarLayout && !ViewModel.IsPrivate)
             {
                 var sites = LoadSidebarFavoriteSites();
                 if (sites.Count > 0)
@@ -740,6 +752,16 @@ namespace Orion
                 Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, "Space " + group.DisplayName);
                 button.Click += (_, _) => ViewModel.SelectTabGroup(group.Model);
                 MenuFlyout flyout = CreateTabGroupContextMenu(group.Model, g => _ = ShowEditGroupDialog(g));
+                button.ContextFlyout = flyout;
+                SpaceDotsPanel.Children.Add(button);
+                if (active)
+                    activeButton = button;
+
+                // Space styles are written to disk: a private window's
+                // in-memory space never gets them.
+                if (ViewModel.IsPrivate)
+                    continue;
+
                 flyout.Items.Add(new MenuFlyoutSeparator());
 
                 long groupId = group.Model.Id;
@@ -795,11 +817,6 @@ namespace Orion
                 iconMenu.Items.Add(new MenuFlyoutSeparator());
                 iconMenu.Items.Add(clearIcon);
                 flyout.Items.Add(iconMenu);
-
-                button.ContextFlyout = flyout;
-                SpaceDotsPanel.Children.Add(button);
-                if (active)
-                    activeButton = button;
             }
 
             var add = new Button

@@ -90,7 +90,7 @@
         </ResourceDictionary>
     </UserControl.Resources>
 
-    <Grid Background="{ThemeResource StartPageSurfaceBrush}">
+    <Grid x:Name="StartPageRoot" Background="{ThemeResource StartPageSurfaceBrush}">
         <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
             <StackPanel
                 MaxWidth="760"
@@ -98,6 +98,42 @@
                 Padding="0,120,0,0"
                 HorizontalAlignment="Stretch"
                 Spacing="42">
+
+                <!--  Private browsing header (shown only in private windows)  -->
+                <StackPanel
+                    x:Name="PrivateHeader"
+                    HorizontalAlignment="Center"
+                    Spacing="12"
+                    Visibility="Collapsed">
+                    <Border
+                        Width="52"
+                        Height="52"
+                        HorizontalAlignment="Center"
+                        Background="{ThemeResource OrionPrivateBadgeBackgroundBrush}"
+                        BorderBrush="{ThemeResource OrionPrivateBadgeBorderBrush}"
+                        BorderThickness="1"
+                        CornerRadius="26">
+                        <FontIcon
+                            FontFamily="{StaticResource OrionIconFont}"
+                            FontSize="24"
+                            Foreground="{ThemeResource OrionPrivateBadgeIconBrush}"
+                            Glyph="&#xE308;" />
+                    </Border>
+                    <TextBlock
+                        HorizontalAlignment="Center"
+                        FontSize="24"
+                        FontWeight="SemiBold"
+                        Foreground="{ThemeResource StartPageTextBrush}"
+                        Text="Private browsing" />
+                    <TextBlock
+                        MaxWidth="480"
+                        HorizontalAlignment="Center"
+                        FontSize="13"
+                        Foreground="{ThemeResource StartPageMutedBrush}"
+                        Text="Pages you view here won't be saved to your history, cookies, or open tabs once you close all private windows."
+                        TextAlignment="Center"
+                        TextWrapping="Wrap" />
+                </StackPanel>
 
                 <!--  Search  -->
                 <Border

@@ -80,7 +80,10 @@ namespace Orion
 
         private void OnAutofillFormSubmit(NativeWebView webView, BrowserTab tab, string json)
         {
-            if (!GetSavePasswordEnabled())
+            // A private session writes nothing to the profile: no saved or
+            // updated credentials and no "Never for This Website" entries.
+            // Filling saved credentials stays available (read-only).
+            if (ViewModel.IsPrivate || !GetSavePasswordEnabled())
                 return;
 
             string? url = tab.Url;
