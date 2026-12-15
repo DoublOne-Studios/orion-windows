@@ -34,6 +34,10 @@ namespace Orion
         private Control? _commandPaletteRestoreControl;
         private NativeWebView? _commandPaletteRestorePage;
 
+        // Bumped on every opening, so focus queued for a palette session that
+        // has since been replaced by a reopened palette stays put.
+        private int _commandPaletteSession;
+
         internal bool IsCommandPaletteOpen => _commandPalette?.IsOpen == true;
 
         /// <summary>
@@ -80,6 +84,7 @@ namespace Orion
                 return;
             }
 
+            _commandPaletteSession++;
             CaptureFocusForCommandPalette();
             if (_commandPaletteFavicons.Count > CommandPaletteFaviconCacheLimit)
                 _commandPaletteFavicons.Clear();
@@ -326,7 +331,7 @@ namespace Orion
             if (c.Kind == CommandPaletteKind.Tab && c.Tag is BrowserTab tab)
             {
                 OnOverviewTabActivated(tab);
-                FocusActivePageSoon();
+                FocusActivePageSoon(afterCommandPalette: true);
                 return;
             }
 
@@ -344,11 +349,11 @@ namespace Orion
             if (newTab || ViewModel.ActiveTab == null)
             {
                 if (ViewModel.CreateNewTab(url) != null)
-                    FocusActivePageSoon();
+                    FocusActivePageSoon(afterCommandPalette: true);
                 return;
             }
             NavigateToUrl(url);
-            FocusActivePageSoon();
+            FocusActivePageSoon(afterCommandPalette: true);
         }
 
         private void RunCommandPaletteAction(CommandPaletteCandidate candidate)
@@ -433,7 +438,8 @@ namespace Orion
         /// can't take focus back, e.g. one Focus Mode hid), but only if it is
         /// still the active tab's page and no other page has taken focus
         /// meanwhile. (Focus moving within the app's own UI, as when the
-        /// palette's popup closes, doesn't count.)
+        /// palette's popup closes, doesn't count.) Nor if the palette has
+        /// reopened by then: its search box keeps focus.
         /// </summary>
         private void FocusPageIfStillCurrent(NativeWebView? target)
         {
@@ -441,8 +447,11 @@ namespace Orion
                 return;
             _isEditingAddressBar = false;
             UpdateSidebarAddressDisplay();
+            int session = _commandPaletteSession;
             _ = DispatcherQueue.TryEnqueue(() =>
             {
+                if (session != _commandPaletteSession || IsCommandPaletteOpen)
+                    return;
                 if (ViewModel.ActiveTabViewModel?.NativeWebView != target || !Win32.IsWindow(target.Hwnd))
                     return;
                 if (FocusedHostedBrowser() is { } focused && focused != target.Hwnd)
@@ -465,13 +474,18 @@ namespace Orion
         /// <summary>
         /// Gives Win32 focus to the active page once tab activation settles;
         /// otherwise focus stays in the XAML island and typing goes nowhere.
+        /// With <paramref name="afterCommandPalette"/>, skipped if the palette
+        /// has reopened by then, so its search box keeps focus.
         /// </summary>
-        private void FocusActivePageSoon()
+        private void FocusActivePageSoon(bool afterCommandPalette = false)
         {
             _isEditingAddressBar = false;
             UpdateSidebarAddressDisplay();
+            int session = _commandPaletteSession;
             _ = DispatcherQueue.TryEnqueue(() =>
             {
+                if (afterCommandPalette && (session != _commandPaletteSession || IsCommandPaletteOpen))
+                    return;
                 NativeWebView? webView = ViewModel.ActiveTabViewModel?.NativeWebView;
                 if (webView != null && Win32.IsWindow(webView.Hwnd))
                     _ = Win32.SetFocus(webView.Hwnd);
