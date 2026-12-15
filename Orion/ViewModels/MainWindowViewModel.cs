@@ -755,12 +755,7 @@ namespace Orion
             savedVm.ActiveTab = previousActive ?? savedGroup.FlattenedTabs.FirstOrDefault();
 
             // Preserve any custom space color/emoji assigned while unsaved
-            if (!SpaceColors.CopyOverrides(unsaved.Id, newId))
-            {
-                OrionBackend.LogWarning($"SaveUnsavedGroup: could not persist custom style overrides for group {newId}");
-                SpaceStylePersistenceFailed?.Invoke(
-                    "Your space was saved, but its custom color or icon could not be written to disk.");
-            }
+            bool stylesPersisted = SpaceColors.CopyOverrides(unsaved.Id, newId);
 
             // Add to TabGroups (triggers shared group sync)
             TabGroups.Add(savedVm);
@@ -771,6 +766,15 @@ namespace Orion
 
             // Switch to the saved group
             ActiveGroup = savedVm;
+
+            // Report a failed style write only once the conversion is complete,
+            // so a subscriber that throws cannot leave the tabs half-moved.
+            if (!stylesPersisted)
+            {
+                OrionBackend.LogWarning($"SaveUnsavedGroup: could not persist custom style overrides for group {newId}");
+                SpaceStylePersistenceFailed?.Invoke(
+                    "Your space was saved, but its custom color or icon could not be written to disk.");
+            }
 
             return savedVm;
         }

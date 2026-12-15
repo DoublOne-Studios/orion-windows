@@ -261,7 +261,12 @@ namespace Orion
                 if (appOpensWith is AppOpensWith.NewWindow or AppOpensWith.NewPrivateWindow)
                 {
                     if (window.IsTabGroup)
+                    {
                         OrionBackend.DeleteTabGroup(window.Id);
+                        // The discarded space's custom color/emoji goes with it.
+                        if (!window.IsPrivate && !SpaceColors.RemoveOverrides(window.Id))
+                            OrionBackend.LogWarning($"CleanupBackendWindows: could not remove style overrides for group {window.Id}");
+                    }
                     else if (window.HasUiWindow)
                         OrionBackend.UpdateTabGroupHasUiWindow(window.Id, false);
                 }
