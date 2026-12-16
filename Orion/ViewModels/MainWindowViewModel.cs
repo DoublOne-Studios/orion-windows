@@ -1208,7 +1208,10 @@ namespace Orion
                 OrionBackend.DeleteTabs([tab.Id]);
             }
 
-            if (!IsPrivate && !tab.IsPinned && !string.IsNullOrEmpty(tab.Url) && tab.Url != "about:blank")
+            // An explicit Close Pinned Tab deletes the pin for good, so it is
+            // recorded too: Recently Closed can then reopen its page.
+            if (!IsPrivate && (!tab.IsPinned || deleteSharedPin)
+                && !string.IsNullOrEmpty(tab.Url) && tab.Url != "about:blank")
                 OrionBackend.CreateRecentlyClosedTab(_profileId, tab.Title, tab.Url);
 
             DisposeTabViewModel(tab);
