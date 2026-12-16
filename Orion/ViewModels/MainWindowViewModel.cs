@@ -689,13 +689,22 @@ namespace Orion
             : SelectedSidebarPage.DisplayName();
 
 
+        /// <summary>Raised when persisting a group's custom color or emoji fails.</summary>
+        public event Action<string>? SpaceStylePersistenceFailed;
+
+        /// <summary>Raised when the database could not create a saved space.</summary>
+        public event Action<string>? GroupSaveFailed;
+
         /// <summary>
         /// Saves the unsaved tab group: creates a new saved group, moves all tabs
         /// into it, and leaves the unsaved group with a fresh new tab.
         /// </summary>
         /// <param name="name">Name for the new saved group.</param>
-        /// <returns>The ViewModel for the newly saved group.</returns>
-        public TabGroupViewModel SaveUnsavedGroup(string name)
+        /// <returns>
+        /// The ViewModel for the newly saved group, or null when the database
+        /// could not create it (the tabs stay in the unsaved group).
+        /// </returns>
+        public TabGroupViewModel? SaveUnsavedGroup(string name)
         {
             // A private window's group stays in memory: saving would publish
             // its live private tabs to every regular window of the profile.
@@ -720,6 +729,13 @@ namespace Orion
             // Create a new saved group in DB
             long newId = OrionBackend.CreateTabGroupEntry(_profileId,
                 isTabGroup: false, hasUiWindow: true);
+            if (newId == 0)
+            {
+                // Nothing was saved: leave the tabs where they are.
+                OrionBackend.LogWarning("SaveUnsavedGroup: creating the saved group failed");
+                GroupSaveFailed?.Invoke("Your space could not be saved. Its tabs are still open.");
+                return null;
+            }
             OrionBackend.UpdateTabGroupName(newId, name);
 
             var savedGroup = new TabGroup
@@ -751,6 +767,9 @@ namespace Orion
             // Restore active tab on the saved group
             savedVm.ActiveTab = previousActive ?? savedGroup.FlattenedTabs.FirstOrDefault();
 
+            // Preserve any custom space color/emoji assigned while unsaved
+            bool stylesPersisted = SpaceColors.CopyOverrides(unsaved.Id, newId);
+
             // Add to TabGroups (triggers shared group sync)
             TabGroups.Add(savedVm);
 
@@ -760,6 +779,15 @@ namespace Orion
 
             // Switch to the saved group
             ActiveGroup = savedVm;
+
+            // Report a failed style write only once the conversion is complete,
+            // so a subscriber that throws cannot leave the tabs half-moved.
+            if (!stylesPersisted)
+            {
+                OrionBackend.LogWarning($"SaveUnsavedGroup: could not persist custom style overrides for group {newId}");
+                SpaceStylePersistenceFailed?.Invoke(
+                    "Your space was saved, but its custom color or icon could not be written to disk.");
+            }
 
             return savedVm;
         }
@@ -1396,6 +1424,9 @@ namespace Orion
             if (group.IsSaved)
                 OrionBackend.UpdateTabGroupIsTabGroup(group.Id, true);
             OrionBackend.DeleteTabGroup(group.Id);
+            // A private space has no saved style to forget, and must not write.
+            if (!IsPrivate && !SpaceColors.RemoveOverrides(group.Id))
+                OrionBackend.LogWarning($"DeleteTabGroup: could not remove style overrides for group {group.Id}");
             return true;
         }
 

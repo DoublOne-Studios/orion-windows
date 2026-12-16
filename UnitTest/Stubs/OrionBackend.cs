@@ -48,6 +48,7 @@ namespace Orion
         public static string GetStringSetting(long profileId, string key, string realm, string keyName, string defaultValue) => defaultValue;
 
         public static void LogDebug(string message) => Console.WriteLine($"[DEBUG] {message}");
+        public static void LogWarning(string message) => Console.WriteLine($"[WARN] {message}");
 
         /// <summary>
         /// Per-test sink recording SetBoolSetting calls so tests can assert on
