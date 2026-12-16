@@ -144,10 +144,13 @@ namespace Orion
             return true;
         }
 
+        // Group ID 0 is no persisted group (a failed allocation, or a private
+        // window's in-memory space): it never gets or shows a stored style.
+
         public static Color For(long groupId)
         {
             SpaceStyleStore store = LoadStore();
-            if (store.Colors.TryGetValue(groupId, out int customIndex)
+            if (groupId != 0 && store.Colors.TryGetValue(groupId, out int customIndex)
                 && customIndex >= 0 && customIndex < NamedPalette.Length)
             {
                 return NamedPalette[customIndex].Color;
@@ -159,7 +162,7 @@ namespace Orion
         }
 
         public static bool SetColorOverride(long groupId, int? paletteIndex) =>
-            MutateStore(groupId, store =>
+            groupId != 0 && MutateStore(groupId, store =>
             {
                 if (paletteIndex is int idx && idx >= 0 && idx < NamedPalette.Length)
                     store.Colors[groupId] = idx;
@@ -171,13 +174,13 @@ namespace Orion
         public static string? GetEmoji(long groupId)
         {
             SpaceStyleStore store = LoadStore();
-            return store.Emojis.TryGetValue(groupId, out string? emoji) && !string.IsNullOrWhiteSpace(emoji)
+            return groupId != 0 && store.Emojis.TryGetValue(groupId, out string? emoji) && !string.IsNullOrWhiteSpace(emoji)
                 ? emoji
                 : null;
         }
 
         public static bool SetEmojiOverride(long groupId, string? emoji) =>
-            MutateStore(groupId, store =>
+            groupId != 0 && MutateStore(groupId, store =>
             {
                 if (!string.IsNullOrWhiteSpace(emoji))
                     store.Emojis[groupId] = emoji;
@@ -190,8 +193,6 @@ namespace Orion
         {
             if (fromGroupId == toGroupId)
                 return true;
-            // 0 is no persisted group (a failed allocation, or a private
-            // window's in-memory space): never give it a stored style.
             if (toGroupId == 0)
                 return false;
             return MutateStore(toGroupId, store =>

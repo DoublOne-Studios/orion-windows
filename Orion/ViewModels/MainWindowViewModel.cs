@@ -692,6 +692,9 @@ namespace Orion
         /// <summary>Raised when persisting a group's custom color or emoji fails.</summary>
         public event Action<string>? SpaceStylePersistenceFailed;
 
+        /// <summary>Raised when the database could not create a saved space.</summary>
+        public event Action<string>? GroupSaveFailed;
+
         /// <summary>
         /// Saves the unsaved tab group: creates a new saved group, moves all tabs
         /// into it, and leaves the unsaved group with a fresh new tab.
@@ -723,6 +726,13 @@ namespace Orion
             // Create a new saved group in DB
             long newId = OrionBackend.CreateTabGroupEntry(_profileId,
                 isTabGroup: false, hasUiWindow: true);
+            if (newId == 0)
+            {
+                // Nothing was saved: leave the tabs where they are.
+                OrionBackend.LogWarning("SaveUnsavedGroup: creating the saved group failed");
+                GroupSaveFailed?.Invoke("Your space could not be saved. Its tabs are still open.");
+                return unsavedVm ?? ActiveGroup!;
+            }
             OrionBackend.UpdateTabGroupName(newId, name);
 
             var savedGroup = new TabGroup

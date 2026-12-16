@@ -54,6 +54,7 @@ namespace Orion
             ViewModel.PropertyChanged += OnSidebarLayoutViewModelChanged;
             ViewModel.TabGroups.CollectionChanged += (_, _) => RefreshSpaceDots();
             ViewModel.SpaceStylePersistenceFailed += ShowSpaceStyleSaveError;
+            ViewModel.GroupSaveFailed += ShowGroupSaveError;
             SpaceColors.Changed += OnSpaceStyleChanged;
             SettingsPageContent.CategoryChanged += (_, _) =>
             {
@@ -150,6 +151,7 @@ namespace Orion
         {
             SpaceColors.Changed -= OnSpaceStyleChanged;
             ViewModel.SpaceStylePersistenceFailed -= ShowSpaceStyleSaveError;
+            ViewModel.GroupSaveFailed -= ShowGroupSaveError;
             ViewModel.PropertyChanged -= OnSidebarLayoutViewModelChanged;
             ObserveActiveGroupForPinned(null);
             ObserveActiveTabForChrome(null);
@@ -158,6 +160,9 @@ namespace Orion
 
         private void ShowSpaceStyleSaveError(string message) =>
             _ = PopupDialog.ShowMessageAsync(this, "Could not save space style", message);
+
+        private void ShowGroupSaveError(string message) =>
+            _ = PopupDialog.ShowMessageAsync(this, "Could not save space", message);
 
         private void OnSpaceStyleChanged(long groupId)
         {
