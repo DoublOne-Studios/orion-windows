@@ -700,8 +700,11 @@ namespace Orion
         /// into it, and leaves the unsaved group with a fresh new tab.
         /// </summary>
         /// <param name="name">Name for the new saved group.</param>
-        /// <returns>The ViewModel for the newly saved group.</returns>
-        public TabGroupViewModel SaveUnsavedGroup(string name)
+        /// <returns>
+        /// The ViewModel for the newly saved group, or null when the database
+        /// could not create it (the tabs stay in the unsaved group).
+        /// </returns>
+        public TabGroupViewModel? SaveUnsavedGroup(string name)
         {
             // A private window's group stays in memory: saving would publish
             // its live private tabs to every regular window of the profile.
@@ -731,7 +734,7 @@ namespace Orion
                 // Nothing was saved: leave the tabs where they are.
                 OrionBackend.LogWarning("SaveUnsavedGroup: creating the saved group failed");
                 GroupSaveFailed?.Invoke("Your space could not be saved. Its tabs are still open.");
-                return unsavedVm ?? ActiveGroup!;
+                return null;
             }
             OrionBackend.UpdateTabGroupName(newId, name);
 

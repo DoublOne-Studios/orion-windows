@@ -279,7 +279,7 @@ namespace Orion
             var vm = new MainWindowViewModel(TestProfile);
             int before = vm.TabGroups.Count;
 
-            TabGroupViewModel saved = vm.SaveUnsavedGroup("My Group");
+            TabGroupViewModel saved = vm.SaveUnsavedGroup("My Group")!;
 
             Assert.Equal(before + 1, vm.TabGroups.Count);
             Assert.True(saved.Model.IsSaved);
@@ -295,7 +295,7 @@ namespace Orion
             _ = vm.CreateNewTab("https://b.com");
             BrowserTab[] originalTabs = [.. vm.UnsavedTabGroup!.FlattenedTabs];
 
-            TabGroupViewModel saved = vm.SaveUnsavedGroup("My Group");
+            TabGroupViewModel saved = vm.SaveUnsavedGroup("My Group")!;
 
             // All original tabs should be in the saved group
             foreach (BrowserTab tab in originalTabs)
@@ -320,7 +320,7 @@ namespace Orion
         {
             var vm = new MainWindowViewModel(TestProfile);
 
-            TabGroupViewModel saved = vm.SaveUnsavedGroup("My Group");
+            TabGroupViewModel saved = vm.SaveUnsavedGroup("My Group")!;
 
             Assert.Equal(saved, vm.ActiveGroup);
         }
@@ -332,7 +332,7 @@ namespace Orion
             _ = vm.CreateNewTab("https://a.com");
             BrowserTab? activeTab = vm.ActiveGroup!.ActiveTab;
 
-            TabGroupViewModel saved = vm.SaveUnsavedGroup("My Group");
+            TabGroupViewModel saved = vm.SaveUnsavedGroup("My Group")!;
 
             Assert.Equal(activeTab, saved.ActiveTab);
         }
