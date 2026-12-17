@@ -203,7 +203,22 @@ namespace Orion
 
                 if (!_wasWindowFullscreenBeforeElement)
                 {
-                    ExitFullscreen();
+                    if (_isFullscreen)
+                    {
+                        ExitFullscreen();
+                        return;
+                    }
+                    // The window never went fullscreen (presenter entry failed),
+                    // so ExitFullscreen has nothing to undo: give back the chrome
+                    // and sidebar the element hid. In Focus Mode they stay hidden
+                    // and leaving Focus Mode restores them.
+                    if (!_isFocusMode)
+                    {
+                        ViewModel.IsChromeHiddenForFullscreen = false;
+                        if (_sidebarHiddenForFullscreen && !ViewModel.ShowSidebar)
+                            SetSidebarTransientGuarded(true);
+                        _sidebarHiddenForFullscreen = false;
+                    }
                     return;
                 }
 
