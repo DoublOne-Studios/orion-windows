@@ -467,7 +467,8 @@ namespace Orion
             _commandPalettePendingPage = target;
             _ = DispatcherQueue.TryEnqueue(() =>
             {
-                if (ReferenceEquals(_commandPalettePendingPage, target))
+                // A superseded callback leaves the marker to the newer palette session.
+                if (session == _commandPaletteSession && ReferenceEquals(_commandPalettePendingPage, target))
                     _commandPalettePendingPage = null;
                 if (session != _commandPaletteSession || IsCommandPaletteOpen)
                     return;
@@ -509,7 +510,8 @@ namespace Orion
                 _commandPalettePendingPage = pending;
             _ = DispatcherQueue.TryEnqueue(() =>
             {
-                if (pending != null && ReferenceEquals(_commandPalettePendingPage, pending))
+                if (pending != null && session == _commandPaletteSession
+                    && ReferenceEquals(_commandPalettePendingPage, pending))
                     _commandPalettePendingPage = null;
                 if (afterCommandPalette && (session != _commandPaletteSession || IsCommandPaletteOpen))
                     return;
