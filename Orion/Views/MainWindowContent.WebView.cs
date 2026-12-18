@@ -162,7 +162,10 @@ namespace Orion
                     if (viewAttached && tab.Url == requestingUrl && !tab.IsInternalPage)
                     {
                         CloseTab(tab);
-                        return;
+                        // A protected tab stays open (reset to the Start Page,
+                        // or left as it was if saving the reset failed), so the
+                        // view the engine is closing still has to be retired.
+                        viewAttached = ViewModel.FindTabViewModel(tab)?.NativeWebView == webView;
                     }
                     // The tab stays, but the engine may already be tearing
                     // this view down (CEF hands its destruction to the host
