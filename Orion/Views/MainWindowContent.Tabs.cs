@@ -342,7 +342,7 @@ namespace Orion
             SyncTabStripSelection();
         }
 
-        private void NavigateTabToStartPage(BrowserTab target) => ViewModel.ResetTabToStartPage(target);
+        private void NavigateTabToStartPage(BrowserTab target) => _ = ViewModel.ResetTabToStartPage(target);
 
         /// <summary>
         /// A tab of this window was reset to the Start Page, here or in another

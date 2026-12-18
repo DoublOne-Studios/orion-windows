@@ -293,20 +293,27 @@ namespace Orion
         /// which must leave the old page, or that page's title and URL
         /// callbacks would overwrite the reset.
         /// </summary>
-        public void ResetTabToStartPage(BrowserTab target)
+        /// <returns>False if the reset could not be saved; the tab is then left as it was.</returns>
+        public bool ResetTabToStartPage(BrowserTab target)
         {
             string url = BrowserTab.StartPageUrl;
             string title = InternalPageTitle(url) ?? "New tab";
+            // The model URL is not saved on change; persist it (active or
+            // not) so the tab reopens on the Start Page after a restart. Save
+            // first: a reset that storage doesn't hold would come back as the
+            // old page on the next launch.
+            if (target.Id != 0 && !OrionBackend.UpdateTabUriAndName(target.Id, url, title))
+            {
+                LogError($"Saving the Start Page reset of tab {target.Id} failed; tab left as it was");
+                return false;
+            }
+
             target.Url = url;
             target.Title = title;
-            // The model URL is not saved on change; persist it (active or
-            // not) so the tab reopens on the Start Page after a restart.
-            if (target.Id != 0 && !OrionBackend.UpdateTabUriAndName(target.Id, url, title))
-                LogError($"Saving the Start Page reset of tab {target.Id} failed");
-
             ApplyStartPageReset(target);
             if (!IsPrivate)
                 SharedTabResetToStartPage?.Invoke(this, _profileId, target);
+            return true;
         }
 
         private void OnSharedTabResetToStartPage(MainWindowViewModel sender, long profileId, BrowserTab target)

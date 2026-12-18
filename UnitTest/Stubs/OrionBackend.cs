@@ -116,8 +116,13 @@ namespace Orion
             return ids.Length > 0;
         }
 
+        /// <summary>Makes UpdateTabUriAndName report a failed write (and keep the row).</summary>
+        public static readonly AsyncLocal<bool> FailUpdateTabUriAndName = new();
+
         public static bool UpdateTabUriAndName(long tabId, string uri, string name)
         {
+            if (FailUpdateTabUriAndName.Value)
+                return false;
             if (!_tabStore.TryGetValue(tabId, out PersistedTab? tab))
                 return false;
             _tabStore[tabId] = tab with { Uri = uri, Name = name };

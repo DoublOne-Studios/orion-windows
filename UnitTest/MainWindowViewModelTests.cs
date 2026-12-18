@@ -829,7 +829,7 @@ namespace Orion
             List<BrowserTab> resetInB = [];
             windowB.TabResetToStartPage += resetInB.Add;
 
-            windowA.ResetTabToStartPage(pinnedA);
+            Assert.True(windowA.ResetTabToStartPage(pinnedA));
 
             Assert.Equal(BrowserTab.StartPageUrl, pinnedA.Url);
             Assert.Equal(BrowserTab.StartPageUrl, pinnedB.Url);
@@ -841,6 +841,33 @@ namespace Orion
         }
 
         [Fact]
+        public void ResetTabToStartPage_SaveFailure_LeavesTabsUnchanged()
+        {
+            var windowA = new MainWindowViewModel(TestProfile);
+            var windowB = new MainWindowViewModel(TestProfile);
+            BrowserTab pinnedA = OpenPinnedTab(windowA);
+            BrowserTab pinnedB = OpenPinnedTab(windowB, pinnedA.Id);
+            int resetInB = 0;
+            windowB.TabResetToStartPage += _ => resetInB++;
+
+            OrionBackend.FailUpdateTabUriAndName.Value = true;
+            bool reset;
+            try
+            {
+                reset = windowA.ResetTabToStartPage(pinnedA);
+            }
+            finally
+            {
+                OrionBackend.FailUpdateTabUriAndName.Value = false;
+            }
+
+            Assert.False(reset);
+            Assert.Equal("https://pinned.com", pinnedA.Url);
+            Assert.Equal("https://pinned.com", pinnedB.Url);
+            Assert.Equal(0, resetInB);
+        }
+
+        [Fact]
         public void ResetTabToStartPage_PrivateWindowNotNotified()
         {
             var regular = new MainWindowViewModel(TestProfile);
@@ -849,7 +876,7 @@ namespace Orion
             int resetInPrivate = 0;
             privateWindow.TabResetToStartPage += _ => resetInPrivate++;
 
-            regular.ResetTabToStartPage(pinned);
+            Assert.True(regular.ResetTabToStartPage(pinned));
 
             Assert.Equal(0, resetInPrivate);
         }
