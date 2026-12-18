@@ -28,6 +28,7 @@ namespace Orion
         Downloads,
         History,
         ToggleSidebar,
+        FocusMode,
         TabOverview,
         AddBookmark,
         FindInPage,
