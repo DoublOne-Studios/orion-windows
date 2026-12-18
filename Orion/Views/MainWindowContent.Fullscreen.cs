@@ -129,7 +129,10 @@ namespace Orion
                 // regardless of this setting.
                 if (_sidebarHiddenForFullscreen && !ViewModel.ShowSidebar && _elementFullscreenWebView == null)
                     SetSidebarTransientGuarded(true);
-                _sidebarHiddenForFullscreen = false;
+                // Element fullscreen keeps the sidebar hidden: leave the marker
+                // for its exit, which restores the sidebar under this policy.
+                if (_elementFullscreenWebView == null)
+                    _sidebarHiddenForFullscreen = false;
             }
         }
 
