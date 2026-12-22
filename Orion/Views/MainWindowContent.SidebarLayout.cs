@@ -53,6 +53,9 @@ namespace Orion
             _classicSplitPaneBackground = SidebarSplitView.PaneBackground;
             ViewModel.PropertyChanged += OnSidebarLayoutViewModelChanged;
             ViewModel.TabGroups.CollectionChanged += (_, _) => RefreshSpaceDots();
+            ViewModel.SpaceStylePersistenceFailed += ShowSpaceStyleSaveError;
+            ViewModel.GroupSaveFailed += ShowGroupSaveError;
+            SpaceColors.Changed += OnSpaceStyleChanged;
             SettingsPageContent.CategoryChanged += (_, _) =>
             {
                 UpdateSidebarAddressDisplay();
@@ -146,10 +149,26 @@ namespace Orion
         /// <summary>Detaches from the observed group, tab and view model (window close).</summary>
         private void CleanupSidebarLayout()
         {
+            SpaceColors.Changed -= OnSpaceStyleChanged;
+            ViewModel.SpaceStylePersistenceFailed -= ShowSpaceStyleSaveError;
+            ViewModel.GroupSaveFailed -= ShowGroupSaveError;
             ViewModel.PropertyChanged -= OnSidebarLayoutViewModelChanged;
             ObserveActiveGroupForPinned(null);
             ObserveActiveTabForChrome(null);
             UnobservePinnedTabs();
+        }
+
+        private void ShowSpaceStyleSaveError(string message) =>
+            _ = PopupDialog.ShowMessageAsync(this, "Could not save space style", message);
+
+        private void ShowGroupSaveError(string message) =>
+            _ = PopupDialog.ShowMessageAsync(this, "Could not save space", message);
+
+        private void OnSpaceStyleChanged(long groupId)
+        {
+            if (ViewModel.ActiveGroup?.Model.Id == groupId)
+                UpdateSpaceTint();
+            RefreshSpaceDots();
         }
 
         private void OnActiveGroupTabsChangedForPinned(object? sender, NotifyCollectionChangedEventArgs e)
@@ -694,19 +713,35 @@ namespace Orion
             {
                 bool active = ReferenceEquals(group, ViewModel.ActiveGroup);
                 Color color = SpaceColors.For(group.Model.Id);
-                var dot = new Microsoft.UI.Xaml.Shapes.Ellipse
+                string? emoji = SpaceColors.GetEmoji(group.Model.Id);
+                UIElement dotContent;
+                if (emoji != null)
                 {
-                    Width = active ? 9 : 7,
-                    Height = active ? 9 : 7,
-                    Fill = new SolidColorBrush(active ? color : SpaceColors.WithAlpha(color, 0x8C)),
-                };
+                    dotContent = new TextBlock
+                    {
+                        Text = emoji,
+                        FontSize = active ? 13 : 11,
+                        Opacity = active ? 1.0 : 0.75,
+                        HorizontalAlignment = HorizontalAlignment.Center,
+                        VerticalAlignment = VerticalAlignment.Center,
+                    };
+                }
+                else
+                {
+                    dotContent = new Microsoft.UI.Xaml.Shapes.Ellipse
+                    {
+                        Width = active ? 9 : 7,
+                        Height = active ? 9 : 7,
+                        Fill = new SolidColorBrush(active ? color : SpaceColors.WithAlpha(color, 0x8C)),
+                    };
+                }
                 var ring = new Border
                 {
                     Padding = new Thickness(active ? 2 : 0),
                     CornerRadius = new CornerRadius(99),
                     BorderThickness = new Thickness(active ? 1.5 : 0),
                     BorderBrush = active ? new SolidColorBrush(SpaceColors.WithAlpha(color, 0x80)) : null,
-                    Child = dot,
+                    Child = dotContent,
                 };
                 var button = new Button
                 {
@@ -717,13 +752,76 @@ namespace Orion
                     Content = ring,
                     Tag = group,
                 };
-                ToolTipService.SetToolTip(button, group.DisplayName);
+                string label = emoji != null ? $"{emoji} {group.DisplayName}" : group.DisplayName;
+                ToolTipService.SetToolTip(button, label);
                 Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, "Space " + group.DisplayName);
                 button.Click += (_, _) => ViewModel.SelectTabGroup(group.Model);
-                button.ContextFlyout = CreateTabGroupContextMenu(group.Model, g => _ = ShowEditGroupDialog(g));
+                MenuFlyout flyout = CreateTabGroupContextMenu(group.Model, g => _ = ShowEditGroupDialog(g));
+                button.ContextFlyout = flyout;
                 SpaceDotsPanel.Children.Add(button);
                 if (active)
                     activeButton = button;
+
+                // Space styles are written to disk: a private window's
+                // in-memory space never gets them.
+                if (ViewModel.IsPrivate)
+                    continue;
+
+                flyout.Items.Add(new MenuFlyoutSeparator());
+
+                long groupId = group.Model.Id;
+                var colorMenu = new MenuFlyoutSubItem { Text = "Space Color" };
+                for (int i = 0; i < SpaceColors.NamedPalette.Length; i++)
+                {
+                    int idx = i;
+                    var (name, swatchColor) = SpaceColors.NamedPalette[i];
+                    var item = new MenuFlyoutItem { Text = name };
+                    item.Icon = new FontIcon
+                    {
+                        FontFamily = PhosphorIcons.FillFont,
+                        Glyph = "\uE18C", // Circle
+                        Foreground = new SolidColorBrush(swatchColor),
+                        FontSize = 12,
+                    };
+                    item.Click += (_, _) =>
+                    {
+                        if (!SpaceColors.SetColorOverride(groupId, idx))
+                            ShowSpaceStyleSaveError("Could not write space color preference to disk.");
+                    };
+                    colorMenu.Items.Add(item);
+                }
+                var resetColor = new MenuFlyoutItem { Text = "Default Color" };
+                resetColor.Click += (_, _) =>
+                {
+                    if (!SpaceColors.SetColorOverride(groupId, null))
+                        ShowSpaceStyleSaveError("Could not write space color preference to disk.");
+                };
+                colorMenu.Items.Add(new MenuFlyoutSeparator());
+                colorMenu.Items.Add(resetColor);
+                flyout.Items.Add(colorMenu);
+
+                var iconMenu = new MenuFlyoutSubItem { Text = "Space Icon" };
+                string[] quickEmojis = ["\uD83D\uDCBC", "\uD83D\uDE80", "\uD83D\uDCDA", "\u2728", "\uD83C\uDFE0", "\uD83C\uDFA8"];
+                foreach (string e in quickEmojis)
+                {
+                    string chosen = e;
+                    var item = new MenuFlyoutItem { Text = chosen };
+                    item.Click += (_, _) =>
+                    {
+                        if (!SpaceColors.SetEmojiOverride(groupId, chosen))
+                            ShowSpaceStyleSaveError("Could not write space icon preference to disk.");
+                    };
+                    iconMenu.Items.Add(item);
+                }
+                var clearIcon = new MenuFlyoutItem { Text = "Use Dot" };
+                clearIcon.Click += (_, _) =>
+                {
+                    if (!SpaceColors.SetEmojiOverride(groupId, null))
+                        ShowSpaceStyleSaveError("Could not write space icon preference to disk.");
+                };
+                iconMenu.Items.Add(new MenuFlyoutSeparator());
+                iconMenu.Items.Add(clearIcon);
+                flyout.Items.Add(iconMenu);
             }
 
             var add = new Button

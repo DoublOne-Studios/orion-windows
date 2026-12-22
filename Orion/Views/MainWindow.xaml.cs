@@ -197,6 +197,8 @@ namespace Orion
                         if (vm.Model.IsSaved)
                             OrionBackend.UpdateTabGroupIsTabGroup(vm.Model.Id, false);
                         OrionBackend.DeleteTabGroup(vm.Model.Id);
+                        if (!vm.Model.IsSaved && !SpaceColors.RemoveOverrides(vm.Model.Id))
+                            OrionBackend.LogWarning($"OnWindowClosed: could not remove style overrides for group {vm.Model.Id}");
                     }
                 }
                 MainContent.Cleanup();
@@ -259,7 +261,12 @@ namespace Orion
                 if (appOpensWith is AppOpensWith.NewWindow or AppOpensWith.NewPrivateWindow)
                 {
                     if (window.IsTabGroup)
+                    {
                         OrionBackend.DeleteTabGroup(window.Id);
+                        // The discarded space's custom color/emoji goes with it.
+                        if (!window.IsPrivate && !SpaceColors.RemoveOverrides(window.Id))
+                            OrionBackend.LogWarning($"CleanupBackendWindows: could not remove style overrides for group {window.Id}");
+                    }
                     else if (window.HasUiWindow)
                         OrionBackend.UpdateTabGroupHasUiWindow(window.Id, false);
                 }
