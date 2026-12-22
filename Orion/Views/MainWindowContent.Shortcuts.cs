@@ -86,6 +86,7 @@ namespace Orion
             Shortcuts["SavePage"] = new() { Key = VirtualKey.S, Modifiers = VirtualKeyModifiers.Control, DisplayName = "Save Page", Action = () => _ = ShowSavePageDialog() };
             // ShowSidebar in Gtk: Ctrl+Super+S. Ctrl+B is more or less "standard" for sidebars on Windows
             Shortcuts["ShowSidebar"] = new() { Key = VirtualKey.B, Modifiers = VirtualKeyModifiers.Control, DisplayName = "Toggle Sidebar", Action = () => ViewModel.ShowSidebar = !ViewModel.ShowSidebar };
+            Shortcuts["FocusMode"] = new() { Key = VirtualKey.F, Modifiers = VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift, DisplayName = "Focus Mode", IsReserved = true, Action = ToggleFocusMode };
             Shortcuts["FocusAddressBar"] = new() { Key = VirtualKey.L, Modifiers = VirtualKeyModifiers.Control, DisplayName = "Open Location", Action = () => _ = FocusAddressBar() };
             // Page-first like Chromium and Firefox (web apps may bind Ctrl+R);
             // F5, Ctrl+F5 and Shift+F5 are the Windows-native equivalents.

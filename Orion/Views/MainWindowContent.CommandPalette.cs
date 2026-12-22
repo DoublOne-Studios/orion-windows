@@ -32,7 +32,14 @@ namespace Orion
 
         private (long ProfileId, DateTime LoadedAt, List<CommandPaletteCandidate> History, List<CommandPaletteCandidate> Bookmarks)? _commandPaletteLibrary;
         private Control? _commandPaletteRestoreControl;
-        private bool _commandPaletteRestorePage;
+        private NativeWebView? _commandPaletteRestorePage;
+        // The page a closed palette is about to give focus back to, until that
+        // queued return runs. A palette reopened meanwhile inherits it.
+        private NativeWebView? _commandPalettePendingPage;
+
+        // Bumped on every opening, so focus queued for a palette session that
+        // has since been replaced by a reopened palette stays put.
+        private int _commandPaletteSession;
 
         internal bool IsCommandPaletteOpen => _commandPalette?.IsOpen == true;
 
@@ -80,6 +87,7 @@ namespace Orion
                 return;
             }
 
+            _commandPaletteSession++;
             CaptureFocusForCommandPalette();
             if (_commandPaletteFavicons.Count > CommandPaletteFaviconCacheLimit)
                 _commandPaletteFavicons.Clear();
@@ -209,6 +217,8 @@ namespace Orion
                 action(CommandPaletteAction.History, "History", PhosphorIcons.ClockCounterClockwise, "library visited", "ShowHistory"),
                 action(CommandPaletteAction.ToggleSidebar, ViewModel.ShowSidebar ? "Hide sidebar" : "Show sidebar",
                     PhosphorIcons.Sidebar, "toggle sidebar panel tabs", "ShowSidebar"),
+                action(CommandPaletteAction.FocusMode, _isFocusMode ? "Exit focus mode" : "Focus mode",
+                    PhosphorIcons.Eye, "distraction free zen hide chrome", "FocusMode"),
                 action(CommandPaletteAction.TabOverview, "Tab overview", PhosphorIcons.SquaresFour, "all tabs grid", "TabOverview"),
                 action(CommandPaletteAction.AddBookmark, "Bookmark this page", PhosphorIcons.Star, "add star favorite save", "AddBookmark"),
                 action(CommandPaletteAction.FindInPage, "Find in page", PhosphorIcons.MagnifyingGlass, "search text", "Find"),
@@ -329,7 +339,7 @@ namespace Orion
             if (c.Kind == CommandPaletteKind.Tab && c.Tag is BrowserTab tab)
             {
                 OnOverviewTabActivated(tab);
-                FocusActivePageSoon();
+                FocusActivePageSoon(afterCommandPalette: true);
                 return;
             }
 
@@ -347,11 +357,11 @@ namespace Orion
             if (newTab || ViewModel.ActiveTab == null)
             {
                 if (ViewModel.CreateNewTab(url) != null)
-                    FocusActivePageSoon();
+                    FocusActivePageSoon(afterCommandPalette: true);
                 return;
             }
             NavigateToUrl(url);
-            FocusActivePageSoon();
+            FocusActivePageSoon(afterCommandPalette: true);
         }
 
         private void RunCommandPaletteAction(CommandPaletteCandidate candidate)
@@ -388,6 +398,10 @@ namespace Orion
                     ViewModel.ShowSidebar = !ViewModel.ShowSidebar;
                     RestoreFocusAfterCommandPalette();
                     break;
+                case CommandPaletteAction.FocusMode:
+                    ToggleFocusMode();
+                    RestoreFocusAfterCommandPalette();
+                    break;
                 case CommandPaletteAction.TabOverview:
                     ToggleTabOverview();
                     break;
@@ -408,32 +422,107 @@ namespace Orion
         {
             NativeWebView? webView = ViewModel.ActiveTabViewModel?.NativeWebView;
             IntPtr focus = Win32.GetFocus();
-            _commandPaletteRestorePage = webView != null && focus != IntPtr.Zero
+            bool pageFocused = webView != null && focus != IntPtr.Zero
                 && (focus == webView.Hwnd.Value || Win32.IsChild(webView.Hwnd, focus));
-            _commandPaletteRestoreControl = _commandPaletteRestorePage
-                ? null
-                : FocusManager.GetFocusedElement(XamlRoot) as Control;
+            // Reopened before the previous palette's focus return ran: native
+            // focus hasn't reached the page yet, so inherit that return
+            // instead of capturing the interim state.
+            // A control that took focus meanwhile (e.g. Find in Page) is newer
+            // than that return and wins.
+            Control? focusedControl = FocusManager.GetFocusedElement(XamlRoot) as Control;
+            // Containers that merely hold focus in between (not tab stops) don't count.
+            bool controlTookFocus = focusedControl is { IsTabStop: true, Visibility: Visibility.Visible };
+            if (!pageFocused && !controlTookFocus && webView != null
+                && ReferenceEquals(_commandPalettePendingPage, webView))
+                pageFocused = true;
+            _commandPalettePendingPage = null;
+            _commandPaletteRestorePage = pageFocused ? webView : null;
+            _commandPaletteRestoreControl = pageFocused ? null : focusedControl;
         }
 
         private void RestoreFocusAfterCommandPalette()
         {
-            if (_commandPaletteRestorePage)
-                FocusActivePageSoon();
-            else if (_commandPaletteRestoreControl is { XamlRoot: not null } control)
-                _ = control.Focus(FocusState.Programmatic);
+            // The page the palette was opened from, not whichever tab is active
+            // by then: a tab close landing meanwhile must not hand focus to its
+            // successor.
+            if (_commandPaletteRestorePage is { } page)
+                FocusPageIfStillCurrent(page);
+            else if (_commandPaletteRestoreControl is { XamlRoot: not null } control && !control.Focus(FocusState.Programmatic))
+                FocusPageIfStillCurrent(ViewModel.ActiveTabViewModel?.NativeWebView);
+            _commandPaletteRestorePage = null;
             _commandPaletteRestoreControl = null;
+        }
+
+        /// <summary>
+        /// Gives focus back to <paramref name="target"/> (the page the palette
+        /// was opened from, or the page standing in for a chrome control that
+        /// can't take focus back, e.g. one Focus Mode hid), but only if it is
+        /// still the active tab's page and no other page has taken focus
+        /// meanwhile. (Focus moving within the app's own UI, as when the
+        /// palette's popup closes, doesn't count.) Nor if the palette has
+        /// reopened by then: its search box keeps focus. Nor if a control
+        /// took focus after the restore was requested (e.g. Find in Page
+        /// opened meanwhile): a newer command put it there on purpose.
+        /// </summary>
+        private void FocusPageIfStillCurrent(NativeWebView? target)
+        {
+            if (target == null || ViewModel.ActiveTabViewModel?.NativeWebView != target)
+                return;
+            _isEditingAddressBar = false;
+            UpdateSidebarAddressDisplay();
+            int session = _commandPaletteSession;
+            object? focusedAtRequest = XamlRoot != null ? FocusManager.GetFocusedElement(XamlRoot) : null;
+            _commandPalettePendingPage = target;
+            _ = DispatcherQueue.TryEnqueue(() =>
+            {
+                // A superseded callback leaves the marker to the newer palette session.
+                if (session == _commandPaletteSession && ReferenceEquals(_commandPalettePendingPage, target))
+                    _commandPalettePendingPage = null;
+                if (session != _commandPaletteSession || IsCommandPaletteOpen)
+                    return;
+                if (XamlRoot != null && FocusManager.GetFocusedElement(XamlRoot) is Control focusedNow
+                    && !ReferenceEquals(focusedNow, focusedAtRequest))
+                    return;
+                if (ViewModel.ActiveTabViewModel?.NativeWebView != target || !Win32.IsWindow(target.Hwnd))
+                    return;
+                if (FocusedHostedBrowser() is { } focused && focused != target.Hwnd)
+                    return;
+                _ = Win32.SetFocus(target.Hwnd);
+            });
+        }
+
+        /// <summary>The hosted browser window holding keyboard focus, if any.</summary>
+        private Win32.HWND? FocusedHostedBrowser()
+        {
+            for (IntPtr h = Win32.GetFocus(); h != IntPtr.Zero; h = Win32.GetParent(h))
+            {
+                if (WebViewHost.Contains(h))
+                    return h;
+            }
+            return null;
         }
 
         /// <summary>
         /// Gives Win32 focus to the active page once tab activation settles;
         /// otherwise focus stays in the XAML island and typing goes nowhere.
+        /// With <paramref name="afterCommandPalette"/>, skipped if the palette
+        /// has reopened by then, so its search box keeps focus.
         /// </summary>
-        private void FocusActivePageSoon()
+        private void FocusActivePageSoon(bool afterCommandPalette = false)
         {
             _isEditingAddressBar = false;
             UpdateSidebarAddressDisplay();
+            int session = _commandPaletteSession;
+            NativeWebView? pending = afterCommandPalette ? ViewModel.ActiveTabViewModel?.NativeWebView : null;
+            if (pending != null)
+                _commandPalettePendingPage = pending;
             _ = DispatcherQueue.TryEnqueue(() =>
             {
+                if (pending != null && session == _commandPaletteSession
+                    && ReferenceEquals(_commandPalettePendingPage, pending))
+                    _commandPalettePendingPage = null;
+                if (afterCommandPalette && (session != _commandPaletteSession || IsCommandPaletteOpen))
+                    return;
                 NativeWebView? webView = ViewModel.ActiveTabViewModel?.NativeWebView;
                 if (webView != null && Win32.IsWindow(webView.Hwnd))
                     _ = Win32.SetFocus(webView.Hwnd);
