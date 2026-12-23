@@ -46,6 +46,12 @@ namespace Orion
                 _registry.Add(info);
         }
 
+        /// <summary>
+        /// Runs <paramref name="action"/> while holding the lock every profile
+        /// process takes around the store. Throws TimeoutException if the lock
+        /// can't be had: running unlocked could let a stale map overwrite
+        /// another process's edit.
+        /// </summary>
         private static T WithCrossProcessLock<T>(Func<T> action)
         {
             using var mutex = new Mutex(false, @"Local\Orion_ShortcutOverrides_V1");
@@ -54,6 +60,8 @@ namespace Orion
             {
                 try { acquired = mutex.WaitOne(TimeSpan.FromSeconds(5)); }
                 catch (AbandonedMutexException) { acquired = true; }
+                if (!acquired)
+                    throw new TimeoutException("Another Orion process holds the shortcut overrides lock");
                 return action();
             }
             finally
@@ -215,10 +223,24 @@ namespace Orion
             return null;
         }
 
+        /// <summary>Like WithCrossProcessLock, but a lock timeout counts as a failed save.</summary>
+        private static bool TrySaveWithCrossProcessLock(Func<bool> save)
+        {
+            try
+            {
+                return WithCrossProcessLock(save);
+            }
+            catch (TimeoutException ex)
+            {
+                OrionBackend.LogWarning($"ShortcutOverrides: {ex.Message}; not saving");
+                return false;
+            }
+        }
+
         public static bool SetOverride(string id, KeyCombo? combo)
         {
             BuiltinShortcutInfo? info = _registry.FirstOrDefault(x => x.Id == id);
-            bool saved = WithCrossProcessLock(() =>
+            bool saved = TrySaveWithCrossProcessLock(() =>
             {
                 Dictionary<string, string> map;
                 try { map = ReadDiskMapUnlocked(out _); }
@@ -244,7 +266,7 @@ namespace Orion
 
         public static bool ResetAll()
         {
-            bool saved = WithCrossProcessLock(() =>
+            bool saved = TrySaveWithCrossProcessLock(() =>
             {
                 Dictionary<string, string> empty = [];
                 if (!WriteDiskMapUnlocked(empty, out DateTime newMtime))
