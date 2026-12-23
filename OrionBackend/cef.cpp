@@ -44,6 +44,36 @@
 static HANDLE g_cef_wakeup_event = nullptr;
 
 // ---------------------------------------------------------------------------
+// Chrome extensions (experimental). CEF runs Chrome extensions only in
+// Chrome-style browsers; Alloy style has no extension system. Until the
+// extension UI exists, both switches are opt-in through environment
+// variables so the route can be tried on a real build:
+//  - ORION_CEF_CHROME_STYLE=1   creates tab and popup browsers in Chrome
+//                               style (toolbar-less children of the tab host)
+//  - ORION_CEF_LOAD_EXTENSION   ';'-separated unpacked extension folders,
+//                               passed to Chromium's --load-extension
+// ---------------------------------------------------------------------------
+
+static std::wstring readEnvVar(const wchar_t* name)
+{
+    DWORD size = GetEnvironmentVariableW(name, nullptr, 0);
+    if (size == 0)
+        return {};
+    std::wstring value(size, L'\0');
+    DWORD written = GetEnvironmentVariableW(name, value.data(), size);
+    value.resize(written);
+    return value;
+}
+
+static cef_runtime_style_t browserRuntimeStyle()
+{
+    static const cef_runtime_style_t style =
+        readEnvVar(L"ORION_CEF_CHROME_STYLE") == L"1" ? CEF_RUNTIME_STYLE_CHROME
+                                                      : CEF_RUNTIME_STYLE_ALLOY;
+    return style;
+}
+
+// ---------------------------------------------------------------------------
 // CefApp — external message pump integration.
 // ---------------------------------------------------------------------------
 
@@ -96,9 +126,23 @@ public:
         // kWebPayments base feature, so disable that instead.
         std::string disabledFeatures =
             command_line->GetSwitchValue("disable-features").ToString();
+        std::string extraDisabled = "WebPayments";
+
+        // Experimental: unpacked Chrome extensions (see browserRuntimeStyle).
+        // Chromium ignores --load-extension unless this feature is off.
+        std::wstring extensionDirs = readEnvVar(L"ORION_CEF_LOAD_EXTENSION");
+        if (!extensionDirs.empty()) {
+            for (wchar_t& c : extensionDirs) {
+                if (c == L';')
+                    c = L',';
+            }
+            command_line->AppendSwitchWithValue("load-extension", extensionDirs);
+            extraDisabled += ",DisableLoadExtensionCommandLineSwitch";
+        }
+
         command_line->AppendSwitchWithValue("disable-features",
-            disabledFeatures.empty() ? "WebPayments"
-                                     : disabledFeatures + ",WebPayments");
+            disabledFeatures.empty() ? extraDisabled
+                                     : disabledFeatures + "," + extraDisabled);
 
         // Origin trials let token-holding sites enable experimental Blink
         // features per page, validated against a Google key baked into
@@ -932,6 +976,7 @@ public:
         popupEntry->mainWindowHwnd = m_entry->mainWindowHwnd;
 
         windowInfo.SetAsChild(result.parentHwnd, CefRect(0, 0, 800, 600));
+        windowInfo.runtime_style = browserRuntimeStyle();
         client = new OrionCefClient(popupEntry);
 
         orion::log_info("CEF: OnBeforePopup — SetAsChild parentHwnd=%p", result.parentHwnd);
@@ -1516,7 +1561,7 @@ static HWND createBrowserViewInternal(HWND parentHwnd, BrowserCallbacks callback
 
     CefWindowInfo windowInfo;
     windowInfo.SetAsChild(parentHwnd, CefRect(0, 0, 1, 1));
-    windowInfo.runtime_style = CEF_RUNTIME_STYLE_ALLOY;
+    windowInfo.runtime_style = browserRuntimeStyle();
 
     CefBrowserSettings browserSettings;
     CefRefPtr<OrionCefClient> client = new OrionCefClient(entry);
