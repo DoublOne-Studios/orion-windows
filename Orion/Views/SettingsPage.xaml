@@ -482,6 +482,11 @@
                         <FontIcon FontFamily="{StaticResource OrionIconFont}" Glyph="&#xE094;" />
                     </NavigationViewItem.Icon>
                 </NavigationViewItem>
+                <NavigationViewItem Content="Shortcuts" Tag="Shortcuts">
+                    <NavigationViewItem.Icon>
+                        <FontIcon FontFamily="Segoe MDL2 Assets" Glyph="&#xE765;" />
+                    </NavigationViewItem.Icon>
+                </NavigationViewItem>
                 <NavigationViewItem Content="Advanced" Tag="Advanced">
                     <NavigationViewItem.Icon>
                         <FontIcon FontFamily="{StaticResource OrionIconFont}" Glyph="&#xE5D4;" />
@@ -496,6 +501,38 @@
 
             <!--  Settings Content Area  -->
             <Grid Padding="44,32,20,0">
+
+                <!--  Shortcuts Content  -->
+                <ScrollViewer x:Name="ShortcutsContent" Visibility="Collapsed">
+                    <StackPanel Style="{StaticResource SettingsColumnStyle}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Style="{StaticResource SettingsPageTitleStyle}" Text="Shortcuts" />
+                            <Button
+                                Grid.Column="1"
+                                VerticalAlignment="Center"
+                                Click="ResetAllShortcuts_Click"
+                                Content="Reset all to defaults" />
+                        </Grid>
+                        <TextBlock
+                            Margin="0,0,0,12"
+                            FontSize="12.5"
+                            Foreground="{ThemeResource SettingsDescriptionBrush}"
+                            Text="Click a shortcut to record a new key combination. Press Backspace to restore its default, or Esc to cancel." />
+                        <TextBlock
+                            x:Name="ShortcutsConflictText"
+                            Margin="0,0,0,8"
+                            FontSize="12.5"
+                            Foreground="#E06C75"
+                            Visibility="Collapsed" />
+                        <Border Style="{StaticResource SettingsCardStyle}">
+                            <StackPanel x:Name="ShortcutsListPanel" />
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
 
                 <!--  General Content  -->
                 <ScrollViewer x:Name="GeneralContent" Visibility="Collapsed">
