@@ -60,7 +60,14 @@ namespace Orion
         private static event Action<long, RestoredPin>? SharedPinnedTabRestored;
 
         /// <summary>A pin deleted by Close Pinned Tab, kept so undo can restore it.</summary>
-        private sealed record ClosedPin(string Title, string Url, int Index, long Order);
+        private sealed record ClosedPin(string Title, string Url, int Index, long Order)
+        {
+            /// <summary>
+            /// A row an earlier restore saved but could neither pin nor
+            /// remove: the next attempt reuses it instead of saving another.
+            /// </summary>
+            public long PendingRowId { get; set; }
+        }
 
         /// <summary>A pin brought back by undo: its new saved ID and its place among the pins.</summary>
         private sealed record RestoredPin(long Id, string Title, string Url, int Index);
@@ -1470,7 +1477,11 @@ namespace Orion
             if (_closedPinsByProfile.TryGetValue(_profileId, out List<ClosedPin>? pins)
                 && pins.Count > 0 && pins[^1].Order > lastRegularClose)
             {
-                return RestoreClosedPin(pins);
+                // A pin that can't be saved right now stays pending, but must
+                // not hold up the group's own undo.
+                BrowserTab? restoredPin = RestoreClosedPin(pins);
+                if (restoredPin != null || !undoAvailable)
+                    return restoredPin;
             }
 
             if (!undoAvailable)
@@ -1543,7 +1554,9 @@ namespace Orion
             ClosedPin pin = pins[^1];
 
             TabGroup group = ActiveGroup.Model;
-            long id = OrionBackend.CreateTab(group.Id, pin.Url, pin.Title, isPinned: false);
+            long id = pin.PendingRowId != 0
+                ? pin.PendingRowId
+                : OrionBackend.CreateTab(group.Id, pin.Url, pin.Title, isPinned: false);
             if (id == 0)
             {
                 LogError("Undo Close Pinned Tab: saving the tab failed; it was not restored");
@@ -1554,8 +1567,15 @@ namespace Orion
                 LogError($"Undo Close Pinned Tab: pinning tab {id} failed; it was not restored");
                 // Take back the unpinned row, or it would reopen as a stray
                 // regular tab on the next launch.
-                if (!OrionBackend.DeleteTabsAndWait([id]))
-                    LogError($"Undo Close Pinned Tab: removing unpinned tab {id} failed");
+                if (OrionBackend.DeleteTabsAndWait([id]))
+                {
+                    pin.PendingRowId = 0;
+                }
+                else
+                {
+                    pin.PendingRowId = id;
+                    LogError($"Undo Close Pinned Tab: removing unpinned tab {id} failed; the next undo retries it");
+                }
                 return null;
             }
             pins.RemoveAt(pins.Count - 1);

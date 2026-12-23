@@ -103,7 +103,10 @@ namespace Orion
         public static void MoveTab(long tabId, long targetWindowId, long parentTabId = 0,
             long afterTabId = 0, bool isNested = false)
         { }
-        public static bool UpdateTabPinned(long tabId, long windowId, bool isPinned) => true;
+        /// <summary>Makes UpdateTabPinned report a failed write.</summary>
+        public static readonly AsyncLocal<bool> FailUpdateTabPinned = new();
+
+        public static bool UpdateTabPinned(long tabId, long windowId, bool isPinned) => !FailUpdateTabPinned.Value;
 
         /// <summary>Makes DeleteTabsAndWait report a failed delete (and keep the rows).</summary>
         public static readonly AsyncLocal<bool> FailDeleteTabs = new();

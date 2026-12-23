@@ -1004,6 +1004,36 @@ namespace Orion
         }
 
         [Fact]
+        public void UndoCloseTab_FailedPinRestore_FallsBackToRegularUndoAndKeepsPin()
+        {
+            var vm = new MainWindowViewModel(TestProfile);
+            BrowserTab pinned = OpenPinnedTab(vm);
+            BrowserTab? regular = vm.CreateNewTab("https://regular.com", "Regular");
+            Assert.NotNull(regular);
+
+            _ = vm.CloseTab(regular);
+            _ = vm.CloseTab(pinned, out _, force: true);
+
+            BrowserTab? first;
+            OrionBackend.FailUpdateTabPinned.Value = true;
+            try
+            {
+                first = vm.UndoCloseTab();
+            }
+            finally
+            {
+                OrionBackend.FailUpdateTabPinned.Value = false;
+            }
+            BrowserTab? second = vm.UndoCloseTab();
+
+            Assert.NotNull(first);
+            Assert.Equal("https://regular.com", first.Url);
+            Assert.NotNull(second);
+            Assert.True(second.IsPinned);
+            Assert.Equal("https://pinned.com", second.Url);
+        }
+
+        [Fact]
         public void ForceClosePinnedTab_FailedDelete_KeepsEveryCopy()
         {
             OrionBackend.FailDeleteTabs.Value = true;
