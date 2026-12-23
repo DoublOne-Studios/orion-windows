@@ -1538,10 +1538,9 @@ namespace Orion
             if (ActiveGroup == null)
                 return null;
 
+            // The entry stays until the pin is saved again, so a failed
+            // restore can be retried with the next undo.
             ClosedPin pin = pins[^1];
-            // Taken off even if saving fails, so a broken entry can't block
-            // undo for good; Recently Closed still has the page.
-            pins.RemoveAt(pins.Count - 1);
 
             TabGroup group = ActiveGroup.Model;
             long id = OrionBackend.CreateTab(group.Id, pin.Url, pin.Title, isPinned: false);
@@ -1556,6 +1555,7 @@ namespace Orion
                 OrionBackend.DeleteTabs([id]);
                 return null;
             }
+            pins.RemoveAt(pins.Count - 1);
 
             // Undo already reopened the page, so Recently Closed must not
             // offer it a second time.
@@ -1600,8 +1600,8 @@ namespace Orion
                 if (group.Tabs.Any(t => t.IsPinned && t.Id == pin.Id))
                     continue;
 
-                // Pinned tabs lead the group; IsPinned is set before GroupId
-                // so the copy doesn't save the pin a second time.
+                // IsPinned is set before GroupId so the copy doesn't save the
+                // pin a second time.
                 var tab = new BrowserTab
                 {
                     Id = pin.Id,
@@ -1611,8 +1611,14 @@ namespace Orion
                     GroupId = group.Id,
                     IsHibernated = true,
                 };
-                int pinnedCount = group.Tabs.TakeWhile(t => t.IsPinned).Count();
-                group.Tabs.Insert(Math.Min(pin.Index, pinnedCount), tab);
+                // Pinning doesn't move a tab, so pins can sit between regular
+                // tabs: place the copy by its rank among the pins, not by a
+                // leading run of them.
+                List<BrowserTab> pinned = [.. group.Tabs.Where(t => t.IsPinned)];
+                int insertAt = pin.Index < pinned.Count
+                    ? group.Tabs.IndexOf(pinned[pin.Index])
+                    : pinned.Count > 0 ? group.Tabs.IndexOf(pinned[^1]) + 1 : 0;
+                group.Tabs.Insert(insertAt, tab);
                 _ = LoadCachedFaviconAsync(tab);
                 group.NotifyTreeChanged();
             }

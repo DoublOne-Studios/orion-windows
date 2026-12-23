@@ -1,6 +1,7 @@
 using Microsoft.UI.Xaml;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Windows.System;
 using Xunit;
 
@@ -981,6 +982,25 @@ namespace Orion
             Assert.True(first.IsPinned);
             Assert.NotNull(second);
             Assert.Equal("https://regular.com", second.Url);
+        }
+
+        [Fact]
+        public void UndoCloseTab_RestoresPinAmongPinsBetweenRegularTabs()
+        {
+            var vm = new MainWindowViewModel(TestProfile);
+            BrowserTab? pinA = vm.CreateNewTab("https://a.com", "A");
+            BrowserTab? pinB = vm.CreateNewTab("https://b.com", "B");
+            Assert.NotNull(pinA);
+            Assert.NotNull(pinB);
+            pinA.IsPinned = true;
+            pinB.IsPinned = true;
+
+            _ = vm.CloseTab(pinB, out _, force: true);
+            BrowserTab? restored = vm.UndoCloseTab();
+
+            Assert.NotNull(restored);
+            List<BrowserTab> pinned = [.. vm.ActiveGroup!.Model.Tabs.Where(t => t.IsPinned)];
+            Assert.Equal(["https://a.com", "https://b.com"], pinned.Select(t => t.Url));
         }
 
         [Fact]
