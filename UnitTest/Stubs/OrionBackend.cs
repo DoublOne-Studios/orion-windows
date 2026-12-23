@@ -154,8 +154,14 @@ namespace Orion
 
         // ---- Undo/Redo Tabs ----
 
-        public static void CreateUndoRedoTabStep(long windowId, long[] tabIds)
+        /// <summary>Makes CreateUndoRedoTabStep and ChangeUndoRedoTabStep report a failed write (and change nothing).</summary>
+        public static readonly AsyncLocal<bool> FailUndoRedoTabSteps = new();
+
+        public static bool CreateUndoRedoTabStep(long windowId, long[] tabIds)
         {
+            if (FailUndoRedoTabSteps.Value || tabIds.Length == 0)
+                return false;
+
             List<PersistedTab> snapshots = [];
             foreach (long id in tabIds)
             {
@@ -169,10 +175,14 @@ namespace Orion
 
             _undoStack.Add((windowId, snapshots));
             _undoPosition = _undoStack.Count;
+            return true;
         }
 
-        public static void ChangeUndoRedoTabStep(long windowId, bool isUndo)
+        public static bool ChangeUndoRedoTabStep(long windowId, bool isUndo)
         {
+            if (FailUndoRedoTabSteps.Value)
+                return false;
+
             if (isUndo && _undoPosition > 0)
             {
                 _undoPosition--;
@@ -189,6 +199,11 @@ namespace Orion
                 }
                 _undoPosition++;
             }
+            else
+            {
+                return false;
+            }
+            return true;
         }
 
         public static (bool UndoAvailable, bool RedoAvailable) IsUndoRedoTabStepAvailable(long windowId)

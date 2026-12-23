@@ -1276,10 +1276,16 @@ namespace Orion
             }
             else if (tab.Id != 0 && !tab.IsPinned)
             {
-                OrionBackend.CreateUndoRedoTabStep(group.Id, [tab.Id]);
+                // Only a step the core saved takes a place in the close order,
+                // or undo would compare a closed pin against a step that
+                // doesn't exist.
+                bool stepSaved = OrionBackend.CreateUndoRedoTabStep(group.Id, [tab.Id]);
                 OrionBackend.DeleteTabs([tab.Id]);
-                StepOrder(_undoStepOrder, group.Id).Add(++_closeOrder);
-                StepOrder(_redoStepOrder, group.Id).Clear();
+                if (stepSaved)
+                {
+                    StepOrder(_undoStepOrder, group.Id).Add(++_closeOrder);
+                    StepOrder(_redoStepOrder, group.Id).Clear();
+                }
             }
 
             // An explicit Close Pinned Tab deletes the saved pin, so it is
@@ -1494,7 +1500,11 @@ namespace Orion
             if (pins != null)
                 existingIds.UnionWith(pins.Where(p => p.PendingRowId != 0).Select(p => p.PendingRowId));
 
-            OrionBackend.ChangeUndoRedoTabStep(group.Id, isUndo: true);
+            // A failed undo leaves the step pending, so its place in the close
+            // order stays too: the next undo still restores it before any
+            // older closed pin.
+            if (!OrionBackend.ChangeUndoRedoTabStep(group.Id, isUndo: true))
+                return null;
             if (undoOrder.Count > 0)
             {
                 StepOrder(_redoStepOrder, group.Id).Add(undoOrder[^1]);
@@ -1667,7 +1677,8 @@ namespace Orion
             HashSet<long> existingIds = [.. group.FlattenedTabs
                 .Select(t => t.Id).Where(id => id != 0)];
 
-            OrionBackend.ChangeUndoRedoTabStep(group.Id, isUndo: false);
+            if (!OrionBackend.ChangeUndoRedoTabStep(group.Id, isUndo: false))
+                return;
             List<long> redoOrder = StepOrder(_redoStepOrder, group.Id);
             if (redoOrder.Count > 0)
             {

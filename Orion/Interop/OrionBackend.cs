@@ -799,11 +799,11 @@ namespace Orion
 
             // Undo/Redo Tabs
             [DllImport(OrionDll)]
-            public static extern void CreateUndoRedoTabStep(
+            public static extern sbyte CreateUndoRedoTabStep(
                 long windowId, [MarshalAs(UnmanagedType.LPArray)] long[] tabIds, int count);
 
             [DllImport(OrionDll)]
-            public static extern void ChangeUndoRedoTabStep(long windowId, sbyte isUndo);
+            public static extern sbyte ChangeUndoRedoTabStep(long windowId, sbyte isUndo);
 
             [DllImport(OrionDll)]
             public static extern void IsUndoRedoTabStepAvailable(
@@ -1924,16 +1924,13 @@ namespace Orion
         // Undo/Redo Tabs
         // ---------------------------------------------------------------
 
-        public static void CreateUndoRedoTabStep(long windowId, long[] tabIds)
-        {
-            if (tabIds.Length > 0)
-                Dll.CreateUndoRedoTabStep(windowId, tabIds, tabIds.Length);
-        }
+        /// <summary>Saves an undo step for the closed tabs; false if the core didn't save it.</summary>
+        public static bool CreateUndoRedoTabStep(long windowId, long[] tabIds) =>
+            tabIds.Length > 0 && Dll.CreateUndoRedoTabStep(windowId, tabIds, tabIds.Length) != 0;
 
-        public static void ChangeUndoRedoTabStep(long windowId, bool isUndo)
-        {
-            Dll.ChangeUndoRedoTabStep(windowId, (sbyte)(isUndo ? 1 : 0));
-        }
+        /// <summary>Applies the group's next undo or redo step; false if the core didn't apply it.</summary>
+        public static bool ChangeUndoRedoTabStep(long windowId, bool isUndo) =>
+            Dll.ChangeUndoRedoTabStep(windowId, (sbyte)(isUndo ? 1 : 0)) != 0;
 
         public static (bool UndoAvailable, bool RedoAvailable) IsUndoRedoTabStepAvailable(long windowId)
         {

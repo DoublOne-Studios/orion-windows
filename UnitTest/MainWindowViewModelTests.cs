@@ -1068,6 +1068,66 @@ namespace Orion
         }
 
         [Fact]
+        public void UndoCloseTab_FailedRegularUndo_StillRestoresItBeforeOlderPin()
+        {
+            var vm = new MainWindowViewModel(TestProfile);
+            BrowserTab pinned = OpenPinnedTab(vm);
+            BrowserTab? regular = vm.CreateNewTab("https://regular.com", "Regular");
+            Assert.NotNull(regular);
+
+            _ = vm.CloseTab(pinned, out _, force: true);
+            _ = vm.CloseTab(regular);
+
+            BrowserTab? failed;
+            OrionBackend.FailUndoRedoTabSteps.Value = true;
+            try
+            {
+                failed = vm.UndoCloseTab();
+            }
+            finally
+            {
+                OrionBackend.FailUndoRedoTabSteps.Value = false;
+            }
+            BrowserTab? first = vm.UndoCloseTab();
+            BrowserTab? second = vm.UndoCloseTab();
+
+            Assert.Null(failed);
+            Assert.NotNull(first);
+            Assert.Equal("https://regular.com", first.Url);
+            Assert.NotNull(second);
+            Assert.True(second.IsPinned);
+        }
+
+        [Fact]
+        public void CloseTab_UnsavedUndoStep_DoesNotHideOlderPin()
+        {
+            var vm = new MainWindowViewModel(TestProfile);
+            BrowserTab pinned = OpenPinnedTab(vm);
+            BrowserTab? older = vm.CreateNewTab("https://older.com", "Older");
+            BrowserTab? regular = vm.CreateNewTab("https://regular.com", "Regular");
+            Assert.NotNull(older);
+            Assert.NotNull(regular);
+
+            _ = vm.CloseTab(older);
+            _ = vm.CloseTab(pinned, out _, force: true);
+            OrionBackend.FailUndoRedoTabSteps.Value = true;
+            try
+            {
+                _ = vm.CloseTab(regular);
+            }
+            finally
+            {
+                OrionBackend.FailUndoRedoTabSteps.Value = false;
+            }
+
+            BrowserTab? restored = vm.UndoCloseTab();
+
+            Assert.NotNull(restored);
+            Assert.True(restored.IsPinned);
+            Assert.Equal("https://pinned.com", restored.Url);
+        }
+
+        [Fact]
         public void ForceClosePinnedTab_FailedDelete_KeepsEveryCopy()
         {
             OrionBackend.FailDeleteTabs.Value = true;

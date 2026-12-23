@@ -2409,10 +2409,11 @@ extern "C" __declspec(dllexport) void DeleteRecentlyClosedWindows(const int64_t*
 // Undo/Redo Tabs
 // -----------------------------------------------------------------------
 
-extern "C" __declspec(dllexport) void CreateUndoRedoTabStep(
+// Returns 1 once the core has saved the step, 0 if it wasn't.
+extern "C" __declspec(dllexport) int8_t CreateUndoRedoTabStep(
     int64_t window_id, const int64_t* tab_ids, int count)
 {
-    if (!g_core_api || window_id == 0 || count <= 0) return;
+    if (!g_core_api || window_id == 0 || count <= 0) return 0;
 
     orion::CreateUndoRedoTabStepQuery q;
     q.window_id = orion::WindowId(window_id);
@@ -2421,30 +2422,37 @@ extern "C" __declspec(dllexport) void CreateUndoRedoTabStep(
         q.tab_ids.push_back(orion::TabId(tab_ids[i]));
 
     bool done = false;
+    bool ok = false;
     g_core_api->create_undo_redo_tab_step(q, [&](orion::CreateUndoRedoTabStepReply reply) {
         if (reply.err)
             orion::log_error("CreateUndoRedoTabStep: %s", reply.err.message().c_str());
+        ok = !reply.err;
         done = true;
     });
     while (!done) orion::tls_run_loop()->pump();
+    return ok ? 1 : 0;
 }
 
-extern "C" __declspec(dllexport) void ChangeUndoRedoTabStep(
+// Returns 1 once the core has applied the undo or redo, 0 if it wasn't.
+extern "C" __declspec(dllexport) int8_t ChangeUndoRedoTabStep(
     int64_t window_id, int8_t is_undo)
 {
-    if (!g_core_api || window_id == 0) return;
+    if (!g_core_api || window_id == 0) return 0;
 
     orion::ChangeUndoRedoTabStepQuery q;
     q.window_id = orion::WindowId(window_id);
     q.is_undo   = is_undo != 0;
 
     bool done = false;
+    bool ok = false;
     g_core_api->change_undo_redo_tab_step(q, [&](orion::ChangeUndoRedoTabStepReply reply) {
         if (reply.err)
             orion::log_error("ChangeUndoRedoTabStep: %s", reply.err.message().c_str());
+        ok = !reply.err;
         done = true;
     });
     while (!done) orion::tls_run_loop()->pump();
+    return ok ? 1 : 0;
 }
 
 extern "C" __declspec(dllexport) void IsUndoRedoTabStepAvailable(
