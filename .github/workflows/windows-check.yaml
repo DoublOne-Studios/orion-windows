@@ -32,6 +32,16 @@ jobs:
         ref: ${{ matrix.ref }}
         fetch-depth: 1
 
+    - name: Install the MSVC 14.50 toolset
+      run: |
+        $installer = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer"
+        $vs = & "$installer\vswhere.exe" -version 18.0 -property installationPath | Select-Object -First 1
+        $p = Start-Process "$installer\setup.exe" -ArgumentList @('update','--installPath',"`"$vs`"",'--quiet','--norestart') -Wait -PassThru
+        while (Get-Process setup -ErrorAction SilentlyContinue) { Start-Sleep 15 }
+        $p = Start-Process "$installer\setup.exe" -ArgumentList @('modify','--installPath',"`"$vs`"",'--add','Microsoft.VisualStudio.Component.VC.14.50.18.0.x86.x64','--quiet','--norestart','--force') -Wait -PassThru
+        while (Get-Process setup -ErrorAction SilentlyContinue) { Start-Sleep 15 }
+        Write-Output "::notice::VS installer modify exit code $($p.ExitCode)"
+
     - name: Pin MSVC to the toolset on this runner
       run: |
         $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -version 18.0 -property installationPath | Select-Object -First 1
