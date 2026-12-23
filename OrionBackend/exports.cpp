@@ -2118,6 +2118,30 @@ extern "C" __declspec(dllexport) void UpdateTabName(int64_t tab_id, const char* 
     g_core_api->update_tab(q, [](orion::Error) {});
 }
 
+// Writes URL and title in one update and waits for it, so the saved row can't
+// end up with one field from before a reset and one from after (returns 1 on
+// success).
+extern "C" __declspec(dllexport) int8_t UpdateTabUriAndName(int64_t tab_id, const char* uri, const char* name)
+{
+    if (!g_core_api || tab_id == 0) return 0;
+    orion::UpdateTabQuery q;
+    q.id          = orion::TabId(tab_id);
+    q.uri         = uri ? uri : "";
+    q.update_uri  = true;
+    q.name        = name ? name : "";
+    q.update_name = true;
+    bool ok = false;
+    bool done = false;
+    g_core_api->update_tab(q, [&](orion::Error err) {
+        if (err)
+            orion::log_error("UpdateTabUriAndName: %s", err.message().c_str());
+        ok = !err;
+        done = true;
+    });
+    while (!done) orion::tls_run_loop()->pump();
+    return ok ? 1 : 0;
+}
+
 extern "C" __declspec(dllexport) int64_t GetSharedPinnedTabsWindowId(int64_t profile_id)
 {
     if (!g_core_api || profile_id == 0) return 0;
@@ -2132,15 +2156,26 @@ extern "C" __declspec(dllexport) int64_t GetSharedPinnedTabsWindowId(int64_t pro
     return window_id.value;
 }
 
-extern "C" __declspec(dllexport) void UpdateTabPinned(int64_t tab_id, int64_t window_id, int8_t is_pinned)
+// Waits for the write: a caller that tells other windows about the new pin
+// state must know the row actually changed (returns 1 on success).
+extern "C" __declspec(dllexport) int8_t UpdateTabPinned(int64_t tab_id, int64_t window_id, int8_t is_pinned)
 {
-    if (!g_core_api || tab_id == 0 || window_id == 0) return;
+    if (!g_core_api || tab_id == 0 || window_id == 0) return 0;
     orion::UpdateTabQuery q;
     q.id               = orion::TabId(tab_id);
     q.window_id        = orion::WindowId(window_id);
     q.is_pinned        = is_pinned != 0;
     q.update_is_pinned = true;
-    g_core_api->update_tab(q, [](orion::Error) {});
+    bool ok = false;
+    bool done = false;
+    g_core_api->update_tab(q, [&](orion::Error err) {
+        if (err)
+            orion::log_error("UpdateTabPinned: %s", err.message().c_str());
+        ok = !err;
+        done = true;
+    });
+    while (!done) orion::tls_run_loop()->pump();
+    return ok ? 1 : 0;
 }
 
 extern "C" __declspec(dllexport) void UpdateTabWindowId(int64_t tab_id, int64_t window_id)
@@ -2181,6 +2216,27 @@ extern "C" __declspec(dllexport) void DeleteTabs(const int64_t* ids, int count)
     for (int i = 0; i < count; i++)
         id_vec.push_back(orion::TabId(ids[i]));
     g_core_api->delete_tabs(id_vec, [](orion::Error) {});
+}
+
+// Like DeleteTabs, but waits for the core: a caller that tells other windows
+// the rows are gone must know they were deleted (returns 1 on success).
+extern "C" __declspec(dllexport) int8_t DeleteTabsAndWait(const int64_t* ids, int count)
+{
+    if (!g_core_api || count <= 0) return 0;
+    std::vector<orion::TabId> id_vec;
+    id_vec.reserve(count);
+    for (int i = 0; i < count; i++)
+        id_vec.push_back(orion::TabId(ids[i]));
+    bool ok = false;
+    bool done = false;
+    g_core_api->delete_tabs(id_vec, [&](orion::Error err) {
+        if (err)
+            orion::log_error("DeleteTabsAndWait: %s", err.message().c_str());
+        ok = !err;
+        done = true;
+    });
+    while (!done) orion::tls_run_loop()->pump();
+    return ok ? 1 : 0;
 }
 
 // -----------------------------------------------------------------------
@@ -2353,10 +2409,11 @@ extern "C" __declspec(dllexport) void DeleteRecentlyClosedWindows(const int64_t*
 // Undo/Redo Tabs
 // -----------------------------------------------------------------------
 
-extern "C" __declspec(dllexport) void CreateUndoRedoTabStep(
+// Returns 1 once the core has saved the step, 0 if it wasn't.
+extern "C" __declspec(dllexport) int8_t CreateUndoRedoTabStep(
     int64_t window_id, const int64_t* tab_ids, int count)
 {
-    if (!g_core_api || window_id == 0 || count <= 0) return;
+    if (!g_core_api || window_id == 0 || count <= 0) return 0;
 
     orion::CreateUndoRedoTabStepQuery q;
     q.window_id = orion::WindowId(window_id);
@@ -2365,30 +2422,37 @@ extern "C" __declspec(dllexport) void CreateUndoRedoTabStep(
         q.tab_ids.push_back(orion::TabId(tab_ids[i]));
 
     bool done = false;
+    bool ok = false;
     g_core_api->create_undo_redo_tab_step(q, [&](orion::CreateUndoRedoTabStepReply reply) {
         if (reply.err)
             orion::log_error("CreateUndoRedoTabStep: %s", reply.err.message().c_str());
+        ok = !reply.err;
         done = true;
     });
     while (!done) orion::tls_run_loop()->pump();
+    return ok ? 1 : 0;
 }
 
-extern "C" __declspec(dllexport) void ChangeUndoRedoTabStep(
+// Returns 1 once the core has applied the undo or redo, 0 if it wasn't.
+extern "C" __declspec(dllexport) int8_t ChangeUndoRedoTabStep(
     int64_t window_id, int8_t is_undo)
 {
-    if (!g_core_api || window_id == 0) return;
+    if (!g_core_api || window_id == 0) return 0;
 
     orion::ChangeUndoRedoTabStepQuery q;
     q.window_id = orion::WindowId(window_id);
     q.is_undo   = is_undo != 0;
 
     bool done = false;
+    bool ok = false;
     g_core_api->change_undo_redo_tab_step(q, [&](orion::ChangeUndoRedoTabStepReply reply) {
         if (reply.err)
             orion::log_error("ChangeUndoRedoTabStep: %s", reply.err.message().c_str());
+        ok = !reply.err;
         done = true;
     });
     while (!done) orion::tls_run_loop()->pump();
+    return ok ? 1 : 0;
 }
 
 extern "C" __declspec(dllexport) void IsUndoRedoTabStepAvailable(

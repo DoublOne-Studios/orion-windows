@@ -258,11 +258,36 @@ namespace Orion
                 Title = title;
         }
 
+        private bool _revertingPin;
+
         partial void OnIsPinnedChanged(bool oldValue, bool newValue)
         {
-            if (Id != 0 && GroupId != 0)
-                OrionBackend.UpdateTabPinned(Id, GroupId, newValue);
+            if (_revertingPin)
+                return;
+            if (Id != 0 && GroupId != 0 && !OrionBackend.UpdateTabPinned(Id, GroupId, newValue))
+            {
+                // The saved row keeps its old pin state: undo the local change
+                // so this copy matches it, and don't tell peer windows to drop
+                // their copies of a pin that still exists.
+                _revertingPin = true;
+                try { IsPinned = oldValue; }
+                finally { _revertingPin = false; }
+                return;
+            }
+            if (oldValue && !newValue && Id != 0)
+                Unpinned?.Invoke(this);
         }
+
+        /// <summary>
+        /// Raised when a saved tab is unpinned. Restored pinned tabs have one
+        /// copy per group and window, all sharing the saved ID; unpinning one
+        /// moves the saved row into that copy's group, so the other copies
+        /// must go (MainWindowViewModel reconciles them).
+        /// </summary>
+        internal static event Action<BrowserTab>? Unpinned;
+
+        /// <summary>Clears <see cref="Unpinned"/> subscribers between unit tests.</summary>
+        internal static void ResetUnpinnedSubscribers() => Unpinned = null;
 
         public BrowserTab()
         {
