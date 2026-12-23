@@ -59,9 +59,28 @@ jobs:
         & external\vcpkg\bootstrap-vcpkg.bat -disableMetrics
         Write-Output "::notice::orion-linux at $sha (closest to $date)"
 
+    - name: Pick a CEF version whose files exist
+      id: cef
+      run: |
+        $index = Invoke-RestMethod https://cef-builds.spotifycdn.com/index.json
+        $stable = $index.windows64.versions | Where-Object channel -eq 'stable' | Select-Object -First 6
+        foreach ($v in $stable) {
+          $enc = $v.cef_version -replace '\+','%2B'
+          $url = "https://cef-builds.spotifycdn.com/cef_binary_${enc}_windows64.tar.bz2"
+          try {
+            Invoke-WebRequest -Method Head $url -UseBasicParsing | Out-Null
+            Write-Output "::notice::CEF $($v.cef_version) (Chromium $($v.chromium_version))"
+            "version=$($v.cef_version)" >> $env:GITHUB_OUTPUT
+            exit 0
+          } catch {
+            Write-Output "::warning::CEF $($v.cef_version) has no standard distribution ($url)"
+          }
+        }
+        exit 1
+
     - name: Fetch CEF
       shell: cmd
-      run: call cef.py.cmd switch official stable > cef.log 2>&1 || (type cef.log & exit /b 1)
+      run: call cef.py.cmd switch official ${{ steps.cef.outputs.version }} > cef.log 2>&1 || (type cef.log & exit /b 1)
 
     - name: Install vcpkg dependencies
       shell: cmd
@@ -85,7 +104,7 @@ jobs:
       run: |
         foreach ($log in 'cef.log','vcpkg.log','core.log','build.log','test.log') {
           if (-not (Test-Path $log)) { continue }
-          $errs = Select-String -Path $log -Pattern '(error [A-Z]+\d+|error:|: error|FAILED|Error MSB|fatal)' -CaseSensitive:$false |
+          $errs = Select-String -Path $log -Pattern '(error [A-Z]+\d+|error:|: error|FAILED|Error MSB|fatal|Downloading|Fetching|https://)' -CaseSensitive:$false |
             Select-Object -First 8
           foreach ($e in $errs) {
             $msg = $e.Line.Trim() -replace '%','%25' -replace "`r",'' -replace "`n",' '
