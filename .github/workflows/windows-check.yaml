@@ -1,0 +1,110 @@
+---
+# Build and unit-test feature branches on a GitHub-hosted Windows runner
+# (Blink-only, no Kagi infrastructure). Runs on pushes to this branch only.
+name: windows-check
+
+on:
+  push:
+    branches: [ci/windows-check]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        ref: [feat/blink-extensions, feat/lock-tabs, feat/shortcut-editor]
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 240
+    env:
+      ORION_NO_WEBKIT: "1"
+    defaults:
+      run:
+        shell: pwsh
+
+    steps:
+    - run: git config --global core.autocrlf false
+
+    - uses: actions/checkout@v6
+      with:
+        ref: ${{ matrix.ref }}
+        fetch-depth: 1
+
+    - name: Pin MSVC to the toolset on this runner
+      run: |
+        $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -version 18.0 -property installationPath | Select-Object -First 1
+        $pinned = (Get-Content MSVC_VERSION -Raw).Trim()
+        $tools = Get-ChildItem "$vs\VC\Tools\MSVC" -Directory | Sort-Object { [version]$_.Name } -Descending
+        $names = ($tools | ForEach-Object Name) -join ', '
+        if (-not ($tools.Name -contains $pinned)) {
+          $use = ($tools | Where-Object { $_.Name -like '14.50.*' } | Select-Object -First 1).Name
+          if (-not $use) { $use = $tools[0].Name }
+          Set-Content MSVC_VERSION $use -NoNewline
+          Write-Output "::warning::MSVC $pinned not on runner (have: $names); using $use"
+        }
+        $clang = Test-Path "$vs\VC\Tools\Llvm\x64\bin\clang-cl.exe"
+        Write-Output "::notice::VS at $vs; MSVC: $names; clang-cl present: $clang"
+
+    - name: Clone orion-linux and vcpkg
+      run: |
+        $date = git log -1 --format=%cI
+        git clone --quiet https://github.com/kagisearch/orion-linux external/orion-gtk
+        $sha = git -C external/orion-gtk rev-list -1 --before="$date" HEAD
+        git -C external/orion-gtk checkout --quiet $sha
+        git -C external/orion-gtk submodule update --init --recursive --quiet
+        git clone --quiet https://github.com/microsoft/vcpkg external/vcpkg
+        git -C external/vcpkg checkout --quiet 071f676f662b8d36a2f1762c63516e60b99d375b
+        & external\vcpkg\bootstrap-vcpkg.bat -disableMetrics
+        Write-Output "::notice::orion-linux at $sha (closest to $date)"
+
+    - name: Fetch CEF
+      shell: cmd
+      run: call cef.py.cmd switch official stable > cef.log 2>&1 || (type cef.log & exit /b 1)
+
+    - name: Install vcpkg dependencies
+      shell: cmd
+      run: call vcpkg.cmd install --x-no-default-features > vcpkg.log 2>&1 || (type vcpkg.log & exit /b 1)
+
+    - name: Configure core module
+      shell: cmd
+      run: call ci\update_core_module.cmd > core.log 2>&1 || (type core.log & exit /b 1)
+
+    - name: Build (Debug)
+      shell: cmd
+      run: call ci\build_debug.cmd > build.log 2>&1 || (type build.log & exit /b 1)
+
+    - name: Unit tests
+      if: always()
+      shell: cmd
+      run: call ci\unittest.cmd > test.log 2>&1 || (type test.log & exit /b 1)
+
+    - name: Report
+      if: always()
+      run: |
+        foreach ($log in 'cef.log','vcpkg.log','core.log','build.log','test.log') {
+          if (-not (Test-Path $log)) { continue }
+          $errs = Select-String -Path $log -Pattern '(error [A-Z]+\d+|error:|: error|FAILED|Error MSB|fatal)' -CaseSensitive:$false |
+            Select-Object -First 8
+          foreach ($e in $errs) {
+            $msg = $e.Line.Trim() -replace '%','%25' -replace "`r",'' -replace "`n",' '
+            if ($msg.Length -gt 900) { $msg = $msg.Substring(0, 900) }
+            Write-Output "::error title=${{ matrix.ref }} $log::$msg"
+          }
+          $tail = (Get-Content $log -Tail 6) -join ' | '
+          $tail = $tail -replace '%','%25'
+          if ($tail.Length -gt 900) { $tail = $tail.Substring($tail.Length - 900) }
+          Write-Output "::notice title=${{ matrix.ref }} $log (tail)::$tail"
+        }
+        $trx = Get-ChildItem -Recurse -Filter results.trx -ErrorAction SilentlyContinue | Select-Object -First 1
+        if ($trx) {
+          [xml]$x = Get-Content $trx.FullName
+          $c = $x.TestRun.ResultSummary.Counters
+          Write-Output "::notice title=${{ matrix.ref }} tests::total=$($c.total) passed=$($c.passed) failed=$($c.failed)"
+          $x.TestRun.Results.UnitTestResult | Where-Object outcome -eq 'Failed' | Select-Object -First 10 | ForEach-Object {
+            $m = ($_.Output.ErrorInfo.Message -replace "`r?`n",' ')
+            if ($m.Length -gt 600) { $m = $m.Substring(0, 600) }
+            Write-Output "::error title=${{ matrix.ref }} test failed::$($_.testName): $m"
+          }
+        }
