@@ -920,6 +920,70 @@ namespace Orion
         }
 
         [Fact]
+        public void UndoCloseTab_AfterForceClosePinnedTab_RestoresPinInEveryWindow()
+        {
+            var windowA = new MainWindowViewModel(TestProfile);
+            var windowB = new MainWindowViewModel(TestProfile);
+            BrowserTab pinnedA = OpenPinnedTab(windowA);
+            _ = OpenPinnedTab(windowB, pinnedA.Id);
+
+            _ = windowA.CloseTab(pinnedA, out _, force: true);
+            BrowserTab? restored = windowA.UndoCloseTab();
+
+            Assert.NotNull(restored);
+            Assert.True(restored.IsPinned);
+            Assert.Equal("https://pinned.com", restored.Url);
+            Assert.Equal(restored, windowA.ActiveGroup!.ActiveTab);
+            Assert.Same(restored, windowA.ActiveGroup.Model.Tabs[0]);
+            BrowserTab copyB = windowB.ActiveGroup!.Model.Tabs[0];
+            Assert.True(copyB.IsPinned);
+            Assert.Equal(restored.Id, copyB.Id);
+            Assert.Equal("https://pinned.com", copyB.Url);
+        }
+
+        [Fact]
+        public void UndoCloseTab_RestoresPinAndRegularTabNewestFirst()
+        {
+            var vm = new MainWindowViewModel(TestProfile);
+            BrowserTab pinned = OpenPinnedTab(vm);
+            BrowserTab? regular = vm.CreateNewTab("https://regular.com", "Regular");
+            Assert.NotNull(regular);
+
+            _ = vm.CloseTab(pinned, out _, force: true);
+            _ = vm.CloseTab(regular);
+
+            BrowserTab? first = vm.UndoCloseTab();
+            BrowserTab? second = vm.UndoCloseTab();
+
+            Assert.NotNull(first);
+            Assert.Equal("https://regular.com", first.Url);
+            Assert.False(first.IsPinned);
+            Assert.NotNull(second);
+            Assert.Equal("https://pinned.com", second.Url);
+            Assert.True(second.IsPinned);
+        }
+
+        [Fact]
+        public void UndoCloseTab_PinClosedLast_ComesBackFirst()
+        {
+            var vm = new MainWindowViewModel(TestProfile);
+            BrowserTab pinned = OpenPinnedTab(vm);
+            BrowserTab? regular = vm.CreateNewTab("https://regular.com", "Regular");
+            Assert.NotNull(regular);
+
+            _ = vm.CloseTab(regular);
+            _ = vm.CloseTab(pinned, out _, force: true);
+
+            BrowserTab? first = vm.UndoCloseTab();
+            BrowserTab? second = vm.UndoCloseTab();
+
+            Assert.NotNull(first);
+            Assert.True(first.IsPinned);
+            Assert.NotNull(second);
+            Assert.Equal("https://regular.com", second.Url);
+        }
+
+        [Fact]
         public void ForceClosePinnedTab_FailedDelete_KeepsEveryCopy()
         {
             OrionBackend.FailDeleteTabs.Value = true;

@@ -54,6 +54,46 @@ namespace Orion
         private static event Action<long, long>? SharedPinnedTabDeleted;
 
         /// <summary>
+        /// Notifies open windows (profile ID, restored pin) when undo brings
+        /// back a pinned tab that Close Pinned Tab deleted.
+        /// </summary>
+        private static event Action<long, RestoredPin>? SharedPinnedTabRestored;
+
+        /// <summary>A pin deleted by Close Pinned Tab, kept so undo can restore it.</summary>
+        private sealed record ClosedPin(string Title, string Url, int Index, long Order);
+
+        /// <summary>A pin brought back by undo: its new saved ID and its place among the pins.</summary>
+        private sealed record RestoredPin(long Id, string Title, string Url, int Index);
+
+        /// <summary>
+        /// Pins deleted by Close Pinned Tab, newest last, per profile. Pins are
+        /// shared by every window of a profile, so any of them can undo one.
+        /// Kept for this run only: after a relaunch Recently Closed still
+        /// reopens the page, as a regular tab.
+        /// </summary>
+        private static readonly Dictionary<long, List<ClosedPin>> _closedPinsByProfile = [];
+
+        /// <summary>
+        /// Close order of the undo steps this run recorded, per tab group
+        /// (undo and redo side), so undo can tell whether a closed pin or the
+        /// group's last regular close came last. Steps saved by an earlier run
+        /// have no entry and count as older than any closed pin.
+        /// </summary>
+        private static readonly Dictionary<long, List<long>> _undoStepOrder = [];
+        private static readonly Dictionary<long, List<long>> _redoStepOrder = [];
+        private static long _closeOrder;
+
+        private static List<long> StepOrder(Dictionary<long, List<long>> map, long groupId)
+        {
+            if (!map.TryGetValue(groupId, out List<long>? list))
+            {
+                list = [];
+                map[groupId] = list;
+            }
+            return list;
+        }
+
+        /// <summary>
         /// Notifies open windows (sender, profile ID, tab) that a tab was reset
         /// to the Start Page by a preserve-tree close.
         /// </summary>
@@ -97,6 +137,10 @@ namespace Orion
         {
             _sharedSavedGroupsByProfile.Clear();
             SharedPinnedTabDeleted = null;
+            SharedPinnedTabRestored = null;
+            _closedPinsByProfile.Clear();
+            _undoStepOrder.Clear();
+            _redoStepOrder.Clear();
             SharedTabResetToStartPage = null;
             BrowserTab.ResetUnpinnedSubscribers();
         }
@@ -280,6 +324,7 @@ namespace Orion
                 // React when other windows add/remove shared saved groups or delete shared pins.
                 SharedSavedGroupsForProfile.CollectionChanged += OnSharedSavedGroupsChanged;
                 SharedPinnedTabDeleted += OnSharedPinnedTabDeleted;
+                SharedPinnedTabRestored += OnSharedPinnedTabRestored;
                 SharedTabResetToStartPage += OnSharedTabResetToStartPage;
                 BrowserTab.Unpinned += OnTabUnpinned;
             }
@@ -1186,6 +1231,7 @@ namespace Orion
             // windows only once the core confirms: if the delete fails the
             // pin is still saved, so every copy, this one included, stays.
             bool deleteSharedPin = tab.IsPinned && force && tab.Id != 0;
+            int pinIndex = deleteSharedPin ? group.Tabs.Where(t => t.IsPinned).ToList().IndexOf(tab) : -1;
             if (deleteSharedPin && !OrionBackend.DeleteTabsAndWait([tab.Id]))
             {
                 LogError($"Close Pinned Tab: deleting pinned tab {tab.Id} failed; the tab stays pinned");
@@ -1207,16 +1253,31 @@ namespace Orion
 
             if (deleteSharedPin)
             {
+                // The core's undo steps can't recreate a pin, so the pin is
+                // kept here and undo restores it (RestoreClosedPin).
+                if (!IsPrivate)
+                {
+                    if (!_closedPinsByProfile.TryGetValue(_profileId, out List<ClosedPin>? pins))
+                    {
+                        pins = [];
+                        _closedPinsByProfile[_profileId] = pins;
+                    }
+                    pins.Add(new ClosedPin(tab.Title, tab.Url,
+                        pinIndex < 0 ? int.MaxValue : pinIndex, ++_closeOrder));
+                }
                 SharedPinnedTabDeleted?.Invoke(_profileId, tab.Id);
             }
             else if (tab.Id != 0 && !tab.IsPinned)
             {
                 OrionBackend.CreateUndoRedoTabStep(group.Id, [tab.Id]);
                 OrionBackend.DeleteTabs([tab.Id]);
+                StepOrder(_undoStepOrder, group.Id).Add(++_closeOrder);
+                StepOrder(_redoStepOrder, group.Id).Clear();
             }
 
-            // An explicit Close Pinned Tab deletes the pin for good, so it is
-            // recorded too: Recently Closed can then reopen its page.
+            // An explicit Close Pinned Tab deletes the saved pin, so it is
+            // recorded too: Recently Closed can then reopen its page, even
+            // after a relaunch, when undo no longer can.
             if (!IsPrivate && (!tab.IsPinned || deleteSharedPin)
                 && !string.IsNullOrEmpty(tab.Url) && tab.Url != "about:blank")
                 OrionBackend.CreateRecentlyClosedTab(_profileId, tab.Title, tab.Url);
@@ -1401,6 +1462,17 @@ namespace Orion
 
             TabGroup group = ActiveGroup.Model;
             (bool undoAvailable, _) = OrionBackend.IsUndoRedoTabStepAvailable(group.Id);
+
+            // A closed pin comes back first if it was closed after the
+            // group's last regular close.
+            List<long> undoOrder = StepOrder(_undoStepOrder, group.Id);
+            long lastRegularClose = undoAvailable && undoOrder.Count > 0 ? undoOrder[^1] : 0;
+            if (_closedPinsByProfile.TryGetValue(_profileId, out List<ClosedPin>? pins)
+                && pins.Count > 0 && pins[^1].Order > lastRegularClose)
+            {
+                return RestoreClosedPin(pins);
+            }
+
             if (!undoAvailable)
                 return ReopenClosedTab();
 
@@ -1408,6 +1480,11 @@ namespace Orion
                 .Select(t => t.Id).Where(id => id != 0)];
 
             OrionBackend.ChangeUndoRedoTabStep(group.Id, isUndo: true);
+            if (undoOrder.Count > 0)
+            {
+                StepOrder(_redoStepOrder, group.Id).Add(undoOrder[^1]);
+                undoOrder.RemoveAt(undoOrder.Count - 1);
+            }
 
             List<OrionBackend.PersistedTab> dbTabs = OrionBackend.GetTabs(group.Id);
             BrowserTab? restored = null;
@@ -1452,6 +1529,96 @@ namespace Orion
         }
 
         /// <summary>
+        /// Restores the newest pin Close Pinned Tab deleted: saves it as a pin
+        /// again (the same way Pin Tab does), puts it back at its old place in
+        /// every window and selects it here.
+        /// </summary>
+        private BrowserTab? RestoreClosedPin(List<ClosedPin> pins)
+        {
+            if (ActiveGroup == null)
+                return null;
+
+            ClosedPin pin = pins[^1];
+            // Taken off even if saving fails, so a broken entry can't block
+            // undo for good; Recently Closed still has the page.
+            pins.RemoveAt(pins.Count - 1);
+
+            TabGroup group = ActiveGroup.Model;
+            long id = OrionBackend.CreateTab(group.Id, pin.Url, pin.Title, isPinned: false);
+            if (id == 0)
+            {
+                LogError("Undo Close Pinned Tab: saving the tab failed; it was not restored");
+                return null;
+            }
+            if (!OrionBackend.UpdateTabPinned(id, group.Id, true))
+            {
+                LogError($"Undo Close Pinned Tab: pinning tab {id} failed; it was not restored");
+                OrionBackend.DeleteTabs([id]);
+                return null;
+            }
+
+            // Undo already reopened the page, so Recently Closed must not
+            // offer it a second time.
+            OrionBackend.RecentlyClosedTab? entry = OrionBackend.GetRecentlyClosedTabs(_profileId)
+                .FirstOrDefault(e => e.Uri == pin.Url && e.Name == pin.Title);
+            if (entry != null)
+                OrionBackend.DeleteRecentlyClosedTabs([entry.Id]);
+
+            SharedPinnedTabRestored?.Invoke(_profileId, new RestoredPin(id, pin.Title, pin.Url, pin.Index));
+
+            BrowserTab? restored = group.Tabs.FirstOrDefault(t => t.IsPinned && t.Id == id);
+            if (restored == null)
+                return null;
+
+            // Keep the saved order in step with the restored place, so the
+            // pin also comes back there on the next launch.
+            long pinnedWindowId = OrionBackend.GetSharedPinnedTabsWindowId(_profileId);
+            List<BrowserTab> pinned = [.. group.Tabs.Where(t => t.IsPinned)];
+            int at = pinned.IndexOf(restored);
+            long nextPinId = at >= 0 && at + 1 < pinned.Count ? pinned[at + 1].Id : 0;
+            if (pinnedWindowId != 0 && nextPinId != 0)
+                OrionBackend.MoveTab(id, pinnedWindowId, 0, nextPinId, false);
+
+            ActiveGroup.ActiveTab = restored;
+            return restored;
+        }
+
+        /// <summary>
+        /// Undo restored a pin (in this or another window): add a copy of it
+        /// to each of this window's groups, at the place it was closed from.
+        /// A saved group's model is shared by every window, so it may already
+        /// hold the copy another window added.
+        /// </summary>
+        private void OnSharedPinnedTabRestored(long profileId, RestoredPin pin)
+        {
+            if (profileId != _profileId)
+                return;
+
+            foreach (TabGroupViewModel groupVm in TabGroups)
+            {
+                TabGroup group = groupVm.Model;
+                if (group.Tabs.Any(t => t.IsPinned && t.Id == pin.Id))
+                    continue;
+
+                // Pinned tabs lead the group; IsPinned is set before GroupId
+                // so the copy doesn't save the pin a second time.
+                var tab = new BrowserTab
+                {
+                    Id = pin.Id,
+                    Title = pin.Title,
+                    Url = pin.Url,
+                    IsPinned = true,
+                    GroupId = group.Id,
+                    IsHibernated = true,
+                };
+                int pinnedCount = group.Tabs.TakeWhile(t => t.IsPinned).Count();
+                group.Tabs.Insert(Math.Min(pin.Index, pinnedCount), tab);
+                _ = LoadCachedFaviconAsync(tab);
+                group.NotifyTreeChanged();
+            }
+        }
+
+        /// <summary>
         /// Redoes the last undone tab close, removing the tab again.
         /// </summary>
         public void RedoCloseTab()
@@ -1468,6 +1635,12 @@ namespace Orion
                 .Select(t => t.Id).Where(id => id != 0)];
 
             OrionBackend.ChangeUndoRedoTabStep(group.Id, isUndo: false);
+            List<long> redoOrder = StepOrder(_redoStepOrder, group.Id);
+            if (redoOrder.Count > 0)
+            {
+                StepOrder(_undoStepOrder, group.Id).Add(redoOrder[^1]);
+                redoOrder.RemoveAt(redoOrder.Count - 1);
+            }
 
             HashSet<long> dbIds = [.. OrionBackend.GetTabs(group.Id).Select(t => t.Id)];
             BrowserTab[] toRemove = [.. group.FlattenedTabs
@@ -1805,6 +1978,9 @@ namespace Orion
             // Not ResetSharedState(): that also drops every other window's
             // pin subscriptions, which must survive this window's restore.
             _sharedSavedGroupsByProfile.Clear();
+            // The snapshot decides which pins exist now: a pin closed before
+            // the restore must not come back on top of it.
+            _ = _closedPinsByProfile.Remove(_profileId);
 
             var groups = OrionBackend.GetTabGroups(_profileId)
                 .Where(g => g.HasUiWindow).ToList();
@@ -1813,6 +1989,7 @@ namespace Orion
             LoadSavedTabGroups();
             SharedSavedGroupsForProfile.CollectionChanged += OnSharedSavedGroupsChanged;
             SharedPinnedTabDeleted += OnSharedPinnedTabDeleted;
+            SharedPinnedTabRestored += OnSharedPinnedTabRestored;
             SharedTabResetToStartPage += OnSharedTabResetToStartPage;
             BrowserTab.Unpinned += OnTabUnpinned;
         }
@@ -1820,6 +1997,7 @@ namespace Orion
         internal void DestroyAllWebViews()
         {
             SharedPinnedTabDeleted -= OnSharedPinnedTabDeleted;
+            SharedPinnedTabRestored -= OnSharedPinnedTabRestored;
             SharedTabResetToStartPage -= OnSharedTabResetToStartPage;
             BrowserTab.Unpinned -= OnTabUnpinned;
             foreach (BrowserTabViewModel vm in _tabViewModels.Values)
