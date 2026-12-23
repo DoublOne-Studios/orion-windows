@@ -1552,7 +1552,10 @@ namespace Orion
             if (!OrionBackend.UpdateTabPinned(id, group.Id, true))
             {
                 LogError($"Undo Close Pinned Tab: pinning tab {id} failed; it was not restored");
-                OrionBackend.DeleteTabs([id]);
+                // Take back the unpinned row, or it would reopen as a stray
+                // regular tab on the next launch.
+                if (!OrionBackend.DeleteTabsAndWait([id]))
+                    LogError($"Undo Close Pinned Tab: removing unpinned tab {id} failed");
                 return null;
             }
             pins.RemoveAt(pins.Count - 1);
