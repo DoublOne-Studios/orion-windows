@@ -24,6 +24,7 @@ namespace Orion
         NewWindow,
         NewPrivateWindow,
         ReopenClosedTab,
+        MarkTabDone,
         Settings,
         Downloads,
         History,

@@ -1,6 +1,7 @@
 using Microsoft.UI.Xaml.Input;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text;
 using Windows.System;
 
@@ -50,6 +51,8 @@ namespace Orion
         private string ShortcutText(string name)
         {
             ShortcutEntry entry = Shortcuts[name];
+            if (entry.Key == VirtualKey.None)
+                return "";
             var sb = new StringBuilder();
 
             if (entry.Modifiers.HasFlag(VirtualKeyModifiers.Control))
@@ -78,6 +81,7 @@ namespace Orion
             // Page-first: web apps commonly bind Ctrl+K to their own search.
             Shortcuts["CommandBar"] = new() { Key = VirtualKey.K, Modifiers = VirtualKeyModifiers.Control, DisplayName = "Command Bar", WorksInCommandPalette = true, Action = () => ShowCommandPalette(replaceCurrentTab: true) };
             Shortcuts["CloseTab"] = new() { Key = VirtualKey.W, Modifiers = VirtualKeyModifiers.Control, DisplayName = "Close Tab", IsReserved = true, Action = () => { BrowserTab? tab = ViewModel.ActiveTab; if (tab != null) CloseTab(tab); } };
+            Shortcuts["MarkTabDone"] = new() { Key = VirtualKey.D, Modifiers = VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift, DisplayName = "Mark Tab as Done", IsReserved = true, Action = () => { BrowserTab? tab = ViewModel.ActiveTab; if (tab != null) MarkTabDone(tab); } };
             Shortcuts["AddBookmark"] = new() { Key = VirtualKey.D, Modifiers = VirtualKeyModifiers.Control, DisplayName = "Add Bookmark", Action = () => _ = ShowAddBookmarkDialog() };
             Shortcuts["NewWindow"] = new() { Key = VirtualKey.N, Modifiers = VirtualKeyModifiers.Control, DisplayName = "New Window", IsReserved = true, Action = () => MainWindow.OpenForProfile(ViewModel.ActiveProfile) };
             Shortcuts["NewPrivateWindow"] = new() { Key = VirtualKey.N, Modifiers = VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift, DisplayName = "New Private Window", IsReserved = true, IsEnabled = () => OrionBackend.IsBlinkEngine, Action = () => _ = MainWindow.OpenPrivateForProfile(ViewModel.ActiveProfile) };
@@ -198,7 +202,18 @@ namespace Orion
             }
 
             EntityShortcuts.Changed += RebuildEntityAccelerators;
+            ViewModel.TabGroups.CollectionChanged += OnTabGroupsChangedForShortcuts;
             RebuildEntityAccelerators();
+        }
+
+        /// <summary>
+        /// A deleted group's shortcut frees its chord (e.g. Ctrl+Shift+D back
+        /// to Mark as Done): refresh so every window rebuilds its bindings.
+        /// </summary>
+        private void OnTabGroupsChangedForShortcuts(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
+        {
+            if (e.OldItems?.OfType<TabGroupViewModel>().Any(vm => !string.IsNullOrEmpty(vm.Model.KeyboardShortcut)) == true)
+                _ = DispatcherQueue.TryEnqueue(EntityShortcuts.Refresh);
         }
 
         // Chrome-focus accelerators for entity shortcuts (tab groups /
@@ -207,8 +222,42 @@ namespace Orion
         // changes; combos taken by built-in shortcuts are skipped (built-ins win).
         private readonly List<KeyboardAccelerator> _entityAccelerators = [];
 
+        private static readonly KeyCombo MarkTabDoneCombo =
+            new(VirtualKey.D, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift);
+
+        private void SyncMarkTabDoneBinding()
+        {
+            if (!Shortcuts.TryGetValue("MarkTabDone", out ShortcutEntry? entry))
+                return;
+
+            bool takenByEntity = EntityShortcuts.CandidateCombos(ViewModel).Contains(MarkTabDoneCombo);
+            bool wasDeferred = entry.Key == VirtualKey.None;
+
+            if (takenByEntity)
+            {
+                entry.Key = VirtualKey.None;
+                entry.Modifiers = VirtualKeyModifiers.None;
+                _ = ShortcutsByKeyCombo.Remove((MarkTabDoneCombo.Key, MarkTabDoneCombo.Modifiers));
+                entry.Accelerator?.IsEnabled = false;
+                EntityShortcuts.UnregisterBuiltin(MarkTabDoneCombo, entry.DisplayName);
+            }
+            else
+            {
+                entry.Key = MarkTabDoneCombo.Key;
+                entry.Modifiers = MarkTabDoneCombo.Modifiers;
+                ShortcutsByKeyCombo[(MarkTabDoneCombo.Key, MarkTabDoneCombo.Modifiers)] = entry;
+                entry.Accelerator?.IsEnabled = true;
+                EntityShortcuts.RegisterBuiltin(MarkTabDoneCombo, entry.DisplayName);
+            }
+
+            if (wasDeferred != takenByEntity && MenuButton.Flyout != null)
+                BuildMainMenu();
+        }
+
         internal void RebuildEntityAccelerators()
         {
+            SyncMarkTabDoneBinding();
+
             foreach (KeyboardAccelerator accel in _entityAccelerators)
                 _ = RootGrid.KeyboardAccelerators.Remove(accel);
             _entityAccelerators.Clear();

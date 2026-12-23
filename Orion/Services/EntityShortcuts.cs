@@ -26,6 +26,12 @@ namespace Orion
         public static void RegisterBuiltin(KeyCombo combo, string displayName) =>
             _builtinNames[combo] = displayName;
 
+        public static void UnregisterBuiltin(KeyCombo combo, string displayName)
+        {
+            if (_builtinNames.TryGetValue(combo, out string? existing) && existing == displayName)
+                _ = _builtinNames.Remove(combo);
+        }
+
         /// <summary>
         /// Display name of the built-in shortcut holding combo, or null.
         /// Recorders refuse such chords — a built-in always wins at dispatch,
