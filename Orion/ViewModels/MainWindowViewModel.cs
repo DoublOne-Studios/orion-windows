@@ -1489,6 +1489,10 @@ namespace Orion
 
             HashSet<long> existingIds = [.. group.FlattenedTabs
                 .Select(t => t.Id).Where(id => id != 0)];
+            // A row a failed pin restore left behind belongs to that pending
+            // pin: it must not come back here as a regular tab.
+            if (pins != null)
+                existingIds.UnionWith(pins.Where(p => p.PendingRowId != 0).Select(p => p.PendingRowId));
 
             OrionBackend.ChangeUndoRedoTabStep(group.Id, isUndo: true);
             if (undoOrder.Count > 0)
