@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text.Json;
+using System.Threading;
 using Windows.UI;
 
 namespace Orion
@@ -39,6 +40,30 @@ namespace Orion
             catch { return 0; }
         }
 
+        /// <summary>
+        /// Runs a file operation, retrying briefly when another program
+        /// (antivirus, the search indexer, a backup tool) holds the file:
+        /// on Windows they often open a file right after it is written.
+        /// A missing file is an answer, not a lock, so it is not retried.
+        /// </summary>
+        private static T WithFileRetry<T>(Func<T> operation)
+        {
+            const int attempts = 4;
+            for (int attempt = 1; ; attempt++)
+            {
+                try
+                {
+                    return operation();
+                }
+                catch (Exception ex) when (attempt < attempts
+                    && ex is (IOException or UnauthorizedAccessException)
+                        and not (FileNotFoundException or DirectoryNotFoundException))
+                {
+                    Thread.Sleep(25 * attempt);
+                }
+            }
+        }
+
         private static string StorePathForProfile(long profileId) =>
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                 "Orion", $"space_styles_{profileId}.json");
@@ -73,7 +98,7 @@ namespace Orion
                 // Read directly: File.Exists also answers false when access
                 // fails, which would make an unreadable file look missing.
                 string path = StorePathForProfile(profileId);
-                loaded = JsonSerializer.Deserialize<SpaceStyleStore>(File.ReadAllText(path));
+                loaded = JsonSerializer.Deserialize<SpaceStyleStore>(WithFileRetry(() => File.ReadAllText(path)));
             }
             catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
             {
@@ -83,9 +108,10 @@ namespace Orion
             {
                 // Corrupt file: nothing recoverable, start from defaults.
             }
-            catch (Exception)
+            catch (Exception ex)
             {
                 // Locked, access denied, I/O error: possibly transient.
+                OrionBackend.LogWarning($"SpaceColors: cannot read space styles for profile {profileId}: {ex.GetType().Name}: {ex.Message}");
                 store = new SpaceStyleStore();
                 return false;
             }
@@ -108,13 +134,16 @@ namespace Orion
                 if (!string.IsNullOrEmpty(dir))
                     _ = Directory.CreateDirectory(dir);
                 tempPath = Path.Combine(dir!, $"space_styles_{profileId}.{Environment.ProcessId}.{Guid.NewGuid():N}.tmp");
-                File.WriteAllText(tempPath, JsonSerializer.Serialize(store));
-                File.Move(tempPath, path, overwrite: true);
+                string json = JsonSerializer.Serialize(store);
+                string temp = tempPath;
+                _ = WithFileRetry(() => { File.WriteAllText(temp, json); return true; });
+                _ = WithFileRetry(() => { File.Move(temp, path, overwrite: true); return true; });
                 tempPath = null;
                 return true;
             }
-            catch
+            catch (Exception ex)
             {
+                OrionBackend.LogWarning($"SpaceColors: cannot save space styles for profile {profileId}: {ex.GetType().Name}: {ex.Message}");
                 if (tempPath != null)
                 {
                     try { File.Delete(tempPath); }
