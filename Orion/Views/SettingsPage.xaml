@@ -235,7 +235,11 @@
                                     <VisualStateGroup x:Name="CombinedStates">
                                         <VisualState x:Name="UncheckedNormal">
                                             <Storyboard>
-                                                <DoubleAnimation Storyboard.TargetName="KnobTransform" Storyboard.TargetProperty="TranslateX" To="0" Duration="0:0:0.15">
+                                                <DoubleAnimation
+                                                    Storyboard.TargetName="KnobTransform"
+                                                    Storyboard.TargetProperty="TranslateX"
+                                                    To="0"
+                                                    Duration="0:0:0.15">
                                                     <DoubleAnimation.EasingFunction>
                                                         <CubicEase EasingMode="EaseOut" />
                                                     </DoubleAnimation.EasingFunction>
@@ -244,15 +248,35 @@
                                         </VisualState>
                                         <VisualState x:Name="UncheckedPointerOver">
                                             <Storyboard>
-                                                <DoubleAnimation Storyboard.TargetName="KnobTransform" Storyboard.TargetProperty="TranslateX" To="0" Duration="0:0:0.15" />
-                                                <DoubleAnimation Storyboard.TargetName="KnobTransform" Storyboard.TargetProperty="ScaleX" To="1.12" Duration="0:0:0.1" />
-                                                <DoubleAnimation Storyboard.TargetName="KnobTransform" Storyboard.TargetProperty="ScaleY" To="1.12" Duration="0:0:0.1" />
+                                                <DoubleAnimation
+                                                    Storyboard.TargetName="KnobTransform"
+                                                    Storyboard.TargetProperty="TranslateX"
+                                                    To="0"
+                                                    Duration="0:0:0.15" />
+                                                <DoubleAnimation
+                                                    Storyboard.TargetName="KnobTransform"
+                                                    Storyboard.TargetProperty="ScaleX"
+                                                    To="1.12"
+                                                    Duration="0:0:0.1" />
+                                                <DoubleAnimation
+                                                    Storyboard.TargetName="KnobTransform"
+                                                    Storyboard.TargetProperty="ScaleY"
+                                                    To="1.12"
+                                                    Duration="0:0:0.1" />
                                             </Storyboard>
                                         </VisualState>
                                         <VisualState x:Name="UncheckedPressed">
                                             <Storyboard>
-                                                <DoubleAnimation Storyboard.TargetName="KnobTransform" Storyboard.TargetProperty="TranslateX" To="0" Duration="0:0:0.15" />
-                                                <DoubleAnimation Storyboard.TargetName="KnobTransform" Storyboard.TargetProperty="ScaleX" To="1.25" Duration="0:0:0.1" />
+                                                <DoubleAnimation
+                                                    Storyboard.TargetName="KnobTransform"
+                                                    Storyboard.TargetProperty="TranslateX"
+                                                    To="0"
+                                                    Duration="0:0:0.15" />
+                                                <DoubleAnimation
+                                                    Storyboard.TargetName="KnobTransform"
+                                                    Storyboard.TargetProperty="ScaleX"
+                                                    To="1.25"
+                                                    Duration="0:0:0.1" />
                                             </Storyboard>
                                         </VisualState>
                                         <VisualState x:Name="UncheckedDisabled">
@@ -263,7 +287,11 @@
                                         </VisualState>
                                         <VisualState x:Name="CheckedNormal">
                                             <Storyboard>
-                                                <DoubleAnimation Storyboard.TargetName="KnobTransform" Storyboard.TargetProperty="TranslateX" To="20" Duration="0:0:0.15">
+                                                <DoubleAnimation
+                                                    Storyboard.TargetName="KnobTransform"
+                                                    Storyboard.TargetProperty="TranslateX"
+                                                    To="20"
+                                                    Duration="0:0:0.15">
                                                     <DoubleAnimation.EasingFunction>
                                                         <CubicEase EasingMode="EaseOut" />
                                                     </DoubleAnimation.EasingFunction>
@@ -278,9 +306,21 @@
                                         </VisualState>
                                         <VisualState x:Name="CheckedPointerOver">
                                             <Storyboard>
-                                                <DoubleAnimation Storyboard.TargetName="KnobTransform" Storyboard.TargetProperty="TranslateX" To="20" Duration="0:0:0.15" />
-                                                <DoubleAnimation Storyboard.TargetName="KnobTransform" Storyboard.TargetProperty="ScaleX" To="1.12" Duration="0:0:0.1" />
-                                                <DoubleAnimation Storyboard.TargetName="KnobTransform" Storyboard.TargetProperty="ScaleY" To="1.12" Duration="0:0:0.1" />
+                                                <DoubleAnimation
+                                                    Storyboard.TargetName="KnobTransform"
+                                                    Storyboard.TargetProperty="TranslateX"
+                                                    To="20"
+                                                    Duration="0:0:0.15" />
+                                                <DoubleAnimation
+                                                    Storyboard.TargetName="KnobTransform"
+                                                    Storyboard.TargetProperty="ScaleX"
+                                                    To="1.12"
+                                                    Duration="0:0:0.1" />
+                                                <DoubleAnimation
+                                                    Storyboard.TargetName="KnobTransform"
+                                                    Storyboard.TargetProperty="ScaleY"
+                                                    To="1.12"
+                                                    Duration="0:0:0.1" />
                                             </Storyboard>
                                             <VisualState.Setters>
                                                 <Setter Target="StateText.Text" Value="On" />
@@ -291,8 +331,16 @@
                                         </VisualState>
                                         <VisualState x:Name="CheckedPressed">
                                             <Storyboard>
-                                                <DoubleAnimation Storyboard.TargetName="KnobTransform" Storyboard.TargetProperty="TranslateX" To="20" Duration="0:0:0.15" />
-                                                <DoubleAnimation Storyboard.TargetName="KnobTransform" Storyboard.TargetProperty="ScaleX" To="1.25" Duration="0:0:0.1" />
+                                                <DoubleAnimation
+                                                    Storyboard.TargetName="KnobTransform"
+                                                    Storyboard.TargetProperty="TranslateX"
+                                                    To="20"
+                                                    Duration="0:0:0.15" />
+                                                <DoubleAnimation
+                                                    Storyboard.TargetName="KnobTransform"
+                                                    Storyboard.TargetProperty="ScaleX"
+                                                    To="1.25"
+                                                    Duration="0:0:0.1" />
                                             </Storyboard>
                                             <VisualState.Setters>
                                                 <Setter Target="StateText.Text" Value="On" />
@@ -303,7 +351,11 @@
                                         </VisualState>
                                         <VisualState x:Name="CheckedDisabled">
                                             <Storyboard>
-                                                <DoubleAnimation Storyboard.TargetName="KnobTransform" Storyboard.TargetProperty="TranslateX" To="20" Duration="0:0:0" />
+                                                <DoubleAnimation
+                                                    Storyboard.TargetName="KnobTransform"
+                                                    Storyboard.TargetProperty="TranslateX"
+                                                    To="20"
+                                                    Duration="0:0:0" />
                                             </Storyboard>
                                             <VisualState.Setters>
                                                 <Setter Target="StateText.Text" Value="On" />
@@ -883,8 +935,8 @@
                                 <!--  1. Sidebar (VerticalTabLayoutRadio)  -->
                                 <RadioButton
                                     x:Name="VerticalTabLayoutRadio"
-                                    AutomationProperties.Name="Sidebar layout"
                                     Grid.Column="0"
+                                    AutomationProperties.Name="Sidebar layout"
                                     Checked="TabLayout_Changed"
                                     GroupName="TabLayout"
                                     Style="{StaticResource LayoutThumbRadioStyle}"
@@ -931,8 +983,8 @@
                                 <!--  2. Top tabs (StandardTabLayoutRadio)  -->
                                 <RadioButton
                                     x:Name="StandardTabLayoutRadio"
-                                    AutomationProperties.Name="Top tabs layout"
                                     Grid.Column="1"
+                                    AutomationProperties.Name="Top tabs layout"
                                     Checked="TabLayout_Changed"
                                     GroupName="TabLayout"
                                     Style="{StaticResource LayoutThumbRadioStyle}"
@@ -977,8 +1029,8 @@
                                 <!--  3. Compact rail (CompactTabLayoutRadio)  -->
                                 <RadioButton
                                     x:Name="CompactTabLayoutRadio"
-                                    AutomationProperties.Name="Compact rail layout"
                                     Grid.Column="2"
+                                    AutomationProperties.Name="Compact rail layout"
                                     Checked="TabLayout_Changed"
                                     GroupName="TabLayout"
                                     Style="{StaticResource LayoutThumbRadioStyle}"
@@ -1356,9 +1408,9 @@
                                     <StackPanel Orientation="Horizontal" Spacing="12">
                                         <ComboBox
                                             x:Name="MinimumFontSizeComboBox"
-                                            AutomationProperties.Name="Minimum font size"
                                             MinWidth="100"
                                             VerticalAlignment="Center"
+                                            AutomationProperties.Name="Minimum font size"
                                             CornerRadius="8"
                                             IsEnabled="False"
                                             SelectionChanged="MinimumFontSize_SelectionChanged" />
@@ -1829,9 +1881,7 @@
                             Grid.Row="1"
                             Padding="4"
                             Style="{StaticResource SettingsCardStyle}">
-                            <ListView
-                                x:Name="WebsiteSettingsListView"
-                                SelectionChanged="WebsiteSettingsListView_SelectionChanged">
+                            <ListView x:Name="WebsiteSettingsListView" SelectionChanged="WebsiteSettingsListView_SelectionChanged">
                                 <ListViewItem Content="Reader Mode" />
                                 <ListViewItem Content="Auto-Play" />
                                 <ListViewItem Content="Page Zoom" />
@@ -1992,7 +2042,48 @@
                     <StackPanel Style="{StaticResource SettingsColumnStyle}">
                         <TextBlock Style="{StaticResource SettingsPageTitleStyle}" Text="Extensions" />
 
-                        <Border Style="{StaticResource SettingsCardStyle}">
+                        <!--  Blink only: Chromium's own extension system (ChromeExtensions.cs)  -->
+                        <Border
+                            x:Name="ChromeExtensionsCard"
+                            Style="{StaticResource SettingsCardStyle}"
+                            Visibility="Collapsed">
+                            <StackPanel>
+                                <models:SettingsRow
+                                    Description="Run extensions from the Chrome Web Store. Experimental. Restart Orion to apply."
+                                    Glyph="&#xE596;"
+                                    Header="Chrome extensions">
+                                    <CheckBox
+                                        x:Name="ChromeExtensionsCheckBox"
+                                        Checked="ChromeExtensions_Changed"
+                                        Style="{StaticResource SwitchCheckBoxStyle}"
+                                        Unchecked="ChromeExtensions_Changed" />
+                                </models:SettingsRow>
+                                <Border Style="{StaticResource SettingsDividerStyle}" />
+                                <models:SettingsRow
+                                    x:Name="ChromeExtensionsStoreRow"
+                                    Description="Find extensions and add them to Orion"
+                                    Glyph="&#xE596;"
+                                    Header="Chrome Web Store">
+                                    <Button
+                                        Click="OpenChromeWebStore_Click"
+                                        Content="Open"
+                                        CornerRadius="8" />
+                                </models:SettingsRow>
+                                <Border Style="{StaticResource SettingsDividerStyle}" />
+                                <models:SettingsRow
+                                    x:Name="ChromeExtensionsManageRow"
+                                    Description="Turn extensions on or off, change their options, or remove them"
+                                    Glyph="&#xE596;"
+                                    Header="Manage extensions">
+                                    <Button
+                                        Click="ManageChromeExtensions_Click"
+                                        Content="Open"
+                                        CornerRadius="8" />
+                                </models:SettingsRow>
+                            </StackPanel>
+                        </Border>
+
+                        <Border x:Name="WebKitExtensionsCatalogCard" Style="{StaticResource SettingsCardStyle}">
                             <models:SettingsRow
                                 Description="Install curated WebExtensions compatible with Orion"
                                 Glyph="&#xE596;"
@@ -2004,8 +2095,14 @@
                             </models:SettingsRow>
                         </Border>
 
-                        <TextBlock Style="{StaticResource SettingsSectionHeaderStyle}" Text="Installed" />
-                        <Border Padding="12,8" Style="{StaticResource SettingsCardStyle}">
+                        <TextBlock
+                            x:Name="WebKitInstalledHeader"
+                            Style="{StaticResource SettingsSectionHeaderStyle}"
+                            Text="Installed" />
+                        <Border
+                            x:Name="WebKitInstalledCard"
+                            Padding="12,8"
+                            Style="{StaticResource SettingsCardStyle}">
                             <StackPanel Spacing="8">
                                 <TextBlock
                                     x:Name="NoExtensionsText"
@@ -2209,7 +2306,10 @@
                                     Text="Profile Settings" />
 
                                 <StackPanel Spacing="4">
-                                    <TextBlock FontSize="13" Foreground="{ThemeResource SettingsDescriptionBrush}" Text="Name" />
+                                    <TextBlock
+                                        FontSize="13"
+                                        Foreground="{ThemeResource SettingsDescriptionBrush}"
+                                        Text="Name" />
                                     <TextBox
                                         x:Name="ProfileNameTextBox"
                                         CornerRadius="8"
@@ -2217,7 +2317,10 @@
                                 </StackPanel>
 
                                 <StackPanel Spacing="4">
-                                    <TextBlock FontSize="13" Foreground="{ThemeResource SettingsDescriptionBrush}" Text="Browser Engine" />
+                                    <TextBlock
+                                        FontSize="13"
+                                        Foreground="{ThemeResource SettingsDescriptionBrush}"
+                                        Text="Browser Engine" />
                                     <ComboBox
                                         x:Name="BrowserEngineComboBox"
                                         SelectionChanged="BrowserEngine_SelectionChanged"
@@ -2233,7 +2336,10 @@
                                 </StackPanel>
 
                                 <StackPanel Spacing="4">
-                                    <TextBlock FontSize="13" Foreground="{ThemeResource SettingsDescriptionBrush}" Text="Icon" />
+                                    <TextBlock
+                                        FontSize="13"
+                                        Foreground="{ThemeResource SettingsDescriptionBrush}"
+                                        Text="Icon" />
                                     <StackPanel
                                         VerticalAlignment="Top"
                                         Orientation="Horizontal"
@@ -2285,7 +2391,10 @@
                                     Toggled="ShowBadgeInAppIcon_Toggled" />
 
                                 <StackPanel Spacing="4">
-                                    <TextBlock FontSize="13" Foreground="{ThemeResource SettingsDescriptionBrush}" Text="Keyboard Shortcut" />
+                                    <TextBlock
+                                        FontSize="13"
+                                        Foreground="{ThemeResource SettingsDescriptionBrush}"
+                                        Text="Keyboard Shortcut" />
                                     <models:ShortcutRecorderBox x:Name="KeyboardShortcutRecorder" HorizontalAlignment="Left" />
                                     <TextBlock
                                         x:Name="KeyboardShortcutError"

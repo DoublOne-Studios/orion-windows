@@ -13,6 +13,26 @@ namespace Orion
         {
             _isLoadingSettings = true;
 
+            // Under Blink the WebKit extension runtime has no engine side, so
+            // its catalog and installed list would only offer installs that
+            // silently do nothing. Blink gets Chromium's own system instead.
+            bool blink = OrionBackend.IsBlinkEngine;
+            ChromeExtensionsCard.Visibility = blink ? Visibility.Visible : Visibility.Collapsed;
+            Visibility webKitOnly = blink ? Visibility.Collapsed : Visibility.Visible;
+            WebKitExtensionsCatalogCard.Visibility = webKitOnly;
+            WebKitInstalledHeader.Visibility = webKitOnly;
+            WebKitInstalledCard.Visibility = webKitOnly;
+            if (blink)
+            {
+                ChromeExtensionsCheckBox.IsChecked = ChromeExtensions.IsEnabledInSettings(ProfileId);
+                // Both need this launch to run in Chrome style; until the
+                // restart the store can't install and the page doesn't exist.
+                ChromeExtensionsStoreRow.IsEnabled = ChromeExtensions.IsActive;
+                ChromeExtensionsManageRow.IsEnabled = ChromeExtensions.IsActive;
+                _isLoadingSettings = false;
+                return;
+            }
+
             _installedExtensions.Clear();
             List<ExtensionEntry> extensions = OrionBackend.GetInstalledExtensions(MainViewModel!.ActiveProfileId);
             foreach (ExtensionEntry ext in extensions)
@@ -43,6 +63,18 @@ namespace Orion
                 LoadExtensionsSettings();
             }
         }
+
+        private void ChromeExtensions_Changed(object _sender, RoutedEventArgs _e)
+        {
+            SaveBool(ChromeExtensions.SettingKey, ChromeExtensions.SettingRealm, ChromeExtensions.SettingKeyName,
+                ChromeExtensionsCheckBox.IsChecked == true, false);
+        }
+
+        private void OpenChromeWebStore_Click(object sender, RoutedEventArgs e) =>
+            _ = MainViewModel?.CreateNewTab(ChromeExtensions.WebStoreUrl);
+
+        private void ManageChromeExtensions_Click(object sender, RoutedEventArgs e) =>
+            _ = MainViewModel?.CreateNewTab(ChromeExtensions.ManageUrl);
 
         private void OpenPopularExtensions_Click(object sender, RoutedEventArgs e)
         {

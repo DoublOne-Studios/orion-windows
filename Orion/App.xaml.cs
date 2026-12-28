@@ -71,6 +71,7 @@ namespace Orion
                 OrionBackend.LogWarning($"Unknown browser engine '{requested}' — using '{DefaultBrowserEngine}'");
                 requested = DefaultBrowserEngine;
             }
+            ChromeExtensions.ApplyBeforeEngineLoad(profile.Id, requested);
             try
             {
                 OrionBackend.LoadBrowserEngine(requested);

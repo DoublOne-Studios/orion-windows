@@ -9,6 +9,25 @@ State as of 2026-07. When updating, re-verify the "current state" claims
 against the code -- especially section 5, which describes core-module
 implementation status that changes independently of this repo.
 
+**Blink is different (2026-12).** Everything below is the WebKit route: the
+core module's extension runtime driven through the WebKit plugin. Under Blink
+that runtime has no engine side. Instead, Blink can run Chromium's own
+extension system, which CEF provides only in Chrome-style browsers (Alloy style
+has none; CEF issues #3685, #3859). `Orion/Services/ChromeExtensions.cs` turns
+it on per profile from
+`settings::advanced::allow_installation_of_3rd_party_chrome_extensions`: it
+sets `ORION_CEF_CHROME_STYLE=1` before the plugin loads, and `cef.cpp`
+(`browserRuntimeStyle`) then creates every tab and popup browser Chrome-style.
+Chrome extensions only (no Firefox `.xpi`); chrome://extensions manages them,
+the Chrome Web Store installs them, and Chromium stores them in the CEF
+profile. In that mode the default user-agent setting leaves Chromium's own UA
+and client hints in place, because the Web Store refuses a browser that calls
+itself Safari. Settings > Extensions shows this card under Blink and hides the
+WebKit catalog. Still missing: toolbar icons and action popups (CEF has no API
+for them with native-parent browsers), and blocking Chrome's Windows-registry
+external extensions (`HKCU\Software\Google\Chrome\Extensions`), which
+Chromium lists, disabled.
+
 ## 1. Architecture in One Page
 
 Extension state lives in the profile database (`extensions` table). Per

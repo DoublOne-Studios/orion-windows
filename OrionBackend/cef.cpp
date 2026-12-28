@@ -45,13 +45,18 @@ static HANDLE g_cef_wakeup_event = nullptr;
 
 // ---------------------------------------------------------------------------
 // Chrome extensions (experimental). CEF runs Chrome extensions only in
-// Chrome-style browsers; Alloy style has no extension system. Until the
-// extension UI exists, both switches are opt-in through environment
-// variables so the route can be tried on a real build:
+// Chrome-style browsers; Alloy style has no extension system, so Chromium's
+// own (chrome://extensions, Web Store installs, content scripts) comes with
+// Chrome style. Two switches, read from the process environment:
 //  - ORION_CEF_CHROME_STYLE=1   creates tab and popup browsers in Chrome
-//                               style (toolbar-less children of the tab host)
+//                               style (toolbar-less children of the tab host).
+//                               The app sets it before loading this plugin
+//                               when the profile turns Chrome extensions on
+//                               (ChromeExtensions.cs); latched at the first
+//                               browser, so a change applies on relaunch.
 //  - ORION_CEF_LOAD_EXTENSION   ';'-separated unpacked extension folders,
-//                               passed to Chromium's --load-extension
+//                               passed to Chromium's --load-extension. A
+//                               developer switch; nothing in the app sets it.
 // ---------------------------------------------------------------------------
 
 static std::wstring readEnvVar(const wchar_t* name)
@@ -1159,6 +1164,11 @@ public:
         CefRefPtr<CefRequest>, bool, bool,
         const CefString&, bool&) override
     {
+        // In Chrome-extensions mode with no custom UA, pages see Chromium's
+        // own UA and client hints, which agree with each other: the Chrome
+        // Web Store reads them to decide whether it can install here.
+        if (browserRuntimeStyle() == CEF_RUNTIME_STYLE_CHROME && m_entry->customUserAgent.empty())
+            return nullptr;
         return new UserAgentRequestHandler(m_entry->customUserAgent);
     }
 
