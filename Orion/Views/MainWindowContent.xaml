@@ -508,10 +508,10 @@
                                         Margin="2,0,2,0"
                                         Padding="0"
                                         VerticalAlignment="Center"
+                                        AutomationProperties.Name="Site settings"
                                         Background="Transparent"
                                         BorderThickness="0"
                                         Click="AddressInlineIconButton_Click"
-                                        AutomationProperties.Name="Site settings"
                                         CornerRadius="6"
                                         ToolTipService.ToolTip="Site settings"
                                         Visibility="Collapsed">
@@ -566,9 +566,7 @@
                                                 x:Name="AddressPrimaryRun"
                                                 FontWeight="SemiBold"
                                                 Foreground="{ThemeResource OrionTextPrimaryBrush}" />
-                                            <Run
-                                                x:Name="AddressSecondaryRun"
-                                                Foreground="{ThemeResource OrionTextTertiaryBrush}" />
+                                            <Run x:Name="AddressSecondaryRun" Foreground="{ThemeResource OrionTextTertiaryBrush}" />
                                         </TextBlock>
                                     </Grid>
 
