@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        ref: [fix/space-style-save]
+        ref: [feat/shortcut-editor]
     runs-on: windows-2025-vs2026
     timeout-minutes: 240
     env:
