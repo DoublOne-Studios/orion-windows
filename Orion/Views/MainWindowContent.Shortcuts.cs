@@ -53,6 +53,12 @@ namespace Orion
             ShortcutEntry entry = Shortcuts[name];
             if (entry.Key == VirtualKey.None)
                 return "";
+            // A colliding stored override is left inactive: its chord runs
+            // another shortcut, so don't advertise it for this one.
+            if (entry.Action != null
+                && ShortcutsByKeyCombo.TryGetValue((entry.Key, entry.Modifiers), out ShortcutEntry? owner)
+                && owner != entry)
+                return "";
             var effective = new KeyCombo(entry.Key, entry.Modifiers);
             // KeyName spells the default key; a rebound key formats itself.
             BuiltinShortcutInfo? info = ShortcutOverrides.Registry.FirstOrDefault(i => i.Id == name);
@@ -236,7 +242,9 @@ namespace Orion
                 else
                     rebound.Add((entry, effective));
             }
-            foreach ((ShortcutEntry entry, KeyCombo combo) in rebound)
+            // Reserved rebound shortcuts claim before the others (the sort is
+            // stable), so two colliding overrides never leave a reserved one inactive.
+            foreach ((ShortcutEntry entry, KeyCombo combo) in rebound.OrderByDescending(r => r.Entry.IsReserved))
                 ClaimShortcutCombo(entry, combo);
         }
 

@@ -24,6 +24,10 @@ namespace Orion
         private static readonly List<BuiltinShortcutInfo> _registry = [];
         private static Dictionary<string, string>? _overrides;
         private static DateTime _loadedMtimeUtc;
+        // The store revision open windows were last told about (Changed).
+        // Kept apart from _loadedMtimeUtc: a lookup can reload the map before
+        // the watcher's callback runs, and that must not swallow the event.
+        private static DateTime _notifiedMtimeUtc;
         private static FileSystemWatcher? _watcher;
         private static Microsoft.UI.Dispatching.DispatcherQueue? _dispatcher;
         private static bool _externalCheckQueued;
@@ -117,8 +121,16 @@ namespace Orion
                 if (_overrides != null && currentMtime == _loadedMtimeUtc)
                     return _overrides;
 
-                DateTime mtime = DateTime.MinValue;
-                Dictionary<string, string> fresh = WithCrossProcessLock(() => ReadDiskMapUnlocked(out mtime));
+                // No lock: writers replace the file with one atomic rename, so
+                // a read sees the old map or the new one. Taking the lock here
+                // would stall the UI thread on every lookup while another
+                // process holds it. A read that loses a race fails and is
+                // retried on the next call.
+                Dictionary<string, string> fresh = ReadDiskMapUnlocked(out DateTime mtime);
+                // Windows bind from the first map they read, so that revision
+                // needs no Changed.
+                if (_overrides == null)
+                    _notifiedMtimeUtc = mtime;
                 _overrides = fresh;
                 _loadedMtimeUtc = mtime;
                 return _overrides;
@@ -191,9 +203,13 @@ namespace Orion
                 return;
             }
             // Our own writes record their mtime, so they don't re-notify.
-            if (_overrides != null && current == _loadedMtimeUtc)
+            if (current == _notifiedMtimeUtc)
                 return;
             _ = Load();
+            // A failed reload keeps the old revision, so a later change retries.
+            if (_loadedMtimeUtc != current)
+                return;
+            _notifiedMtimeUtc = current;
             Changed?.Invoke();
         }
 
@@ -256,6 +272,7 @@ namespace Orion
 
                 _overrides = map;
                 _loadedMtimeUtc = newMtime;
+                _notifiedMtimeUtc = newMtime;
                 return true;
             });
 
@@ -273,6 +290,7 @@ namespace Orion
                     return false;
                 _overrides = empty;
                 _loadedMtimeUtc = newMtime;
+                _notifiedMtimeUtc = newMtime;
                 return true;
             });
 
