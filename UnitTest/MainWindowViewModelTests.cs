@@ -1,6 +1,7 @@
 using Microsoft.UI.Xaml;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Windows.System;
 using Xunit;
 
@@ -801,6 +802,344 @@ namespace Orion
             _ = vm.CloseTab(tab);
 
             Assert.Equal(countBefore - 1, vm.ActiveGroup.Model.Tabs.Count);
+        }
+
+        /// <summary>
+        /// Opens a pinned tab in <paramref name="vm"/>; with <paramref name="sharedId"/>
+        /// it is another window's copy of that saved pin.
+        /// </summary>
+        private static BrowserTab OpenPinnedTab(MainWindowViewModel vm, long sharedId = 0)
+        {
+            BrowserTab? tab = vm.CreateNewTab("https://pinned.com", "Pinned");
+            Assert.NotNull(tab);
+            if (sharedId != 0)
+                tab.Id = sharedId;
+            tab.IsPinned = true;
+            return tab;
+        }
+
+        [Fact]
+        public void ResetTabToStartPage_ResetsPinnedCopiesInOtherWindows()
+        {
+            var windowA = new MainWindowViewModel(TestProfile);
+            var windowB = new MainWindowViewModel(TestProfile);
+            BrowserTab pinnedA = OpenPinnedTab(windowA);
+            BrowserTab pinnedB = OpenPinnedTab(windowB, pinnedA.Id);
+            BrowserTab? otherB = windowB.CreateNewTab("https://other.com", "Other");
+            Assert.NotNull(otherB);
+            List<BrowserTab> resetInB = [];
+            windowB.TabResetToStartPage += resetInB.Add;
+
+            Assert.True(windowA.ResetTabToStartPage(pinnedA));
+
+            Assert.Equal(BrowserTab.StartPageUrl, pinnedA.Url);
+            Assert.Equal(BrowserTab.StartPageUrl, pinnedB.Url);
+            Assert.Equal(pinnedA.Title, pinnedB.Title);
+            Assert.Equal([pinnedB], resetInB);
+            Assert.Equal("https://other.com", otherB.Url);
+            Assert.Contains(OrionBackend.GetTabs(windowA.ActiveGroup!.Model.Id),
+                t => t.Id == pinnedA.Id && t.Uri == BrowserTab.StartPageUrl && t.Name == pinnedA.Title);
+        }
+
+        [Fact]
+        public void ResetTabToStartPage_SaveFailure_LeavesTabsUnchanged()
+        {
+            var windowA = new MainWindowViewModel(TestProfile);
+            var windowB = new MainWindowViewModel(TestProfile);
+            BrowserTab pinnedA = OpenPinnedTab(windowA);
+            BrowserTab pinnedB = OpenPinnedTab(windowB, pinnedA.Id);
+            int resetInB = 0;
+            windowB.TabResetToStartPage += _ => resetInB++;
+
+            OrionBackend.FailUpdateTabUriAndName.Value = true;
+            bool reset;
+            try
+            {
+                reset = windowA.ResetTabToStartPage(pinnedA);
+            }
+            finally
+            {
+                OrionBackend.FailUpdateTabUriAndName.Value = false;
+            }
+
+            Assert.False(reset);
+            Assert.Equal("https://pinned.com", pinnedA.Url);
+            Assert.Equal("https://pinned.com", pinnedB.Url);
+            Assert.Equal(0, resetInB);
+        }
+
+        [Fact]
+        public void ResetTabToStartPage_PrivateWindowNotNotified()
+        {
+            var regular = new MainWindowViewModel(TestProfile);
+            var privateWindow = new MainWindowViewModel(TestProfile, isPrivate: true);
+            BrowserTab pinned = OpenPinnedTab(regular);
+            int resetInPrivate = 0;
+            privateWindow.TabResetToStartPage += _ => resetInPrivate++;
+
+            Assert.True(regular.ResetTabToStartPage(pinned));
+
+            Assert.Equal(0, resetInPrivate);
+        }
+
+        [Fact]
+        public void ForceClosePinnedTab_RemovesPeerCopiesAfterDelete()
+        {
+            var windowA = new MainWindowViewModel(TestProfile);
+            var windowB = new MainWindowViewModel(TestProfile);
+            BrowserTab pinnedA = OpenPinnedTab(windowA);
+            BrowserTab pinnedB = OpenPinnedTab(windowB, pinnedA.Id);
+
+            _ = windowA.CloseTab(pinnedA, out _, force: true);
+
+            Assert.DoesNotContain(pinnedA, windowA.ActiveGroup!.Model.FlattenedTabs);
+            Assert.DoesNotContain(pinnedB, windowB.ActiveGroup!.Model.FlattenedTabs);
+        }
+
+        [Fact]
+        public void ForceClosePinnedTab_InSharedSavedGroup_CleansUpPeerWindow()
+        {
+            var windowA = new MainWindowViewModel(TestProfile);
+            var windowB = new MainWindowViewModel(TestProfile);
+            TabGroupViewModel savedA = windowA.CreateTabGroup();
+            BrowserTab pinned = OpenPinnedTab(windowA);
+            Assert.Contains(pinned, savedA.Model.FlattenedTabs);
+
+            // Window B shows the same saved group (one shared model) with the
+            // pinned tab selected and its own native-view wrapper.
+            windowB.SelectTabGroup(savedA.Model);
+            TabGroupViewModel savedB = windowB.ActiveGroup!;
+            Assert.Same(savedA.Model, savedB.Model);
+            savedB.ActiveTab = pinned;
+            _ = windowB.GetOrCreateTabViewModel(pinned);
+
+            _ = windowA.CloseTab(pinned, out _, force: true);
+
+            Assert.DoesNotContain(pinned, savedB.Model.FlattenedTabs);
+            Assert.NotSame(pinned, savedB.ActiveTab);
+            Assert.Null(windowB.FindTabViewModel(pinned));
+        }
+
+        [Fact]
+        public void UndoCloseTab_AfterForceClosePinnedTab_RestoresPinInEveryWindow()
+        {
+            var windowA = new MainWindowViewModel(TestProfile);
+            var windowB = new MainWindowViewModel(TestProfile);
+            BrowserTab pinnedA = OpenPinnedTab(windowA);
+            _ = OpenPinnedTab(windowB, pinnedA.Id);
+
+            _ = windowA.CloseTab(pinnedA, out _, force: true);
+            BrowserTab? restored = windowA.UndoCloseTab();
+
+            Assert.NotNull(restored);
+            Assert.True(restored.IsPinned);
+            Assert.Equal("https://pinned.com", restored.Url);
+            Assert.Equal(restored, windowA.ActiveGroup!.ActiveTab);
+            Assert.Same(restored, windowA.ActiveGroup.Model.Tabs[0]);
+            BrowserTab copyB = windowB.ActiveGroup!.Model.Tabs[0];
+            Assert.True(copyB.IsPinned);
+            Assert.Equal(restored.Id, copyB.Id);
+            Assert.Equal("https://pinned.com", copyB.Url);
+        }
+
+        [Fact]
+        public void UndoCloseTab_RestoresPinAndRegularTabNewestFirst()
+        {
+            var vm = new MainWindowViewModel(TestProfile);
+            BrowserTab pinned = OpenPinnedTab(vm);
+            BrowserTab? regular = vm.CreateNewTab("https://regular.com", "Regular");
+            Assert.NotNull(regular);
+
+            _ = vm.CloseTab(pinned, out _, force: true);
+            _ = vm.CloseTab(regular);
+
+            BrowserTab? first = vm.UndoCloseTab();
+            BrowserTab? second = vm.UndoCloseTab();
+
+            Assert.NotNull(first);
+            Assert.Equal("https://regular.com", first.Url);
+            Assert.False(first.IsPinned);
+            Assert.NotNull(second);
+            Assert.Equal("https://pinned.com", second.Url);
+            Assert.True(second.IsPinned);
+        }
+
+        [Fact]
+        public void UndoCloseTab_PinClosedLast_ComesBackFirst()
+        {
+            var vm = new MainWindowViewModel(TestProfile);
+            BrowserTab pinned = OpenPinnedTab(vm);
+            BrowserTab? regular = vm.CreateNewTab("https://regular.com", "Regular");
+            Assert.NotNull(regular);
+
+            _ = vm.CloseTab(regular);
+            _ = vm.CloseTab(pinned, out _, force: true);
+
+            BrowserTab? first = vm.UndoCloseTab();
+            BrowserTab? second = vm.UndoCloseTab();
+
+            Assert.NotNull(first);
+            Assert.True(first.IsPinned);
+            Assert.NotNull(second);
+            Assert.Equal("https://regular.com", second.Url);
+        }
+
+        [Fact]
+        public void UndoCloseTab_RestoresPinAmongPinsBetweenRegularTabs()
+        {
+            var vm = new MainWindowViewModel(TestProfile);
+            BrowserTab? pinA = vm.CreateNewTab("https://a.com", "A");
+            BrowserTab? pinB = vm.CreateNewTab("https://b.com", "B");
+            Assert.NotNull(pinA);
+            Assert.NotNull(pinB);
+            pinA.IsPinned = true;
+            pinB.IsPinned = true;
+
+            _ = vm.CloseTab(pinB, out _, force: true);
+            BrowserTab? restored = vm.UndoCloseTab();
+
+            Assert.NotNull(restored);
+            List<BrowserTab> pinned = [.. vm.ActiveGroup!.Model.Tabs.Where(t => t.IsPinned)];
+            Assert.Equal(["https://a.com", "https://b.com"], pinned.Select(t => t.Url));
+        }
+
+        [Fact]
+        public void UndoCloseTab_FailedPinRestore_FallsBackToRegularUndoAndKeepsPin()
+        {
+            var vm = new MainWindowViewModel(TestProfile);
+            BrowserTab pinned = OpenPinnedTab(vm);
+            BrowserTab? regular = vm.CreateNewTab("https://regular.com", "Regular");
+            Assert.NotNull(regular);
+
+            _ = vm.CloseTab(regular);
+            _ = vm.CloseTab(pinned, out _, force: true);
+
+            BrowserTab? first;
+            OrionBackend.FailUpdateTabPinned.Value = true;
+            try
+            {
+                first = vm.UndoCloseTab();
+            }
+            finally
+            {
+                OrionBackend.FailUpdateTabPinned.Value = false;
+            }
+            BrowserTab? second = vm.UndoCloseTab();
+
+            Assert.NotNull(first);
+            Assert.Equal("https://regular.com", first.Url);
+            Assert.NotNull(second);
+            Assert.True(second.IsPinned);
+            Assert.Equal("https://pinned.com", second.Url);
+        }
+
+        [Fact]
+        public void UndoCloseTab_PendingPinRow_IsNotRestoredAsRegularTab()
+        {
+            var vm = new MainWindowViewModel(TestProfile);
+            BrowserTab pinned = OpenPinnedTab(vm);
+            BrowserTab? regular = vm.CreateNewTab("https://regular.com", "Regular");
+            Assert.NotNull(regular);
+
+            _ = vm.CloseTab(regular);
+            _ = vm.CloseTab(pinned, out _, force: true);
+
+            BrowserTab? first;
+            OrionBackend.FailUpdateTabPinned.Value = true;
+            OrionBackend.FailDeleteTabs.Value = true;
+            try
+            {
+                first = vm.UndoCloseTab();
+            }
+            finally
+            {
+                OrionBackend.FailUpdateTabPinned.Value = false;
+                OrionBackend.FailDeleteTabs.Value = false;
+            }
+
+            Assert.NotNull(first);
+            Assert.Equal("https://regular.com", first.Url);
+            Assert.DoesNotContain(vm.ActiveGroup!.Model.FlattenedTabs, t => t.Url == "https://pinned.com");
+
+            BrowserTab? second = vm.UndoCloseTab();
+            Assert.NotNull(second);
+            Assert.True(second.IsPinned);
+            Assert.Single(vm.ActiveGroup.Model.FlattenedTabs, t => t.Url == "https://pinned.com");
+        }
+
+        [Fact]
+        public void UndoCloseTab_FailedRegularUndo_StillRestoresItBeforeOlderPin()
+        {
+            var vm = new MainWindowViewModel(TestProfile);
+            BrowserTab pinned = OpenPinnedTab(vm);
+            BrowserTab? regular = vm.CreateNewTab("https://regular.com", "Regular");
+            Assert.NotNull(regular);
+
+            _ = vm.CloseTab(pinned, out _, force: true);
+            _ = vm.CloseTab(regular);
+
+            BrowserTab? failed;
+            OrionBackend.FailUndoRedoTabSteps.Value = true;
+            try
+            {
+                failed = vm.UndoCloseTab();
+            }
+            finally
+            {
+                OrionBackend.FailUndoRedoTabSteps.Value = false;
+            }
+            BrowserTab? first = vm.UndoCloseTab();
+            BrowserTab? second = vm.UndoCloseTab();
+
+            Assert.Null(failed);
+            Assert.NotNull(first);
+            Assert.Equal("https://regular.com", first.Url);
+            Assert.NotNull(second);
+            Assert.True(second.IsPinned);
+        }
+
+        [Fact]
+        public void CloseTab_UnsavedUndoStep_DoesNotHideOlderPin()
+        {
+            var vm = new MainWindowViewModel(TestProfile);
+            BrowserTab pinned = OpenPinnedTab(vm);
+            BrowserTab? older = vm.CreateNewTab("https://older.com", "Older");
+            BrowserTab? regular = vm.CreateNewTab("https://regular.com", "Regular");
+            Assert.NotNull(older);
+            Assert.NotNull(regular);
+
+            _ = vm.CloseTab(older);
+            _ = vm.CloseTab(pinned, out _, force: true);
+            OrionBackend.FailUndoRedoTabSteps.Value = true;
+            try
+            {
+                _ = vm.CloseTab(regular);
+            }
+            finally
+            {
+                OrionBackend.FailUndoRedoTabSteps.Value = false;
+            }
+
+            BrowserTab? restored = vm.UndoCloseTab();
+
+            Assert.NotNull(restored);
+            Assert.True(restored.IsPinned);
+            Assert.Equal("https://pinned.com", restored.Url);
+        }
+
+        [Fact]
+        public void ForceClosePinnedTab_FailedDelete_KeepsEveryCopy()
+        {
+            OrionBackend.FailDeleteTabs.Value = true;
+            var windowA = new MainWindowViewModel(TestProfile);
+            var windowB = new MainWindowViewModel(TestProfile);
+            BrowserTab pinnedA = OpenPinnedTab(windowA);
+            BrowserTab pinnedB = OpenPinnedTab(windowB, pinnedA.Id);
+
+            _ = windowA.CloseTab(pinnedA, out _, force: true);
+
+            Assert.Contains(pinnedA, windowA.ActiveGroup!.Model.FlattenedTabs);
+            Assert.Contains(pinnedB, windowB.ActiveGroup!.Model.FlattenedTabs);
         }
     }
 }

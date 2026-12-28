@@ -37,7 +37,7 @@ import sys
 from pathlib import Path
 
 PACK_ID = "one.doubl.orionbrowser"
-PACK_TITLE = "DoublOne Orion Browser"
+PACK_TITLE = "DoublOne Orion"
 PACK_AUTHORS = "DoublOne Studios"
 REPO_URL = "https://github.com/DoublOne-Studios/orion-windows"
 CHANNEL = "win"

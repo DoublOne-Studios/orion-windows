@@ -104,7 +104,34 @@ namespace Orion
         public static void MoveTab(long tabId, long targetWindowId, long parentTabId = 0,
             long afterTabId = 0, bool isNested = false)
         { }
-        public static void UpdateTabPinned(long tabId, long windowId, bool isPinned) { }
+        /// <summary>Makes UpdateTabPinned report a failed write.</summary>
+        public static readonly AsyncLocal<bool> FailUpdateTabPinned = new();
+
+        public static bool UpdateTabPinned(long tabId, long windowId, bool isPinned) => !FailUpdateTabPinned.Value;
+
+        /// <summary>Makes DeleteTabsAndWait report a failed delete (and keep the rows).</summary>
+        public static readonly AsyncLocal<bool> FailDeleteTabs = new();
+
+        public static bool DeleteTabsAndWait(long[] ids)
+        {
+            if (FailDeleteTabs.Value)
+                return false;
+            DeleteTabs(ids);
+            return ids.Length > 0;
+        }
+
+        /// <summary>Makes UpdateTabUriAndName report a failed write (and keep the row).</summary>
+        public static readonly AsyncLocal<bool> FailUpdateTabUriAndName = new();
+
+        public static bool UpdateTabUriAndName(long tabId, string uri, string name)
+        {
+            if (FailUpdateTabUriAndName.Value)
+                return false;
+            if (!_tabStore.TryGetValue(tabId, out PersistedTab? tab))
+                return false;
+            _tabStore[tabId] = tab with { Uri = uri, Name = name };
+            return true;
+        }
         public static void DeleteTabs(long[] ids)
         {
             foreach (long id in ids)
@@ -128,8 +155,14 @@ namespace Orion
 
         // ---- Undo/Redo Tabs ----
 
-        public static void CreateUndoRedoTabStep(long windowId, long[] tabIds)
+        /// <summary>Makes CreateUndoRedoTabStep and ChangeUndoRedoTabStep report a failed write (and change nothing).</summary>
+        public static readonly AsyncLocal<bool> FailUndoRedoTabSteps = new();
+
+        public static bool CreateUndoRedoTabStep(long windowId, long[] tabIds)
         {
+            if (FailUndoRedoTabSteps.Value || tabIds.Length == 0)
+                return false;
+
             List<PersistedTab> snapshots = [];
             foreach (long id in tabIds)
             {
@@ -143,10 +176,14 @@ namespace Orion
 
             _undoStack.Add((windowId, snapshots));
             _undoPosition = _undoStack.Count;
+            return true;
         }
 
-        public static void ChangeUndoRedoTabStep(long windowId, bool isUndo)
+        public static bool ChangeUndoRedoTabStep(long windowId, bool isUndo)
         {
+            if (FailUndoRedoTabSteps.Value)
+                return false;
+
             if (isUndo && _undoPosition > 0)
             {
                 _undoPosition--;
@@ -163,6 +200,11 @@ namespace Orion
                 }
                 _undoPosition++;
             }
+            else
+            {
+                return false;
+            }
+            return true;
         }
 
         public static (bool UndoAvailable, bool RedoAvailable) IsUndoRedoTabStepAvailable(long windowId)

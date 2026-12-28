@@ -29,6 +29,7 @@ namespace Orion
         private void InitializeTabTracking()
         {
             ViewModel.PropertyChanged += OnViewModelPropertyChanged;
+            ViewModel.TabResetToStartPage += OnTabResetToStartPage;
             UpdateCompactTabsColumn();
             UpdateVerticalTabStripSource();
 
@@ -185,7 +186,7 @@ namespace Orion
 
         /// <summary>
         /// Writes the current active tab's title to the parent Window's title bar.
-        /// Falls back to "DoublOne Orion Browser" when no active tab or no title yet.
+        /// Falls back to "DoublOne Orion" when no active tab or no title yet.
         /// </summary>
         private void UpdateWindowTitle()
         {
@@ -193,8 +194,8 @@ namespace Orion
                 return;
             string? title = ViewModel.ActiveTab?.Title;
             ParentWindow.Title = string.IsNullOrEmpty(title)
-                ? "DoublOne Orion Browser"
-                : $"{title} — DoublOne Orion Browser";
+                ? "DoublOne Orion"
+                : $"{title} — DoublOne Orion";
         }
 
         /// <summary>
@@ -319,22 +320,42 @@ namespace Orion
 
         /// <summary>
         /// Closes a tab. If the last tab was closed, closes the window.
+        /// Pinned tabs are locked against accidental close (Ctrl+W, close button,
+        /// middle-click) unless <paramref name="force"/> is true (explicit menu action).
         /// </summary>
-        private void CloseTab(BrowserTab tab)
+        private void CloseTab(BrowserTab tab) => CloseTab(tab, force: false);
+
+        private void CloseTab(BrowserTab tab, bool force)
         {
             _suppressTabStripSelection = true;
             try
             {
-                if (ViewModel.CloseTab(tab, out BrowserTab? navigateToStartPage))
+                if (ViewModel.CloseTab(tab, out BrowserTab? navigateToStartPage, force))
                     ParentWindow?.Close();
                 else if (navigateToStartPage != null)
-                    NavigateToUrl(BrowserTab.StartPageUrl);
+                    NavigateTabToStartPage(navigateToStartPage);
             }
             finally
             {
                 _suppressTabStripSelection = false;
             }
             SyncTabStripSelection();
+        }
+
+        private void NavigateTabToStartPage(BrowserTab target) => _ = ViewModel.ResetTabToStartPage(target);
+
+        /// <summary>
+        /// A tab of this window was reset to the Start Page, here or in another
+        /// window showing the same tab.
+        /// </summary>
+        private void OnTabResetToStartPage(BrowserTab tab)
+        {
+            // Park the native view on about:blank (selected or not): the old
+            // page, left loaded behind the Start Page, could otherwise report
+            // a new title or URL and overwrite the reset.
+            ViewModel.FindTabViewModel(tab)?.NativeWebView?.LoadUrl("about:blank");
+            if (tab == ViewModel.ActiveTab)
+                NavigateToUrl(BrowserTab.StartPageUrl);
         }
 
         private void VerticalTabClose_Click(object sender, RoutedEventArgs e)
@@ -432,8 +453,8 @@ namespace Orion
 
             flyout.Items.Add(new MenuFlyoutSeparator());
 
-            var close = new MenuFlyoutItem { Text = "Close Tab" };
-            close.Click += (s, e) => CloseTab(tab);
+            var close = new MenuFlyoutItem { Text = tab.IsPinned ? "Close Pinned Tab" : "Close Tab" };
+            close.Click += (s, e) => CloseTab(tab, force: true);
             flyout.Items.Add(close);
 
             BrowserTab[] allTabs = ViewModel.ActiveGroup?.Model.FlattenedTabs.ToArray() ?? [];

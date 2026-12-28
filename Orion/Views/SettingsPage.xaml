@@ -2084,7 +2084,7 @@
                                         <TextBlock
                                             FontSize="20"
                                             FontWeight="SemiBold"
-                                            Text="DoublOne Orion Browser" />
+                                            Text="DoublOne Orion" />
                                         <TextBlock
                                             x:Name="AboutVersionText"
                                             FontSize="13"
@@ -2094,7 +2094,7 @@
                                 <TextBlock
                                     FontSize="13.5"
                                     Foreground="{ThemeResource SettingsDescriptionBrush}"
-                                    Text="DoublOne Orion Browser for Windows is developed and maintained by DoublOne Studios." />
+                                    Text="DoublOne Orion for Windows is developed and maintained by DoublOne Studios." />
                                 <StackPanel Orientation="Horizontal" Spacing="12">
                                     <HyperlinkButton Content="Orion Website" NavigateUri="https://orionbrowser.com/" />
                                     <HyperlinkButton Content="DoublOne Announcement" NavigateUri="https://doubl.one/orion" />
