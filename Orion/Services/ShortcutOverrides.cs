@@ -31,6 +31,11 @@ namespace Orion
         private static FileSystemWatcher? _watcher;
         private static Microsoft.UI.Dispatching.DispatcherQueue? _dispatcher;
         private static bool _externalCheckQueued;
+        // Retries a watcher reload that failed (file still locked mid-replace,
+        // say): unlocking the file raises no further watcher event.
+        private static Microsoft.UI.Dispatching.DispatcherQueueTimer? _retryTimer;
+        private static int _retriesLeft;
+        private const int MaxReloadRetries = 5;
 
         public static IReadOnlyList<BuiltinShortcutInfo> Registry => _registry;
 
@@ -186,13 +191,20 @@ namespace Orion
             if (_externalCheckQueued || _dispatcher == null)
                 return;
             _externalCheckQueued = true;
-            if (!_dispatcher.TryEnqueue(ReloadIfChangedExternally))
+            if (!_dispatcher.TryEnqueue(OnExternalChange))
                 _externalCheckQueued = false;
+        }
+
+        private static void OnExternalChange()
+        {
+            _externalCheckQueued = false;
+            _retriesLeft = MaxReloadRetries;
+            _retryTimer?.Stop();
+            ReloadIfChangedExternally();
         }
 
         private static void ReloadIfChangedExternally()
         {
-            _externalCheckQueued = false;
             DateTime current;
             try
             {
@@ -200,17 +212,36 @@ namespace Orion
             }
             catch
             {
+                ScheduleReloadRetry();
                 return;
             }
             // Our own writes record their mtime, so they don't re-notify.
             if (current == _notifiedMtimeUtc)
                 return;
             _ = Load();
-            // A failed reload keeps the old revision, so a later change retries.
+            // A failed reload keeps the old revision; try again shortly.
             if (_loadedMtimeUtc != current)
+            {
+                ScheduleReloadRetry();
                 return;
+            }
             _notifiedMtimeUtc = current;
             Changed?.Invoke();
+        }
+
+        private static void ScheduleReloadRetry()
+        {
+            if (_retriesLeft <= 0 || _dispatcher == null)
+                return;
+            _retriesLeft--;
+            if (_retryTimer == null)
+            {
+                _retryTimer = _dispatcher.CreateTimer();
+                _retryTimer.Interval = TimeSpan.FromMilliseconds(500);
+                _retryTimer.IsRepeating = false;
+                _retryTimer.Tick += (_, _) => ReloadIfChangedExternally();
+            }
+            _retryTimer.Start();
         }
 
         public static KeyCombo GetEffective(string id, KeyCombo defaultCombo)
