@@ -136,8 +136,15 @@ namespace Orion
                 // needs no Changed.
                 if (_overrides == null)
                     _notifiedMtimeUtc = mtime;
+                bool unnotified = _overrides != null && mtime != _notifiedMtimeUtc;
                 _overrides = fresh;
                 _loadedMtimeUtc = mtime;
+                // A lookup picked up a revision the windows haven't heard
+                // about (the watcher's retries ran out first). Notify from the
+                // dispatcher: lookups run inside Settings row refreshes, and an
+                // inline Changed would re-enter them.
+                if (unnotified)
+                    _ = _dispatcher?.TryEnqueue(ReloadIfChangedExternally);
                 return _overrides;
             }
             catch
