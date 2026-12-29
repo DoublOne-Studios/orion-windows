@@ -1601,6 +1601,7 @@ namespace Orion
                     Title = t.Name,
                     Url = t.Uri.Length > 0 ? t.Uri : "about:blank",
                     IsPinned = t.IsPinned,
+                    IsCollapsed = t.IsCollapsed,
                     GroupId = group.Id,
                     IsHibernated = true,
                 };

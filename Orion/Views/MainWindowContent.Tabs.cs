@@ -440,7 +440,7 @@ namespace Orion
 
             BrowserTab[] allTabs = ViewModel.ActiveGroup?.Model.FlattenedTabs.ToArray() ?? [];
             BrowserTab[] listed = ViewModel.ActiveGroup is { } listedGroup
-                ? [.. DisplayedTabs(listedGroup.Model).Where(t => !IsOwnedFavorite(t))] : [];
+                ? [.. DisplayedTabs(listedGroup.Model).Where(t => !HasFavoriteTile(t))] : [];
             int tabIndex = Array.IndexOf(listed, tab);
 
             var closeOthers = new MenuFlyoutItem
