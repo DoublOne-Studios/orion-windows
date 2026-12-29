@@ -172,6 +172,22 @@ namespace Orion
                 w.Close();
         }
 
+        private static string? _restartArguments;
+
+        /// <summary>
+        /// Closes this profile's windows like <see cref="ExitAll"/> and starts
+        /// it again. Other profiles keep running. An update that is waiting
+        /// for this exit needs Orion closed, so then it stays closed.
+        /// </summary>
+        internal static void Restart()
+        {
+#if !PACKAGED
+            if (!AppUpdater.IsUpdateStaged)
+#endif
+                _restartArguments = $"--profile={OrionBackend.GetCurrentProfileId()}";
+            ExitAll();
+        }
+
         private void OnWindowClosed(object sender, WindowEventArgs e)
         {
             // X-closing the last window quits this profile's process, so it
@@ -256,6 +272,9 @@ namespace Orion
                 OrionBackend.ShutdownOrionCore();
                 // Drain the run loop so g_core_api is destroyed and SQLite is closed.
                 while (OrionBackend.TickOrionCore()) { }
+
+                if (_restartArguments != null && System.Environment.ProcessPath is string exe)
+                    _ = System.Diagnostics.Process.Start(exe, _restartArguments);
             }
         }
 

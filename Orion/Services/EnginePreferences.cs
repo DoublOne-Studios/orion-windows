@@ -1,3 +1,6 @@
+using Microsoft.UI.Dispatching;
+using System;
+
 namespace Orion
 {
     /// <summary>
@@ -29,6 +32,41 @@ namespace Orion
         private static OrionBackend.SettingChangedCallback? _sizeObserver;
         private static OrionBackend.SettingChangedCallback? _javaScriptObserver;
         private static OrionBackend.SettingChangedCallback? _popupObserver;
+        private static OrionBackend.SettingChangedCallback? _removeTrackersObserver;
+        private static OrionBackend.SettingChangedCallback? _thirdPartyCookiesObserver;
+        private static OrionBackend.SettingChangedCallback? _httpsUpgradeObserver;
+        private static OrionBackend.SettingChangedCallback? _deleteCookiesObserver;
+
+        internal const string BlockThirdPartyCookiesKey = "settings::privacy::block_third_party_cookies";
+
+        /// <summary>Cookie age limit meaning "until Orion quits".</summary>
+        internal const long CookiesUntilQuit = -1;
+
+        private static int _removeTrackersMode;
+        private static bool _blockThirdPartyCookies;
+        private static bool _httpsUpgrade;
+        private static long _cookieMaxAgeSeconds;
+        private static DispatcherQueueTimer? _cookieTimer;
+
+        /// <summary>The profile's cookie age limit in seconds; 0 = none, or <see cref="CookiesUntilQuit"/>.</summary>
+        internal static long CookieMaxAgeSeconds(long profileId) => CookieMaxAgeSeconds(OrionBackend.GetIntSetting(
+            profileId, "settings::privacy::delete_cookies_mode", "settings::privacy", "delete_cookies_mode", 9));
+
+        // orion::settings::DeleteCookiesMode
+        private static long CookieMaxAgeSeconds(int mode) => mode switch
+        {
+            1 => Days(1),
+            2 => Days(7),
+            3 => Days(14),
+            4 => Days(30),
+            5 => Days(90),
+            6 => Days(182),
+            7 => Days(365),
+            8 => CookiesUntilQuit,
+            _ => 0,
+        };
+
+        private static long Days(int days) => days * 24L * 60 * 60;
 
         internal static void Initialize(long profileId)
         {
@@ -105,7 +143,73 @@ namespace Orion
             };
             _ = OrionBackend.AddSettingObserver(
                 "settings::websites::popup_windows_default_setting_for_all_websites", _popupObserver);
+
+            InitializePrivacy(profileId);
         }
+
+        private static void InitializePrivacy(long profileId)
+        {
+            // Defaults as in the core's settings.h, except the cookie block,
+            // which is Orion's own setting.
+            _removeTrackersMode = OrionBackend.GetIntSetting(profileId,
+                "settings::privacy::remove_trackers_from_urls_mode", "settings::privacy",
+                "remove_trackers_from_urls_mode", 1);
+            _blockThirdPartyCookies = OrionBackend.GetBoolSetting(profileId,
+                BlockThirdPartyCookiesKey, "settings::privacy", "block_third_party_cookies", false);
+            _httpsUpgrade = OrionBackend.GetBoolSetting(profileId,
+                "settings::browsing::automatic_https_upgrade", "settings::browsing",
+                "automatic_https_upgrade", true);
+            _cookieMaxAgeSeconds = CookieMaxAgeSeconds(profileId);
+            ApplyPrivacy();
+
+            _removeTrackersObserver = (pid, _, newValue) =>
+            {
+                if (pid != _profileId || !int.TryParse(newValue, out int mode)) return;
+                _removeTrackersMode = mode;
+                ApplyPrivacy();
+            };
+            _ = OrionBackend.AddSettingObserver(
+                "settings::privacy::remove_trackers_from_urls_mode", _removeTrackersObserver);
+
+            _thirdPartyCookiesObserver = (pid, _, newValue) =>
+            {
+                if (pid != _profileId) return;
+                _blockThirdPartyCookies = newValue == "1";
+                ApplyPrivacy();
+            };
+            _ = OrionBackend.AddSettingObserver(BlockThirdPartyCookiesKey, _thirdPartyCookiesObserver);
+
+            _httpsUpgradeObserver = (pid, _, newValue) =>
+            {
+                if (pid != _profileId) return;
+                _httpsUpgrade = newValue == "1";
+                ApplyPrivacy();
+            };
+            _ = OrionBackend.AddSettingObserver(
+                "settings::browsing::automatic_https_upgrade", _httpsUpgradeObserver);
+
+            _deleteCookiesObserver = (pid, _, newValue) =>
+            {
+                if (pid != _profileId || !int.TryParse(newValue, out int mode)) return;
+                _cookieMaxAgeSeconds = CookieMaxAgeSeconds(mode);
+                ApplyPrivacy();
+            };
+            _ = OrionBackend.AddSettingObserver(
+                "settings::privacy::delete_cookies_mode", _deleteCookiesObserver);
+
+            // Cookies reach the age limit while Orion runs, too.
+            _cookieTimer = DispatcherQueue.GetForCurrentThread().CreateTimer();
+            _cookieTimer.Interval = TimeSpan.FromHours(1);
+            _cookieTimer.Tick += (_, _) =>
+            {
+                if (_cookieMaxAgeSeconds > 0)
+                    ApplyPrivacy();
+            };
+            _cookieTimer.Start();
+        }
+
+        private static void ApplyPrivacy() => OrionBackend.SetPrivacyOptions(_removeTrackersMode,
+            (sbyte)(_blockThirdPartyCookies ? 1 : 0), (sbyte)(_httpsUpgrade ? 1 : 0), _cookieMaxAgeSeconds);
 
         private static void ApplyMinimumFontSize() =>
             OrionBackend.SetMinimumFontSize(_minimumFontSizeEnabled ? _minimumFontSize : 0);

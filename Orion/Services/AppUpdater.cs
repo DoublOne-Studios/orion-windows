@@ -41,6 +41,9 @@ namespace Orion
         private static bool _checking;
         private static VelopackAsset? _staged;
 
+        /// <summary>An update installs as soon as this process exits.</summary>
+        internal static bool IsUpdateStaged => _staged != null;
+
         public static void Initialize(DispatcherQueue dispatcherQueue, long profileId)
         {
             _profileId = profileId;

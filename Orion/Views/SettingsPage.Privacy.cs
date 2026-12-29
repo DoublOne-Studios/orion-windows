@@ -48,18 +48,8 @@ namespace Orion
             DisableHistoryCheckBox.IsChecked = OrionBackend.GetBoolSetting(ProfileId,
                 "settings::privacy::disable_history", "settings::privacy", "disable_history", false);
 
-            // settings::privacy::share_crash_reports — enum, default: after_asking_for_approval (1)
-            // after_asking_for_approval=1, always_without_asking=2, never=3
-            int shareCrash = OrionBackend.GetIntSetting(ProfileId,
-                "settings::privacy::share_crash_reports", "settings::privacy", "share_crash_reports", 1);
-            CrashReportsAskRadio.IsChecked = shareCrash == 1;
-            CrashReportsAlwaysRadio.IsChecked = shareCrash == 2;
-            CrashReportsNeverRadio.IsChecked = shareCrash == 3;
-
-            // settings::privacy::custom_user_agent — string, default: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)"
-            CustomUserAgentTextBox.Text = OrionBackend.GetStringSetting(ProfileId,
-                "settings::privacy::custom_user_agent", "settings::privacy", "custom_user_agent",
-                "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)");
+            BlockThirdPartyCookiesCheckBox.IsChecked = OrionBackend.GetBoolSetting(ProfileId,
+                EnginePreferences.BlockThirdPartyCookiesKey, "settings::privacy", "block_third_party_cookies", false);
 
             _isLoadingSettings = false;
         }
@@ -105,24 +95,10 @@ namespace Orion
                 "disable_history", DisableHistoryCheckBox.IsChecked == true, false);
         }
 
-        private void ShareCrashReports_Changed(object _sender, RoutedEventArgs _e)
+        private void BlockThirdPartyCookies_Changed(object _sender, RoutedEventArgs _e)
         {
-            // after_asking_for_approval=1, always_without_asking=2, never=3
-            int value;
-            if (CrashReportsAlwaysRadio?.IsChecked == true)
-                value = 2;
-            else if (CrashReportsNeverRadio?.IsChecked == true)
-                value = 3;
-            else
-                value = 1;
-            SaveInt("settings::privacy::share_crash_reports", "settings::privacy",
-                "share_crash_reports", value, 1);
-        }
-
-        private void CustomUserAgent_TextChanged(object _sender, TextChangedEventArgs _e)
-        {
-            SaveString("settings::privacy::custom_user_agent", "settings::privacy", "custom_user_agent",
-                CustomUserAgentTextBox.Text, "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)");
+            SaveBool(EnginePreferences.BlockThirdPartyCookiesKey, "settings::privacy",
+                "block_third_party_cookies", BlockThirdPartyCookiesCheckBox.IsChecked == true, false);
         }
     }
 }

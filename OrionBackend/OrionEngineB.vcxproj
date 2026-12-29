@@ -117,6 +117,7 @@
     <ClInclude Include="forwarding_engine.h" />
     <ClInclude Include="host_shim.h" />
     <ClInclude Include="pch.h" />
+    <ClInclude Include="url_trackers.h" />
     <ClInclude Include="utils.h" />
   </ItemGroup>
   <ItemGroup>

@@ -188,6 +188,7 @@ namespace Orion
                 .FirstOrDefault(a => a.StartsWith("--engine=", StringComparison.Ordinal))?["--engine=".Length..];
             if (!TryLoadBrowserEngine(currentProfile, engineArg))
                 return;
+            SiteDataCleanup.Run(currentProfile.Id);
 
             OrionBackend.SetupDownloadCallbacks();
             NotificationService.Initialize(DispatcherQueue.GetForCurrentThread(), currentProfile.Id);

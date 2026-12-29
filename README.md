@@ -155,7 +155,7 @@ Most features work on both engines. These are the differences.
 | Passwords | Password manager, save prompts, autofill, CSV import, encrypted with Windows DPAPI |
 | Web platform | Find in page, authentication prompts, popup blocking, context menus |
 | Appearance | Light, dark, system and High Contrast themes, bundled Phosphor icons, rounded page frame, layout picker (Sidebar / Top tabs / Compact rail), Settings search |
-| Privacy | Cookie and tracking-prevention settings, per-site permissions, profile data export and import |
+| Privacy | Third-party cookie blocking, automatic cookie deletion, tracker removal from links, HTTPS upgrades, Reset Orion, profile data export and import |
 | Updates | Installs made with the installer update in the background from GitHub Releases |
 
 <details>
@@ -238,15 +238,23 @@ Most features work on both engines. These are the differences.
 
 **Appearance and settings**
 - Light, dark and system-following appearance
-- Per-site settings (reader mode, JavaScript, downloads, user agent)
+- Defaults for all websites (pop-ups, camera, microphone, screen sharing,
+  JavaScript, user agent)
 - Settings categories: General, Appearance, Browsing, Tabs, Search, Privacy,
   Passwords, Websites, Extensions, Profiles, Shortcuts, Sync, Advanced
 - Customizable toolbar
 - Keyboard shortcut editor (record, conflict check, reset)
 
 **Privacy and data**
-- Cookie and tracking-prevention settings
-- Per-site permission controls
+- Third-party cookies: always blocked in private windows, optional elsewhere
+  (Blink only)
+- Cookies deleted on quit or after a day, week or month (Blink only)
+- Tracking parameters removed from links, in private windows or everywhere
+  (Blink only)
+- HTTPS tried first, with a switch to turn it off (Blink only)
+- Camera, microphone and screen-share choices remembered per site
+- Reset Orion: deletes the history, bookmarks, cookies, cache, passwords,
+  settings and other data you pick, for the current profile
 - Profile data export and import (folder-based)
 
 **Updates**
@@ -267,11 +275,12 @@ missing or only stubbed today. Many appear in the menu bar as disabled items.
 | Page tools | Printing on WebKit; spell-check; translation; screenshots; picture-in-picture control; reader view; installing sites as apps; notes, page tweaks, QR codes, page summaries |
 | Import and export | Bookmark export and HTML import; password export to CSV (import works); "Export as PDF" |
 | Address bar | Search suggestions and autocomplete (settings exist, the address bar does not fetch suggestions) |
+| Privacy | Built-in content blocker; per-site cookie, tracking and JavaScript controls; a list of saved site permissions |
 | Permissions | Geolocation prompts; camera, microphone and screen-share prompts on WebKit |
 | Tabs and windows | Mute tab, duplicate, suspend, move to new window, merge windows, close-window menu items, Low Power Mode |
 | Sync | Cross-device cloud sync (local folder export and import works) |
 | Developer tools | WebDriver and WebDriver BiDi automation (design document only); standalone console, network and storage panels, inspect element, responsive design mode |
-| Other | Reset Orion; app-styled JavaScript dialogs and the leave-site prompt on Blink; manual update check and update notifications; profile create and delete from the menu; dictation and macOS-style text services |
+| Other | App-styled JavaScript dialogs and the leave-site prompt on Blink; manual update check and update notifications; profile create and delete from the menu; dictation and macOS-style text services |
 
 ### Web extension limitations
 

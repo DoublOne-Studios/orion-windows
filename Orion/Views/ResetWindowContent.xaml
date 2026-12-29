@@ -40,96 +40,98 @@
                     <TextBlock
                         FontSize="16"
                         FontWeight="SemiBold"
-                        Text="Are you sure you want to reset Orion?"
+                        Text="What do you want to reset?"
                         TextWrapping="Wrap" />
                     <TextBlock
                         Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                        Text="Select the items you want to reset, then click Reset. You cannot undo this operation."
+                        Text="Only this profile is affected. Deleted items can't be brought back."
                         TextWrapping="Wrap" />
                 </StackPanel>
 
                 <!--  Browsing data  -->
-                <StackPanel Spacing="4">
+                <StackPanel x:Name="BrowsingDataPanel" Spacing="4">
                     <TextBlock FontWeight="SemiBold" Text="Browsing data" />
                     <CheckBox
                         x:Name="ClearHistoryCheck"
-                        Content="Clear history"
-                        IsChecked="True" />
+                        Checked="Item_Changed"
+                        Content="History and recently closed tabs"
+                        Unchecked="Item_Changed" />
                     <CheckBox
                         x:Name="RemoveBookmarksCheck"
-                        Content="Remove all bookmarks"
-                        IsChecked="True" />
+                        Checked="Item_Changed"
+                        Content="Bookmarks and favourites"
+                        Unchecked="Item_Changed" />
                     <CheckBox
                         x:Name="RemoveReadingListCheck"
-                        Content="Remove the reading list"
-                        IsChecked="True" />
+                        Checked="Item_Changed"
+                        Content="Reading list"
+                        Unchecked="Item_Changed" />
                     <CheckBox
                         x:Name="RemoveSnapshotsCheck"
-                        Content="Remove all snapshots"
-                        IsChecked="True" />
+                        Checked="Item_Changed"
+                        Content="Saved session snapshot"
+                        Unchecked="Item_Changed" />
                     <CheckBox
                         x:Name="RemoveDownloadsCheck"
-                        Content="Remove all downloads"
-                        IsChecked="True" />
+                        Checked="Item_Changed"
+                        Content="Downloads list (the files stay)"
+                        Unchecked="Item_Changed" />
 
-                    <StackPanel
+                    <ComboBox
+                        x:Name="AgeCombo"
+                        MinWidth="180"
                         Margin="0,8,0,0"
-                        Orientation="Horizontal"
-                        Spacing="8">
-                        <TextBlock VerticalAlignment="Center" Text="Older than:" />
-                        <ComboBox
-                            x:Name="OlderThanCombo"
-                            MinWidth="140"
-                            SelectedIndex="2">
-                            <ComboBoxItem Content="One Day" />
-                            <ComboBoxItem Content="One Week" />
-                            <ComboBoxItem Content="One Month" />
-                            <ComboBoxItem Content="One Year" />
-                            <ComboBoxItem Content="All Time" />
-                        </ComboBox>
-                    </StackPanel>
+                        Header="Delete"
+                        SelectedIndex="0">
+                        <ComboBoxItem Content="Everything" />
+                        <ComboBoxItem Content="Older than one day" />
+                        <ComboBoxItem Content="Older than one week" />
+                        <ComboBoxItem Content="Older than one month" />
+                        <ComboBoxItem Content="Older than one year" />
+                    </ComboBox>
                 </StackPanel>
 
-                <!--  Resources  -->
-                <StackPanel Spacing="4">
-                    <TextBlock FontWeight="SemiBold" Text="Resources" />
-                    <CheckBox
-                        x:Name="ResetSettingsCheck"
-                        Content="Reset all settings (Relaunch to Take Effect)"
-                        IsChecked="True" />
-                    <CheckBox
-                        x:Name="ResetWebsiteSettingsCheck"
-                        Content="Reset all website settings"
-                        IsChecked="True" />
+                <!--  Site data  -->
+                <StackPanel x:Name="SiteDataPanel" Spacing="4">
+                    <TextBlock FontWeight="SemiBold" Text="Site data" />
                     <CheckBox
                         x:Name="RemoveCookiesCheck"
-                        Content="Remove all cookies"
-                        IsChecked="True" />
+                        Checked="Item_Changed"
+                        Content="Cookies (signs you out of websites)"
+                        Unchecked="Item_Changed" />
                     <CheckBox
                         x:Name="EmptyCacheCheck"
-                        Content="Empty the browser cache"
-                        IsChecked="True" />
+                        Checked="Item_Changed"
+                        Content="Cached files"
+                        Unchecked="Item_Changed" />
                     <CheckBox
                         x:Name="EmptyStorageCheck"
-                        Content="Empty local storage and databases"
-                        IsChecked="True" />
+                        Checked="Item_Changed"
+                        Content="Local storage and databases"
+                        Unchecked="Item_Changed" />
+                </StackPanel>
+
+                <!--  This profile  -->
+                <StackPanel Spacing="4">
+                    <TextBlock FontWeight="SemiBold" Text="This profile" />
                     <CheckBox
                         x:Name="RemovePasswordsCheck"
-                        Content="Remove saved passwords"
-                        IsChecked="True" />
+                        Checked="Item_Changed"
+                        Content="Saved passwords"
+                        Unchecked="Item_Changed" />
                     <CheckBox
-                        x:Name="RemoveExtensionsCheck"
-                        Content="Remove all extensions"
-                        IsChecked="True" />
-                    <CheckBox
-                        x:Name="RemovePageTweaksCheck"
-                        Content="Remove all page tweaks"
-                        IsChecked="True" />
-                    <CheckBox
-                        x:Name="CloseWindowsCheck"
-                        Content="Close all windows"
-                        IsChecked="True" />
+                        x:Name="ResetSettingsCheck"
+                        Checked="Item_Changed"
+                        Content="Settings, including website permissions"
+                        Unchecked="Item_Changed" />
                 </StackPanel>
+
+                <TextBlock
+                    x:Name="RestartNote"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                    Text="Orion restarts to finish."
+                    TextWrapping="Wrap"
+                    Visibility="Collapsed" />
 
             </StackPanel>
         </ScrollViewer>
@@ -150,7 +152,8 @@
                     x:Name="ResetButton"
                     MinWidth="100"
                     Click="ResetButton_Click"
-                    Content="Reset" />
+                    Content="Reset"
+                    IsEnabled="False" />
             </StackPanel>
         </Grid>
     </Grid>

@@ -37,7 +37,7 @@ namespace Orion
             ((MenuFlyoutItem)orion.Items[^1]).Click += Settings_Click;
             orion.Items.Add(Disabled(new MenuFlyoutItem { Text = "Settings for This Website...", KeyboardAcceleratorTextOverride = "Ctrl+Alt+," }));
             orion.Items.Add(new MenuFlyoutSeparator());
-            orion.Items.Add(new MenuFlyoutItem { Text = "Reset Orion...", KeyboardAcceleratorTextOverride = "Shift+Ctrl+Backspace" });
+            orion.Items.Add(new MenuFlyoutItem { Text = "Reset Orion..." });
             ((MenuFlyoutItem)orion.Items[^1]).Click += (s, e) => ResetWindow.Show();
             var services = new MenuFlyoutSubItem { Text = "Services" };
             orion.Items.Add(services);

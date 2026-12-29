@@ -61,6 +61,22 @@ hidden internal profile (id 1) and the real profile carrying its **global
 registry id**. Registry ids therefore never collide with 1
 (`CommonDb::kMinProfileId = 2`).
 
+## Deleting data (Reset Orion, cookies)
+
+- `ResetProfileData` (exports.cpp) deletes what Orion keeps in `profile.db`:
+  history with recently closed tabs, bookmarks, reading list, snapshot,
+  downloads list, passwords, settings. The settings delete includes the
+  per-website rows; the core has no call that lists or deletes only those.
+- Cookies, cache, site storage and Chromium's own `History` files are plain
+  files the engine holds open. `Services/SiteDataCleanup.cs` notes the kinds in
+  `app_settings` (`settings::privacy::pending_site_data_reset_<id>`) and the
+  next launch deletes them (`clearBlinkSiteData` in utils.cpp) before the first
+  web view exists. What can't be deleted stays noted for the launch after. The
+  list of files is by name, so check it when CEF moves to a new major version.
+- "Automatically delete cookies" is enforced in `cef.cpp`: on quit through the
+  cookie manager after every page has closed (and again as files at the next
+  launch, for a crash), or by cookie age at startup and every hour.
+
 ## Common DB (orion.db)
 
 Owner: `OrionBackend/common_db.cpp` (raw sqlite3, UI thread, synchronous).

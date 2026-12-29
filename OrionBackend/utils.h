@@ -110,3 +110,16 @@ std::filesystem::path getProfileDataPath(int64_t profileId, EngineId engineId);
 // engine children exit after it; unlockWaitMs bounds a retry bridging that
 // final teardown.
 void deleteProfileData(int64_t profileId, uint32_t unlockWaitMs);
+
+// What clearBlinkSiteData deletes. Keep in sync with C# SiteData.
+namespace SiteDataKind {
+    constexpr uint32_t Cookies = 1 << 0;
+    constexpr uint32_t Cache   = 1 << 1;
+    constexpr uint32_t Storage = 1 << 2;  // local storage, databases, service workers
+    constexpr uint32_t History = 1 << 3;  // Chromium's own record, separate from Orion's
+}
+
+// Deletes parts of a profile's CEF user data dir and returns the kinds that
+// have files left. Only works while no engine runs on the dir; unlockWaitMs
+// bounds a retry while the previous process's children exit.
+uint32_t clearBlinkSiteData(int64_t profileId, uint32_t kinds, uint32_t unlockWaitMs);
