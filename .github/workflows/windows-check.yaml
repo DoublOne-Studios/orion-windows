@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        ref: [fix/debug-data-folder, fix/start-maximized]
+        ref: [fix/profile-provisioning, fix/debug-data-folder, fix/start-maximized]
     runs-on: windows-2025-vs2026
     timeout-minutes: 240
     env:
