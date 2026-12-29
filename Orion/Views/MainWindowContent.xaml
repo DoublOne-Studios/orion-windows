@@ -487,6 +487,7 @@
                                         Spacing="5" />
                                 </ScrollViewer>
                                 <Rectangle
+                                    x:Name="TopFavoritesDivider"
                                     Width="1"
                                     Height="18"
                                     Margin="8,0"
