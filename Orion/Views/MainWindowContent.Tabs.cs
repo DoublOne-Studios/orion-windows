@@ -327,9 +327,11 @@ namespace Orion
 
             string archivedTitle = tab.Title;
             string archivedUrl = tab.Url;
-            CloseTab(tab, force: false, onPreserveParent: _ =>
+            CloseTab(tab, force: false, onParentPreserved: () =>
             {
-                if (!string.IsNullOrEmpty(archivedUrl)
+                // As in a regular close: a private tab leaves no record.
+                if (!ViewModel.IsPrivate
+                    && !string.IsNullOrEmpty(archivedUrl)
                     && archivedUrl != "about:blank"
                     && !BrowserTab.IsStartPageUrl(archivedUrl))
                 {
@@ -345,17 +347,18 @@ namespace Orion
         /// </summary>
         private void CloseTab(BrowserTab tab) => CloseTab(tab, force: false);
 
-        private void CloseTab(BrowserTab tab, bool force, Action<BrowserTab>? onPreserveParent = null)
+        private void CloseTab(BrowserTab tab, bool force, Action? onParentPreserved = null)
         {
             _suppressTabStripSelection = true;
             try
             {
                 if (ViewModel.CloseTab(tab, out BrowserTab? navigateToStartPage, force))
                     ParentWindow?.Close();
-                else if (navigateToStartPage != null)
+                else if (navigateToStartPage != null && ViewModel.ResetTabToStartPage(navigateToStartPage))
                 {
-                    onPreserveParent?.Invoke(navigateToStartPage);
-                    NavigateTabToStartPage(navigateToStartPage);
+                    // Only once the reset is saved: if it failed, the page is
+                    // still open and must not show up as closed.
+                    onParentPreserved?.Invoke();
                 }
             }
             finally
@@ -364,8 +367,6 @@ namespace Orion
             }
             SyncTabStripSelection();
         }
-
-        private void NavigateTabToStartPage(BrowserTab target) => _ = ViewModel.ResetTabToStartPage(target);
 
         /// <summary>
         /// A tab of this window was reset to the Start Page, here or in another
