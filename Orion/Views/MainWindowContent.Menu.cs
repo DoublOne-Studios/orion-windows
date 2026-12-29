@@ -13,6 +13,27 @@ namespace Orion
     public sealed partial class MainWindowContent
     {
         /// <summary>
+        /// Asks first, then clears the profile's history, Chromium's own
+        /// included. Returns whether it was cleared.
+        /// </summary>
+        internal static async Task<bool> ConfirmAndClearHistoryAsync(FrameworkElement parent, long profileId)
+        {
+            bool confirmed = await PopupDialog.ShowConfirmAsync(
+                parent,
+                "Clear History",
+                "Are you sure you want to clear all browsing history? This cannot be undone.",
+                confirmButton: "Clear");
+            if (!confirmed)
+                return false;
+
+            OrionBackend.ClearHistory(profileId);
+            if (OrionBackend.IsBlinkEngine)
+                SiteDataCleanup.Schedule(profileId, SiteData.History);
+            HistoryChanged.Notify();
+            return true;
+        }
+
+        /// <summary>
         /// Builds the main hamburger menu flyout.
         /// </summary>
         private void BuildMainMenu()
@@ -323,20 +344,7 @@ namespace Orion
             ((MenuFlyoutItem)history.Items[^1]).Click += History_Click;
             var clearHistory = new MenuFlyoutItem { Text = "Clear History..." };
             clearHistory.Click += async (s, e) =>
-            {
-                bool confirmed = await PopupDialog.ShowConfirmAsync(
-                    this,
-                    "Clear History",
-                    "Are you sure you want to clear all browsing history? This cannot be undone.",
-                    confirmButton: "Clear");
-                if (confirmed)
-                {
-                    OrionBackend.ClearHistory(ViewModel.ActiveProfileId);
-                    if (OrionBackend.IsBlinkEngine)
-                        SiteDataCleanup.Schedule(ViewModel.ActiveProfileId, SiteData.History);
-                    HistoryChanged.Notify();
-                }
-            };
+                await ConfirmAndClearHistoryAsync(this, ViewModel.ActiveProfileId);
             history.Items.Add(clearHistory);
             history.Items.Add(new MenuFlyoutSeparator());
             var backItem = new MenuFlyoutItem { Text = "Back" };

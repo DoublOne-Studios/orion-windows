@@ -2469,6 +2469,16 @@ static void applyPreferencesToContext(CefRefPtr<CefRequestContext> context, bool
     httpsUpgrades->SetBool(g_privacy.httpsUpgrades != 0);
     setPref("https_upgrades.policy.upgrades_enabled", httpsUpgrades);
 
+    // Chromium's HTTPS-First balanced mode is on by default and upgrades
+    // pages whatever the preference above says, so it goes off with it.
+    // A null value puts Chromium's own default back.
+    CefRefPtr<CefValue> httpsFirst;
+    if (g_privacy.httpsUpgrades == 0) {
+        httpsFirst = CefValue::Create();
+        httpsFirst->SetBool(false);
+    }
+    setPref("https_first_balanced_mode_enabled", httpsFirst);
+
     // Chromium keeps a history of its own (visited link colours use it).
     CefRefPtr<CefValue> historyDisabled = CefValue::Create();
     historyDisabled->SetBool(g_privacy.saveHistory == 0);

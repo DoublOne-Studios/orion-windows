@@ -13,7 +13,7 @@ namespace Orion
         {
             InitializeComponent();
             Title = "Library";
-            AppWindow.Resize(new Windows.Graphics.SizeInt32(900, 600));
+            Utils.ResizeWindow(this, 900, 600);
 
             LibraryContent.ParentWindow = this;
             ExtendsContentIntoTitleBar = true;

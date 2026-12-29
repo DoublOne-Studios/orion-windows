@@ -29,6 +29,19 @@ namespace Orion
             }
         }
 
+        /// <summary>
+        /// Sizes a window in DIPs. AppWindow counts physical pixels, so a plain
+        /// Resize comes out half as big at 200% scaling. Stays within the screen.
+        /// </summary>
+        public static void ResizeWindow(Window window, double width, double height)
+        {
+            double scale = Win32.GetDpiForWindow(WinRT.Interop.WindowNative.GetWindowHandle(window)) / 96.0;
+            Windows.Graphics.RectInt32 area = Microsoft.UI.Windowing.DisplayArea.GetFromWindowId(
+                window.AppWindow.Id, Microsoft.UI.Windowing.DisplayAreaFallback.Nearest).WorkArea;
+            window.AppWindow.Resize(new Windows.Graphics.SizeInt32(
+                Math.Min((int)(width * scale), area.Width),
+                Math.Min((int)(height * scale), area.Height)));
+        }
 
         /// <summary>
         /// Walks up the visual tree to find a parent of the specified type.
