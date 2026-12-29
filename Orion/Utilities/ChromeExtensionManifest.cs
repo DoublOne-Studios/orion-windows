@@ -4,6 +4,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 namespace Orion
 {
@@ -11,7 +12,7 @@ namespace Orion
     /// Reads what Orion's toolbar needs from an extension Chromium has
     /// installed: its name, icon, popup page and options page.
     /// </summary>
-    internal static class ChromeExtensionManifest
+    internal static partial class ChromeExtensionManifest
     {
         private const int PreferredIconSize = 32;
 
@@ -60,13 +61,15 @@ namespace Orion
             parent.TryGetProperty(name, out JsonElement value) && value.ValueKind == JsonValueKind.String
                 ? value.GetString() ?? "" : "";
 
-        // "__MSG_name__" points into _locales\<language>\messages.json.
-        private static string Localize(string text, string folder, string defaultLocale)
-        {
-            if (!text.StartsWith("__MSG_", StringComparison.Ordinal) || !text.EndsWith("__", StringComparison.Ordinal) || text.Length <= 8)
-                return text;
+        [GeneratedRegex("__MSG_([A-Za-z0-9_@]+?)__")]
+        private static partial Regex MessageToken();
 
-            string key = text[6..^2];
+        // Each "__MSG_name__" points into _locales\<language>\messages.json.
+        private static string Localize(string text, string folder, string defaultLocale) =>
+            MessageToken().Replace(text, token => Message(token.Groups[1].Value, folder, defaultLocale)).Trim();
+
+        private static string Message(string key, string folder, string defaultLocale)
+        {
             string language = CultureInfo.CurrentUICulture.Name.Replace('-', '_');
             foreach (string locale in new[] { language, language.Split('_')[0], defaultLocale })
             {
@@ -96,16 +99,30 @@ namespace Orion
 
             // Only files of the extension itself.
             string path = Path.GetFullPath(Path.Combine(folder, icon.TrimStart('/')));
-            return path.StartsWith(Path.GetFullPath(folder) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
-                && File.Exists(path)
-                ? File.ReadAllBytes(path) : null;
+            if (!path.StartsWith(Path.GetFullPath(folder) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
+                || !File.Exists(path))
+            {
+                return null;
+            }
+
+            try
+            {
+                return File.ReadAllBytes(path);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                // The toolbar has a stand-in icon.
+                return null;
+            }
         }
 
         // One path, or one per size: the smallest that is still sharp.
         private static string IconPath(JsonElement parent, string name)
         {
             if (Object(parent, name) is not { } sizes)
+            {
                 return Text(parent, name);
+            }
 
             List<(int Size, string Path)> icons = [.. sizes.EnumerateObject()
                 .Where(icon => icon.Value.ValueKind == JsonValueKind.String && int.TryParse(icon.Name, out _))

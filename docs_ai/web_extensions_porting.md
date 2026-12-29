@@ -27,7 +27,9 @@ and popup browser Chrome-style. A change applies on the next launch.
   Chromium stores them in the CEF profile (`data\blink\<uuid>\Default\`).
 - **User agent.** The default user-agent setting leaves Chromium's own UA and
   client hints in place, because the Web Store refuses a browser that calls
-  itself Safari. A UA the user picked still applies.
+  itself Safari. A UA the user picked still applies. Going back to the default
+  while Orion runs gives pages Chromium's UA again, but client hints return only
+  on the next launch, so the store may need a restart.
 - **UI.** Settings > Extensions shows the Chrome extensions card under Blink and
   hides the WebKit catalog and installed list; `IsOtherEngineOnly` in
   `SettingsPage.Find.cs` keeps "Find a setting" in step. The core runtime's
@@ -54,7 +56,9 @@ and popup browser Chrome-style. A change applies on the next launch.
   preference `extensions.block_external_extensions`. Chromium reads it while it
   loads the profile, so it takes effect on the second launch.
 - **Off means off:** with the setting off the engine starts with
-  `--disable-extensions`, so installed ones don't run in the background.
+  `--disable-extensions`, so installed ones don't run in the background. The
+  exception is a developer setting `ORION_CEF_CHROME_STYLE=1` by hand: it forces
+  extensions on, and Orion doesn't clear it.
 - **Private windows** can't open the store or chrome://extensions from Orion's
   UI: Chromium refuses installs there and moves chrome://extensions to a regular
   window. Extensions stay off in private windows unless the user allows them.

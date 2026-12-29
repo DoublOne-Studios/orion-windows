@@ -214,9 +214,7 @@ namespace Orion
             };
 
 
-            string? ua = MainWindowViewModel.GetUserAgentString(ViewModel.ActiveProfileId);
-            if (ua != null)
-                webView.SetUserAgent(ua);
+            webView.SetUserAgent(MainWindowViewModel.GetUserAgentString(ViewModel.ActiveProfileId));
         }
 
         private NativeWebView CreateNativeWebView(BrowserTab tab)

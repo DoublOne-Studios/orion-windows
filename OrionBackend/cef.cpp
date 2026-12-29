@@ -13,6 +13,7 @@
 #include "include/cef_task.h"
 #include "include/cef_parser.h"
 #include "include/cef_values.h"
+#include "include/cef_version_info.h"
 #include "include/cef_request_context.h"
 #include "include/cef_devtools_message_observer.h"
 #include "include/cef_id_mappers.h"
@@ -1662,6 +1663,8 @@ public:
     {
         OrionCefClient::OnAfterCreated(browser);
         if (g_shutting_down) return;
+        // Two quick clicks can both get here: keep only the newest.
+        closeExtensionPopup();
         g_extension_popup = browser;
         HWND hwnd = browser->GetHost()->GetWindowHandle();
         SetWindowSubclass(hwnd, &ExtensionPopupClient::windowProc, 0, 0);
@@ -2446,7 +2449,15 @@ void setCustomUserAgent(HWND hwnd, const wchar_t* userAgent)
 {
     auto it = g_browsers.find(hwnd);
     if (it == g_browsers.end()) return;
-    it->second->customUserAgent = userAgent ? narrow(userAgent) : "";
+    std::string value = userAgent ? narrow(userAgent) : "";
+    // Null asks for Chromium's own. If this launch started with another
+    // default (see g_default_user_agent), spell it out until the next one.
+    if (!userAgent && !g_default_user_agent.empty()) {
+        value = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/"
+            + std::to_string(cef_version_info(4)) + ".0.0.0 Safari/537.36";
+    }
+    if (it->second->customUserAgent == value) return;
+    it->second->customUserAgent = value;
     applyUserAgentOverride(*it->second);
 }
 

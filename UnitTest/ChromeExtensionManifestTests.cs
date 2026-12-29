@@ -49,6 +49,31 @@ namespace Orion
             Assert.Equal("Translated", ChromeExtensionManifest.Read(Id, _folder)?.Title);
         }
 
+        [Theory]
+        [InlineData("Product __MSG_appName__", "Product Translated")]
+        [InlineData("__MSG_appName__ Plus __MSG_app_name__", "Translated Plus Other")]
+        [InlineData("__MSG_missing__", Id)]
+        public void EveryMessageInTheNameIsReplaced(string name, string expected)
+        {
+            Write("manifest.json", $$"""{ "name": "{{name}}", "default_locale": "xx" }""");
+            Write("_locales/xx/messages.json", """{ "appName": { "message": "Translated" }, "app_name": { "message": "Other" } }""");
+
+            Assert.Equal(expected, ChromeExtensionManifest.Read(Id, _folder)?.Title);
+        }
+
+        [Fact]
+        public void LockedIconKeepsTheExtension()
+        {
+            Write("manifest.json", """{ "name": "Busy", "icons": { "48": "48.png" } }""");
+            Write("48.png", "icon");
+            using FileStream locked = new(Path.Combine(_folder, "48.png"), FileMode.Open, FileAccess.Read, FileShare.None);
+
+            ExtensionToolbarItem? item = ChromeExtensionManifest.Read(Id, _folder);
+
+            Assert.Equal("Busy", item?.Title);
+            Assert.Null(item?.IconData);
+        }
+
         [Fact]
         public void WithoutAnActionThereIsNoPopup()
         {
