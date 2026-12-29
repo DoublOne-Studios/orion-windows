@@ -86,6 +86,8 @@ namespace Orion
             // don't find the window's highlight colour by themselves.
             if (FindTextHighlight(parent) is { } highlight)
                 OverlayGrid.Resources[TextHighlightKey] = highlight;
+            else
+                _ = OverlayGrid.Resources.Remove(TextHighlightKey);
 
             // Show popup
             DialogPopup.XamlRoot = parent.XamlRoot;
