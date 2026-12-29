@@ -664,7 +664,7 @@ namespace Orion
             foreach ((string url, string title) in sites)
             {
                 Button tile = CreateFavoriteTile(url, title);
-                tile.Width = 36;
+                tile.Width = TopFavoriteWidth;
                 tile.Height = 34;
                 TopFavoritesPanel.Children.Add(tile);
             }

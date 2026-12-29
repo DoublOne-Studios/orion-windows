@@ -290,15 +290,33 @@ namespace Orion
         /// TextBox's internal OnKeyDown sends WM_KEYDOWN to RichEdit, which handles
         /// VK_TAB by inserting a tab character and marking the event as handled — our
         /// KeyDown handler never fires. PreviewKeyDown runs before that, so we can
-        /// intercept Ctrl+Tab and dispatch it as a shortcut instead. Ctrl+- (Zoom Out)
-        /// too: RichEdit replaces the selected address with an invisible hyphen.
+        /// intercept Ctrl+Tab and dispatch it as a shortcut instead.
         /// </summary>
         private void AddressBarTextBox_PreviewKeyDown(object sender, KeyRoutedEventArgs e)
         {
-            if (e.Key is not (Windows.System.VirtualKey.Tab or VK_OEM_MINUS))
+            if (e.Key != Windows.System.VirtualKey.Tab)
                 return;
 
             if (DispatchShortcut(e.Key, GetCurrentCtrlShiftModifiers()))
+                e.Handled = true;
+        }
+
+        /// <summary>
+        /// Text fields keep Ctrl with a punctuation key for themselves: Ctrl+,
+        /// waits for a letter to put a cedilla on, Ctrl+- inserts an invisible
+        /// hyphen. An Orion shortcut on such a key (Settings, zoom) goes first.
+        /// </summary>
+        private void OnTextFieldPreviewKeyDown(object sender, KeyRoutedEventArgs e)
+        {
+            // AltGr counts as Ctrl+Alt, and types characters.
+            if (e.OriginalSource is not (TextBox or PasswordBox)
+                || (int)e.Key is not ((>= 0xBA and <= 0xC0) or (>= 0xDB and <= 0xDF) or 0xE2)
+                || Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(Windows.System.VirtualKey.Menu)
+                    .HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down))
+                return;
+
+            Windows.System.VirtualKeyModifiers modifiers = GetCurrentCtrlShiftModifiers();
+            if (modifiers.HasFlag(Windows.System.VirtualKeyModifiers.Control) && DispatchShortcut(e.Key, modifiers))
                 e.Handled = true;
         }
 

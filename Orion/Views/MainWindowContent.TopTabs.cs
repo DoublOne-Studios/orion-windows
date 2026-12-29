@@ -24,6 +24,9 @@ namespace Orion
         private const double TopTabMaxWidth = 220;
         /// <summary>A pinned tab, or any tab while titles are off: just the site badge.</summary>
         private const double TopTabIconWidth = 38;
+        /// <summary>What favourites leave for the tabs: three narrow ones and the new tab button.</summary>
+        private const double TopTabsMinRoom = 240;
+        private const double TopFavoriteWidth = 36;
         /// <summary>From a tab's left edge to the middle of its site badge.</summary>
         private const double TopTabBadgeCenter = 19;
 
@@ -39,10 +42,14 @@ namespace Orion
         private void InitializeTopTabs()
         {
             TopTabStrip.ItemsSource = _topTabs;
-            TopTabsHost.SizeChanged += (_, _) => UpdateTopTabWidths();
+            TopTabsHost.SizeChanged += (_, _) =>
+            {
+                UpdateTopFavoritesWidth();
+                UpdateTopTabWidths();
+            };
             AppTitleBar.SizeChanged += (_, _) =>
             {
-                TopFavoritesScroller.MaxWidth = AppTitleBar.ActualWidth * 0.35;
+                UpdateTopFavoritesWidth();
                 QueueTitleBarRegions();
             };
             TitleLeftHeader.SizeChanged += (_, _) => QueueTitleBarRegions();
@@ -54,6 +61,21 @@ namespace Orion
                 XamlRoot.Changed += OnXamlRootChangedForTitleBar;
                 QueueTitleBarRegions();
             };
+        }
+
+        /// <summary>
+        /// Favourites get up to a third of the title bar, in whole tiles, as
+        /// long as the tabs keep enough room for a few of them.
+        /// </summary>
+        private void UpdateTopFavoritesWidth()
+        {
+            if (IsSidebarLayout)
+                return;
+            double shared = TopTabsHost.ActualWidth + TopFavoritesScroller.ActualWidth;
+            double room = Math.Min(AppTitleBar.ActualWidth * 0.35, shared - TopTabsMinRoom);
+            double tiles = Math.Floor((room + TopFavoritesPanel.Spacing) / (TopFavoriteWidth + TopFavoritesPanel.Spacing));
+            TopFavoritesScroller.MaxWidth = tiles < 1
+                ? 0 : (tiles * (TopFavoriteWidth + TopFavoritesPanel.Spacing)) - TopFavoritesPanel.Spacing;
         }
 
         /// <summary>The strip's rows: pinned tabs first, then the tab tree in order.</summary>
