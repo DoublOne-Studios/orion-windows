@@ -1,3 +1,4 @@
+using Microsoft.UI.Dispatching;
 using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -159,16 +160,34 @@ namespace Orion
                 - TopNewTabButton.Width - TopNewTabButton.Margin.Left);
             int icons = _topTabs.Count(IsIconOnlyTopTab);
             int titled = _topTabs.Count - icons;
+            double stripWidth = available;
             if (titled > 0)
             {
-                _topTabWidth = Math.Clamp(
-                    Math.Floor((available - (icons * TopTabIconWidth)) / titled), TopTabMinWidth, TopTabMaxWidth);
+                double each = Math.Floor((available - (icons * TopTabIconWidth)) / titled);
+                if (each < TopTabMinWidth)
+                {
+                    // They scroll then: fit whole tabs, not a cut one at the end.
+                    double visible = Math.Max(1, Math.Floor(available / TopTabMinWidth));
+                    each = Math.Floor(available / visible);
+                    stripWidth = Math.Min(available, visible * Math.Max(each, TopTabMinWidth));
+                }
+                _topTabWidth = Math.Clamp(each, TopTabMinWidth, TopTabMaxWidth);
             }
-            TopTabStrip.MaxWidth = available;
+            bool resized = TopTabStrip.MaxWidth != stripWidth;
+            TopTabStrip.MaxWidth = stripWidth;
             foreach (BrowserTab tab in _topTabs)
             {
                 if (TopTabStrip.ContainerFromItem(tab) is SelectorItem container)
                     ApplyTopTab(container, tab);
+            }
+            if (resized)
+            {
+                // Once the new widths are laid out.
+                _ = DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () =>
+                {
+                    if (TopTabStrip.SelectedItem is { } active)
+                        TopTabStrip.ScrollIntoView(active);
+                });
             }
         }
 
