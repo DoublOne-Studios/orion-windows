@@ -242,5 +242,6 @@ struct PrivacyOptions {
     int32_t removeTrackersMode = RemoveTrackersNever;
     int8_t  blockThirdPartyCookies = 0;  // private windows always block them
     int8_t  httpsUpgrades = 1;
+    int8_t  saveHistory = 1;             // the engine's own history, not Orion's
     int64_t cookieMaxAgeSeconds = 0;     // 0 = no limit
 };

@@ -316,6 +316,8 @@ namespace Orion
                 if (confirmed)
                 {
                     OrionBackend.ClearHistory(ViewModel.ActiveProfileId);
+                    if (OrionBackend.IsBlinkEngine)
+                        SiteDataCleanup.Schedule(ViewModel.ActiveProfileId, SiteData.History);
                     HistoryChanged.Notify();
                 }
             };

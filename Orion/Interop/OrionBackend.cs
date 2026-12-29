@@ -1040,7 +1040,7 @@ namespace Orion
         /// </summary>
         [DllImport(OrionDll)]
         public static extern void SetPrivacyOptions(int removeTrackersMode, sbyte blockThirdPartyCookies,
-            sbyte httpsUpgrades, long cookieMaxAgeSeconds);
+            sbyte httpsUpgrades, sbyte saveHistory, long cookieMaxAgeSeconds);
 
         [DllImport(OrionDll)]
         public static extern void ExecuteContextMenuCommand(Win32.HWND hwnd, WebContextMenuCommand command,

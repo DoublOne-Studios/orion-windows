@@ -35,6 +35,7 @@ namespace Orion
         private static OrionBackend.SettingChangedCallback? _removeTrackersObserver;
         private static OrionBackend.SettingChangedCallback? _thirdPartyCookiesObserver;
         private static OrionBackend.SettingChangedCallback? _httpsUpgradeObserver;
+        private static OrionBackend.SettingChangedCallback? _historyObserver;
         private static OrionBackend.SettingChangedCallback? _deleteCookiesObserver;
 
         internal const string BlockThirdPartyCookiesKey = "settings::privacy::block_third_party_cookies";
@@ -45,6 +46,7 @@ namespace Orion
         private static int _removeTrackersMode;
         private static bool _blockThirdPartyCookies;
         private static bool _httpsUpgrade;
+        private static bool _historyDisabled;
         private static long _cookieMaxAgeSeconds;
         private static DispatcherQueueTimer? _cookieTimer;
 
@@ -159,6 +161,8 @@ namespace Orion
             _httpsUpgrade = OrionBackend.GetBoolSetting(profileId,
                 "settings::browsing::automatic_https_upgrade", "settings::browsing",
                 "automatic_https_upgrade", true);
+            _historyDisabled = OrionBackend.GetBoolSetting(profileId,
+                "settings::privacy::disable_history", "settings::privacy", "disable_history", false);
             _cookieMaxAgeSeconds = CookieMaxAgeSeconds(profileId);
             ApplyPrivacy();
 
@@ -188,6 +192,14 @@ namespace Orion
             _ = OrionBackend.AddSettingObserver(
                 "settings::browsing::automatic_https_upgrade", _httpsUpgradeObserver);
 
+            _historyObserver = (pid, _, newValue) =>
+            {
+                if (pid != _profileId) return;
+                _historyDisabled = newValue == "1";
+                ApplyPrivacy();
+            };
+            _ = OrionBackend.AddSettingObserver("settings::privacy::disable_history", _historyObserver);
+
             _deleteCookiesObserver = (pid, _, newValue) =>
             {
                 if (pid != _profileId || !int.TryParse(newValue, out int mode)) return;
@@ -209,7 +221,8 @@ namespace Orion
         }
 
         private static void ApplyPrivacy() => OrionBackend.SetPrivacyOptions(_removeTrackersMode,
-            (sbyte)(_blockThirdPartyCookies ? 1 : 0), (sbyte)(_httpsUpgrade ? 1 : 0), _cookieMaxAgeSeconds);
+            (sbyte)(_blockThirdPartyCookies ? 1 : 0), (sbyte)(_httpsUpgrade ? 1 : 0),
+            (sbyte)(_historyDisabled ? 0 : 1), _cookieMaxAgeSeconds);
 
         private static void ApplyMinimumFontSize() =>
             OrionBackend.SetMinimumFontSize(_minimumFontSizeEnabled ? _minimumFontSize : 0);

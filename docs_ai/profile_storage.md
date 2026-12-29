@@ -73,6 +73,10 @@ registry id**. Registry ids therefore never collide with 1
   next launch deletes them (`clearBlinkSiteData` in utils.cpp) before the first
   web view exists. What can't be deleted stays noted for the launch after. The
   list of files is by name, so check it when CEF moves to a new major version.
+- Chromium records visited pages in its own `Default\History` as well. "Disable
+  browsing history" sets its `history.saving_disabled` preference, and clearing
+  history notes the files for the next launch. Orion's "Remove history items"
+  age limit doesn't reach it; Chromium drops entries after 90 days by itself.
 - "Automatically delete cookies" is enforced in `cef.cpp`: on quit through the
   cookie manager after every page has closed (and again as files at the next
   launch, for a crash), or by cookie age at startup and every hour.

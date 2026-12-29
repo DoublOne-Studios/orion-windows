@@ -1245,13 +1245,14 @@ extern "C" __declspec(dllexport) void SetNativePopupBlocking(int32_t enabled)
 // (EnginePreferences). See PrivacyOptions for the values.
 extern "C" __declspec(dllexport) void SetPrivacyOptions(
     int32_t remove_trackers_mode, int8_t block_third_party_cookies,
-    int8_t https_upgrades, int64_t cookie_max_age_seconds)
+    int8_t https_upgrades, int8_t save_history, int64_t cookie_max_age_seconds)
 {
     if (BrowserEngine* engine = orionLoadedEngine()) {
         PrivacyOptions options;
         options.removeTrackersMode = remove_trackers_mode;
         options.blockThirdPartyCookies = block_third_party_cookies;
         options.httpsUpgrades = https_upgrades;
+        options.saveHistory = save_history;
         options.cookieMaxAgeSeconds = cookie_max_age_seconds;
         engine->setPrivacyOptions(options);
     }

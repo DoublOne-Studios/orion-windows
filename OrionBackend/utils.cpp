@@ -138,6 +138,10 @@ uint32_t clearBlinkSiteData(int64_t profileId, uint32_t kinds, uint32_t unlockWa
         {SiteDataKind::Cache, L"Default/DawnGraphiteCache"},
         {SiteDataKind::Cache, L"Default/DawnWebGPUCache"},
         {SiteDataKind::Cache, L"Default/Shared Dictionary"},
+        {SiteDataKind::Cache, L"Default/Network/Network Persistent State"},
+        {SiteDataKind::Cache, L"Default/Network/Reporting and NEL"},
+        {SiteDataKind::Cache, L"Default/Network/Reporting and NEL-journal"},
+        {SiteDataKind::Cache, L"GPUPersistentCache"},
         {SiteDataKind::Cache, L"GrShaderCache"},
         {SiteDataKind::Cache, L"GraphiteDawnCache"},
         {SiteDataKind::Cache, L"ShaderCache"},
@@ -167,6 +171,12 @@ uint32_t clearBlinkSiteData(int64_t profileId, uint32_t kinds, uint32_t unlockWa
         {SiteDataKind::History, L"Default/Network Action Predictor"},
         {SiteDataKind::History, L"Default/Network Action Predictor-journal"},
         {SiteDataKind::History, L"Default/Sessions"},
+        {SiteDataKind::History, L"Default/Sessions_Encrypted"},
+        {SiteDataKind::History, L"Default/Site Characteristics Database"},
+        {SiteDataKind::History, L"Default/DIPS"},
+        {SiteDataKind::History, L"Default/DIPS-journal"},
+        {SiteDataKind::History, L"Default/DIPS-shm"},
+        {SiteDataKind::History, L"Default/DIPS-wal"},
     };
 
     const std::filesystem::path root = engineProfileDataPath(profileId, EngineId::Blink);

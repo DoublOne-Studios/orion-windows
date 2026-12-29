@@ -518,8 +518,8 @@ static void applyUserAgentOverride(BrowserEntry& entry)
 
 // ---------------------------------------------------------------------------
 // Per-request pass: removes tracking parameters from page addresses when the
-// privacy setting asks for it. For headers, it overrides the User-Agent header when a custom UA
-// is set, and always strips Sec-CH-UA* client-hint headers — their brand
+// privacy setting asks for it, overrides the User-Agent header when a custom
+// UA is set, and always strips Sec-CH-UA* client-hint headers — their brand
 // metadata comes from Chromium's version, not the configured UA, so they
 // would contradict it.
 // ---------------------------------------------------------------------------
@@ -1844,6 +1844,11 @@ static void applyPreferencesToContext(CefRefPtr<CefRequestContext> context, bool
     CefRefPtr<CefValue> httpsUpgrades = CefValue::Create();
     httpsUpgrades->SetBool(g_privacy.httpsUpgrades != 0);
     setPref("https_upgrades.policy.upgrades_enabled", httpsUpgrades);
+
+    // Chromium keeps a history of its own (visited link colours use it).
+    CefRefPtr<CefValue> historyDisabled = CefValue::Create();
+    historyDisabled->SetBool(g_privacy.saveHistory == 0);
+    setPref("history.saving_disabled", historyDisabled);
 
     // Empty URLs set the profile-default content setting. ALLOW stands
     // Chromium's own popup blocker down so every window.open reaches
