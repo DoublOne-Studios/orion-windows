@@ -25,8 +25,12 @@ namespace Orion
             ((MenuFlyoutItem)orion.Items[^1]).Click += About_Click;
             orion.Items.Add(Disabled(new MenuFlyoutItem { Text = "Get Orion+" }));
             orion.Items.Add(new MenuFlyoutSeparator());
-            orion.Items.Add(new MenuFlyoutItem { Text = "Popular Extensions..." });
-            ((MenuFlyoutItem)orion.Items[^1]).Click += PopularExtensions_Click;
+            // The catalog's extensions only run on WebKit.
+            if (!OrionBackend.IsBlinkEngine)
+            {
+                orion.Items.Add(new MenuFlyoutItem { Text = "Popular Extensions..." });
+                ((MenuFlyoutItem)orion.Items[^1]).Click += PopularExtensions_Click;
+            }
             orion.Items.Add(Disabled(new MenuFlyoutItem { Text = "Check for Updates..." }));
             orion.Items.Add(new MenuFlyoutSeparator());
             orion.Items.Add(new MenuFlyoutItem { Text = "Settings...", KeyboardAcceleratorTextOverride = ShortcutText("Settings") });
@@ -473,9 +477,12 @@ namespace Orion
             extensions.Items.Add(Disabled(new MenuFlyoutItem { Text = "Install from Firefox Store" }));
             extensions.Items.Add(Disabled(new MenuFlyoutItem { Text = "Install from Chrome Store" }));
             extensions.Items.Add(Disabled(new MenuFlyoutItem { Text = "Install from Disk..." }));
-            extensions.Items.Add(new MenuFlyoutSeparator());
-            extensions.Items.Add(new MenuFlyoutItem { Text = "Popular Extensions" });
-            ((MenuFlyoutItem)extensions.Items[^1]).Click += PopularExtensions_Click;
+            if (!OrionBackend.IsBlinkEngine)
+            {
+                extensions.Items.Add(new MenuFlyoutSeparator());
+                extensions.Items.Add(new MenuFlyoutItem { Text = "Popular Extensions" });
+                ((MenuFlyoutItem)extensions.Items[^1]).Click += PopularExtensions_Click;
+            }
             int extDynamicCount = 0;
             menu.Opening += (s, e) =>
             {

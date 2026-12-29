@@ -69,6 +69,7 @@ namespace Orion
         {
             if (e.WindowActivationState == WindowActivationState.Deactivated)
                 return;
+            MaximizeOnFirstActivation();
             App.RememberActiveProfile();
             // The user may be back from Windows' Default apps page.
             MainContent.RefreshDefaultBrowserStatus();

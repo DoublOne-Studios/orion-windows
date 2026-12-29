@@ -20,6 +20,7 @@ namespace Orion
         // maximized or fullscreen window no longer reports its normal bounds.
         private bool _lastMaximized = true;
         private RectInt32? _lastNormalBounds;
+        private bool _maximizeOnActivation;
 
         private void ApplyStartupPlacement(long profileId)
         {
@@ -40,7 +41,27 @@ namespace Orion
             }
 
             if (_lastMaximized)
+            {
                 presenter.Maximize();
+                _maximizeOnActivation = true;
+            }
+        }
+
+        /// <summary>
+        /// A window with no saved bounds comes up at its default size when
+        /// first shown, dropping the Maximize from before: maximize it again.
+        /// </summary>
+        private void MaximizeOnFirstActivation()
+        {
+            if (!_maximizeOnActivation)
+                return;
+            _maximizeOnActivation = false;
+            // Queued, so it runs after the show in progress has finished.
+            _ = DispatcherQueue.TryEnqueue(() =>
+            {
+                if (AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Restored } presenter)
+                    presenter.Maximize();
+            });
         }
 
         private void OnAppWindowChangedForPlacement(AppWindow sender, AppWindowChangedEventArgs args)

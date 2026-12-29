@@ -353,11 +353,12 @@ namespace Orion
         /// TextBox's internal OnKeyDown sends WM_KEYDOWN to RichEdit, which handles
         /// VK_TAB by inserting a tab character and marking the event as handled — our
         /// KeyDown handler never fires. PreviewKeyDown runs before that, so we can
-        /// intercept Ctrl+Tab and dispatch it as a shortcut instead.
+        /// intercept Ctrl+Tab and dispatch it as a shortcut instead. Ctrl+- (Zoom Out)
+        /// too: RichEdit replaces the selected address with an invisible hyphen.
         /// </summary>
         private void AddressBarTextBox_PreviewKeyDown(object sender, KeyRoutedEventArgs e)
         {
-            if (e.Key != Windows.System.VirtualKey.Tab)
+            if (e.Key is not (Windows.System.VirtualKey.Tab or VK_OEM_MINUS))
                 return;
 
             if (DispatchShortcut(e.Key, GetCurrentCtrlShiftModifiers()))

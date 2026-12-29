@@ -18,6 +18,13 @@ namespace Orion
             foreach (ExtensionEntry ext in extensions)
                 _installedExtensions.Add(ext);
 
+            // Extensions only run on WebKit: don't offer the catalog on Blink.
+            if (OrionBackend.IsBlinkEngine)
+            {
+                ExtensionCatalogCard.Visibility = Visibility.Collapsed;
+                NoExtensionsText.Text = "Extensions aren't supported in this version of Orion yet.";
+            }
+
             InstalledExtensionsList.ItemsSource = _installedExtensions;
             NoExtensionsText.Visibility = _installedExtensions.Count == 0
                 ? Visibility.Visible
