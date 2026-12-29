@@ -1,0 +1,77 @@
+name: ✨ Feature request
+description: Suggest something new, or an improvement
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Got an idea for Orion? We'd love to hear it.
+
+        The [feature list](https://github.com/DoublOne-Studios/orion-windows#browser-features) shows what already works and what's on the way. For a loose idea you'd like to talk through first, start a [discussion](https://github.com/DoublOne-Studios/orion-windows/discussions/categories/ideas).
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: The problem matters more to us than the solution.
+      placeholder: I keep work and personal tabs in separate spaces, and I lose track of which one a link opened in.
+    validations:
+      required: true
+
+  - type: textarea
+    id: idea
+    attributes:
+      label: How would you like it to work?
+    validations:
+      required: true
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Which part of Orion?
+      options:
+        - Tabs, spaces or profiles
+        - Look and layout
+        - Address bar, command bar or search
+        - Keyboard shortcuts
+        - Privacy or passwords
+        - Extensions
+        - Bookmarks, history or reading list
+        - Sync or importing from another browser
+        - Something else
+    validations:
+      required: true
+
+  - type: dropdown
+    id: importance
+    attributes:
+      label: How much does this matter to you?
+      options:
+        - Nice to have
+        - I'd use it often
+        - It stops me from using Orion as my main browser
+    validations:
+      required: true
+
+  - type: textarea
+    id: references
+    attributes:
+      label: Seen it somewhere else?
+      description: Name the browser or app that does this well, or drop in screenshots and sketches.
+
+  - type: checkboxes
+    id: help
+    attributes:
+      label: Want to help?
+      options:
+        - label: I could build this
+        - label: I could test it
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you submit
+      options:
+        - label: I searched [existing issues](https://github.com/DoublOne-Studios/orion-windows/issues?q=is%3Aissue) and didn't find this one.
+          required: true

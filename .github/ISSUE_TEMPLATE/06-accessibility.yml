@@ -1,0 +1,106 @@
+name: ♿ Accessibility problem
+description: Something is hard or impossible to use with a keyboard, screen reader or other assistive tool
+title: "[A11y]: "
+labels: ["bug", "accessibility"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for helping make Orion work for everyone.
+
+        This form is for Orion's own windows, menus and settings. If the trouble is on one website, check it in Chrome or Edge too and tell us what you found.
+
+  - type: dropdown
+    id: tool
+    attributes:
+      label: What are you using?
+      multiple: true
+      options:
+        - Keyboard only
+        - Narrator
+        - NVDA
+        - JAWS
+        - Magnifier
+        - Windows contrast theme
+        - Larger text or display scaling
+        - Voice access or dictation
+        - Reduced motion
+        - Something else
+    validations:
+      required: true
+
+  - type: textarea
+    id: details
+    attributes:
+      label: What gets in your way?
+      description: Tell us where in Orion it is, what happens and what should happen instead.
+      placeholder: In the sidebar, Narrator reads every space as "button" and never says its name.
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Turn on Narrator
+        2. Tab to the spaces at the bottom of the sidebar
+    validations:
+      required: true
+
+  - type: dropdown
+    id: impact
+    attributes:
+      label: How much does it affect you?
+      options:
+        - I can't do this at all
+        - I can do it, but only with a workaround
+        - It's annoying, but it works
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: Orion version
+      description: Open Settings > About and copy the version.
+      placeholder: e.g. 0.8.0
+    validations:
+      required: true
+
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version
+      description: Press Win+R, type `winver` and press Enter.
+      placeholder: e.g. Windows 11 24H2
+    validations:
+      required: true
+
+  - type: dropdown
+    id: install-type
+    attributes:
+      label: How did you get Orion?
+      description: If you built it yourself, add the commit and the engine (Blink or WebKit) under "Anything else?".
+      options:
+        - Installer (OrionBrowser-Setup.exe)
+        - Portable zip
+        - Built from source
+    validations:
+      required: true
+
+  - type: textarea
+    id: anything-else
+    attributes:
+      label: Anything else?
+      description: Screenshots or a recording help. So does the version of your assistive tool.
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you submit
+      options:
+        - label: I searched [existing issues](https://github.com/DoublOne-Studios/orion-windows/issues?q=is%3Aissue) and didn't find this one.
+          required: true
+        - label: I removed anything private, such as passwords, tokens and personal links.
+          required: true
