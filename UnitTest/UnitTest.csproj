@@ -45,5 +45,6 @@
     <Compile Include="../Orion/Utilities/PhosphorIcons.cs;../Orion/Utilities/SiteBadges.cs;../Orion/Utilities/SpaceColors.cs"
              Link="Utilities/%(Filename)%(Extension)" />
     <Compile Include="../Orion/Interop/Generated/NativeTypes.cs" Link="Generated/NativeTypes.cs" />
+    <Compile Include="../Orion/Utilities/LaunchUrl.cs" Link="Utilities/LaunchUrl.cs" />
   </ItemGroup>
 </Project>

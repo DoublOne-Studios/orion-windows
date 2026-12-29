@@ -2079,7 +2079,7 @@
                     <StackPanel Style="{StaticResource SettingsColumnStyle}">
                         <TextBlock Style="{StaticResource SettingsPageTitleStyle}" Text="Extensions" />
 
-                        <Border Style="{StaticResource SettingsCardStyle}">
+                        <Border x:Name="ExtensionCatalogCard" Style="{StaticResource SettingsCardStyle}">
                             <models:SettingsRow
                                 Description="Install curated WebExtensions compatible with Orion"
                                 Glyph="&#xE596;"

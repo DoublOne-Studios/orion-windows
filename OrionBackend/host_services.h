@@ -12,7 +12,7 @@
 
 // ABI version of the HostServices table. Additive changes (new fields at the
 // end) only grow struct_size; breaking changes bump kOrionEngineAbiVersion.
-inline constexpr uint32_t kOrionEngineAbiVersion = 4;
+inline constexpr uint32_t kOrionEngineAbiVersion = 5;
 
 // Function table the facade (OrionBackend.dll) hands to an engine plugin via
 // OrionCreateEngine. The plugin's host_shim.cpp forwards the facade-provided

@@ -66,6 +66,13 @@ void closeDevTools(HWND hwnd);
 void findInPage(HWND hwnd, const char* text, bool forward, bool findNext);
 // Ends the find session and hides match highlights.
 void stopFindInPage(HWND hwnd, bool clearSelection);
+// Page zoom as a percentage (100 = actual size). CEF keeps the level per
+// host in the profile, so other tabs on the site follow and it persists.
+void setPageZoom(HWND hwnd, int32_t percent);
+// The view's current zoom percentage; 100 when the view is gone.
+int32_t getPageZoom(HWND hwnd);
+// Opens the print dialog for the view's page.
+void printPage(HWND hwnd);
 // Requests an async snapshot of the view's visible viewport (JPEG, at most
 // maxPixelWidth wide; 0 = native size). Result arrives via the view's
 // snapshotTaken callback; nullptr/0 on failure. Only reliable while the

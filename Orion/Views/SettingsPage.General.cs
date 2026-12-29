@@ -60,10 +60,9 @@ namespace Orion
             ShowWarningBeforeQuittingCheckBox.IsChecked = OrionBackend.GetBoolSetting(ProfileId,
                 "settings::general::show_warning_before_quitting", "settings::general", "show_warning_before_quitting", true);
 
-            // settings::general::open_external_links_in — enum, default: last_active_profile (1)
-            int openExternalLinksIn = OrionBackend.GetIntSetting(ProfileId,
-                "settings::general::open_external_links_in", "settings::general", "open_external_links_in", 1);
-            OpenExternalLinksComboBox.SelectedIndex = Math.Clamp(openExternalLinksIn - 1, 0, 1);
+            // App-wide (common orion.db): it is read before any profile is chosen.
+            OpenExternalLinksComboBox.SelectedIndex = App.LinksOpenInDefaultProfile ? 1 : 0;
+            RefreshDefaultBrowserStatus();
 
             _isLoadingSettings = false;
         }
@@ -104,9 +103,9 @@ namespace Orion
 
         private void OpenExternalLinksIn_SelectionChanged(object _sender, SelectionChangedEventArgs _e)
         {
-            // enum value = index + 1 (last_active_profile=1, default_profile=2)
-            SaveInt("settings::general::open_external_links_in", "settings::general", "open_external_links_in",
-                OpenExternalLinksComboBox.SelectedIndex + 1, 1);
+            if (_isLoadingSettings)
+                return;
+            App.LinksOpenInDefaultProfile = OpenExternalLinksComboBox.SelectedIndex == 1;
         }
 
         private void Language_SelectionChanged(object _sender, SelectionChangedEventArgs _e)
@@ -193,7 +192,20 @@ namespace Orion
 
         private void SetDefaultBrowser_Click(object _sender, RoutedEventArgs _e)
         {
-            // TODO: Set Orion as default browser via Windows settings
+#if !PACKAGED
+            // Also covers the portable build, which no installer registered.
+            DefaultBrowser.Register();
+#endif
+            DefaultBrowser.OpenWindowsSettings();
+        }
+
+        internal void RefreshDefaultBrowserStatus()
+        {
+            bool isDefault = DefaultBrowser.IsDefault();
+            DefaultBrowserText.Text = isDefault
+                ? "Orion is your default browser."
+                : "Orion is not your default browser.";
+            SetDefaultBrowserButton.Visibility = isDefault ? Visibility.Collapsed : Visibility.Visible;
         }
     }
 }

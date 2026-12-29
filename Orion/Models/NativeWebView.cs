@@ -403,6 +403,16 @@ namespace Orion
         /// <summary>Ends the find session and hides match highlights.</summary>
         public void StopFindInPage(bool clearSelection) => OrionBackend.StopFindInPage(Hwnd, clearSelection);
 
+        /// <summary>Page zoom as a percentage (100 = actual size); Blink keeps it per site.</summary>
+        public int PageZoom
+        {
+            get => OrionBackend.GetPageZoom(Hwnd);
+            set => OrionBackend.SetPageZoom(Hwnd, value);
+        }
+
+        /// <summary>Opens the print dialog for the page.</summary>
+        public void Print() => OrionBackend.PrintPage(Hwnd);
+
         /// <summary>
         /// Requests an async snapshot of the visible viewport (JPEG, at most
         /// maxPixelWidth wide; 0 = native size). The result arrives via

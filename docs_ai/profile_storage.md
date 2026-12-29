@@ -31,7 +31,12 @@ registry's default profile). Each process:
    (`Services/SingleInstance.cs`: named mutex
    `Local\Orion.com.kagi.orion.Profile.<id>` + named pipe). A duplicate
    launch forwards "open" to the owner and exits; the owner opens a new
-   window.
+   window. A link from another app (`Utilities/LaunchUrl.cs`) goes to the
+   last active or the default profile, per the app-wide
+   `settings::general::open_external_links_in`, and is forwarded as
+   "open-url <url>". `Services/DefaultBrowser.cs` registers the
+   `--single-argument %1` open command with Windows (Velopack install and
+   update hooks, and the Set Default button).
 2. `App.OnLaunched`: `InitOrionCore(profileId)` opens
    `Profiles\<id>\profile.db`; the engine comes from the profile's registry
    row (`--engine=` overrides), so **profiles genuinely run different

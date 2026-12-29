@@ -185,7 +185,8 @@ extern "C" __declspec(dllexport) int CheckBrowserSubprocess()
     bool is_subprocess = false;
     int argc = 0;
     if (LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc)) {
-        for (int i = 1; i < argc && !is_subprocess; ++i)
+        // What follows --single-argument is a link from another app, not a flag.
+        for (int i = 1; i < argc && !is_subprocess && wcscmp(argv[i], L"--single-argument") != 0; ++i)
             is_subprocess = wcsncmp(argv[i], L"--type=", 7) == 0;
         LocalFree(argv);
     }
@@ -207,10 +208,18 @@ GetOrionVersion()
 // The registry id of the profile this process hosts (one profile per
 // process). Set by InitOrionCore; 0 before that.
 static int64_t g_profile_id = 0;
+static bool g_profile_is_new = false;
 
 extern "C" __declspec(dllexport) int64_t GetCurrentProfileId()
 {
     return g_profile_id;
+}
+
+// 1 when InitOrionCore created this profile's database, i.e. this is the
+// profile's first launch. A profile split from the legacy DB isn't new.
+extern "C" __declspec(dllexport) int IsNewProfile()
+{
+    return g_profile_is_new ? 1 : 0;
 }
 
 // Resolves which profile this process should host, running the legacy DB
@@ -269,6 +278,7 @@ extern "C" __declspec(dllexport) const char* InitOrionCore(int64_t profile_id)
     std::error_code ec;
     std::filesystem::create_directories(db_path.parent_path(), ec);
     const bool fresh_profile_db = !std::filesystem::exists(db_path);
+    g_profile_is_new = fresh_profile_db;
 
     g_core_api = orion::CoreApi::create("com.kagi.orion");
 #ifdef ORION_TEST_EXTENSIONS
@@ -1082,6 +1092,26 @@ extern "C" __declspec(dllexport) void StopFindInPage(HWND hwnd, int32_t clearSel
 {
     if (BrowserEngine* engine = orionLoadedEngine())
         engine->stopFindInPage(hwnd, clearSelection != 0);
+}
+
+// Page zoom as a percentage (100 = actual size).
+extern "C" __declspec(dllexport) void SetPageZoom(HWND hwnd, int32_t percent)
+{
+    if (BrowserEngine* engine = orionLoadedEngine())
+        engine->setPageZoom(hwnd, percent);
+}
+
+extern "C" __declspec(dllexport) int32_t GetPageZoom(HWND hwnd)
+{
+    BrowserEngine* engine = orionLoadedEngine();
+    return engine ? engine->getPageZoom(hwnd) : 100;
+}
+
+// Opens the print dialog for the view's page.
+extern "C" __declspec(dllexport) void PrintPage(HWND hwnd)
+{
+    if (BrowserEngine* engine = orionLoadedEngine())
+        engine->printPage(hwnd);
 }
 
 // Requests an async snapshot of the view's visible viewport (JPEG, at most
