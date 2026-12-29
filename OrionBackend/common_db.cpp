@@ -51,6 +51,7 @@ public:
         sqlite3_bind_text(m_stmt, index, value.c_str(), (int)value.size(), SQLITE_TRANSIENT);
         return *this;
     }
+    int step() { return m_stmt ? sqlite3_step(m_stmt) : SQLITE_MISUSE; }
     bool step_row() { return m_stmt && sqlite3_step(m_stmt) == SQLITE_ROW; }
     bool step_done() { return m_stmt && sqlite3_step(m_stmt) == SQLITE_DONE; }
 
@@ -690,12 +691,19 @@ CommonDb::ProfileRowState CommonDb::profile_row_state(
         Stmt stmt(db, "SELECT is_test, name FROM profiles WHERE id = ?1");
         if (stmt.valid()) {
             stmt.bind(1, id);
-            if (stmt.step_row()) {
+            // Only a finished query with no row is Missing: a read error
+            // (busy, I/O) stays Real, since provisioning an existing
+            // profile would fail startup.
+            int rc = stmt.step();
+            if (rc == SQLITE_ROW) {
                 if (stmt.column_int64(0) != 0
                     || stmt.column_text(1) == "profiles_db_test: Test Profile")
                     state = ProfileRowState::Test;
-            } else {
+            } else if (rc == SQLITE_DONE) {
                 state = ProfileRowState::Missing;
+            } else {
+                orion::log_warning("CommonDb> reading profile %lld failed: %s",
+                    (long long)id, sqlite3_errmsg(db));
             }
         }
     }
