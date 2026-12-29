@@ -136,6 +136,12 @@ namespace Orion
         public static extern IntPtr GetFocus();
 
         [DllImport("User32.dll")]
+        public static extern bool IsWindowVisible(HWND hWnd);
+
+        [DllImport("User32.dll")]
+        public static extern IntPtr GetForegroundWindow();
+
+        [DllImport("User32.dll")]
         public static extern bool IsWindow(HWND hWnd);
 
         // ── Mouse hook (thread-scoped WH_MOUSE) ─────────────────────────────
