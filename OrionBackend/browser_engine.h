@@ -75,6 +75,12 @@ public:
     virtual void findInPage(HWND hwnd, const char* text, bool forward, bool findNext) = 0;
     // Ends the find session and hides match highlights.
     virtual void stopFindInPage(HWND hwnd, bool clearSelection) = 0;
+    // Page zoom as a percentage (100 = actual size).
+    virtual void setPageZoom(HWND hwnd, int32_t percent) = 0;
+    // The view's current zoom percentage; 100 when the view is gone.
+    virtual int32_t getPageZoom(HWND hwnd) = 0;
+    // Opens the print dialog for the view's page.
+    virtual void printPage(HWND hwnd) = 0;
     // Requests an async snapshot of the view's visible viewport, downscaled
     // to at most maxPixelWidth (0 = native size) and encoded as JPEG. The
     // result arrives via the view's snapshotTaken callback (nullptr/0 on

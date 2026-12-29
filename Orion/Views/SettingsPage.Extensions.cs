@@ -19,7 +19,7 @@ namespace Orion
             bool blink = OrionBackend.IsBlinkEngine;
             ChromeExtensionsCard.Visibility = blink ? Visibility.Visible : Visibility.Collapsed;
             Visibility webKitOnly = blink ? Visibility.Collapsed : Visibility.Visible;
-            WebKitExtensionsCatalogCard.Visibility = webKitOnly;
+            ExtensionCatalogCard.Visibility = webKitOnly;
             WebKitInstalledHeader.Visibility = webKitOnly;
             WebKitInstalledCard.Visibility = webKitOnly;
             if (blink)

@@ -73,6 +73,10 @@ namespace Orion
             {
                 case null:
                     yield break;
+                // Settings for the other engine, hidden by the time the page
+                // opens but maybe not yet.
+                case FrameworkElement { Name: string name } when IsOtherEngineOnly(name):
+                    yield break;
                 case SettingsRow row:
                     if (!string.IsNullOrWhiteSpace(row.Header))
                         yield return row.Header.Trim();
@@ -128,6 +132,11 @@ namespace Orion
                     yield break;
             }
         }
+
+        // Matches the visibility LoadExtensionsSettings sets.
+        private static bool IsOtherEngineOnly(string name) => OrionBackend.IsBlinkEngine
+            ? name is "ExtensionCatalogCard" or "WebKitInstalledHeader" or "WebKitInstalledCard"
+            : name is "ChromeExtensionsCard";
 
         // Skips blanks and long prose (help paragraphs) that would flood results.
         private static bool IsSearchableLabel(string? text) =>

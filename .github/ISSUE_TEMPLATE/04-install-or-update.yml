@@ -1,0 +1,90 @@
+name: 📦 Install or update problem
+description: Orion won't install, update, uninstall or become your default browser
+title: "[Install]: "
+labels: ["bug", "install"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        For anything that goes wrong getting Orion onto your PC or keeping it up to date.
+
+        Orion downloads updates in the background and installs them when you close it, so a new version shows up the next time you open it.
+
+  - type: dropdown
+    id: stage
+    attributes:
+      label: What were you trying to do?
+      options:
+        - Install Orion for the first time
+        - Update from an older version
+        - Run the portable version
+        - Uninstall Orion
+        - Make Orion the default browser
+        - Something else
+    validations:
+      required: true
+
+  - type: textarea
+    id: details
+    attributes:
+      label: What happened?
+      description: If you saw an error or a Windows warning, copy its exact words or add a screenshot.
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: Orion version you were installing
+      placeholder: e.g. 0.8.0
+    validations:
+      required: true
+
+  - type: input
+    id: old-version
+    attributes:
+      label: Version you had before
+      description: Leave this empty if Orion wasn't installed. If it still opens, look in Settings > About.
+      placeholder: e.g. 0.7.0-beta.1
+
+  - type: dropdown
+    id: file
+    attributes:
+      label: Which download did you use?
+      options:
+        - Installer (OrionBrowser-Setup.exe)
+        - Portable zip
+        - None, Orion updated by itself
+        - Not sure
+    validations:
+      required: true
+
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version
+      description: Press Win+R, type `winver` and press Enter.
+      placeholder: e.g. Windows 11 24H2
+    validations:
+      required: true
+
+  - type: input
+    id: security-software
+    attributes:
+      label: Antivirus or work device?
+      description: Security software and company policies can block installers.
+      placeholder: e.g. Bitdefender, or a work laptop managed by IT
+
+  - type: textarea
+    id: anything-else
+    attributes:
+      label: Anything else?
+      description: Screenshots or a short recording help a lot. You can drop them right here.
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you submit
+      options:
+        - label: I searched [existing issues](https://github.com/DoublOne-Studios/orion-windows/issues?q=is%3Aissue) and didn't find this one.
+          required: true

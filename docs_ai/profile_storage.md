@@ -19,6 +19,16 @@ State as of 2026-09. Companion to the storage-layout section in `CLAUDE.md`.
   profiles.db.pre-split.bak    The legacy single DB, kept after the split
 ```
 
+Debug builds (Debug, LocalDebug) use `%LOCALAPPDATA%\com.kagi.orion.debug\`
+instead, and `%LOCALAPPDATA%\Orion.debug\` for the C# style files (space
+styles, shortcut overrides). The core module runs its profiles-DB self-test
+whenever NDEBUG is unset, and that test deletes profile rows, cascading away a
+profile's windows, tabs and history; a Debug build against real data wiped a
+profile this way. The split is `kOrionAppId` in `OrionBackend/utils.h` and
+`Orion/Utilities/AppDataFolder.cs`; keep the two in step. The single-instance
+mutex and pipe names include the app id too, so a Debug and a Release build
+can run the same profile id side by side.
+
 ## Process model
 
 **One profile per process.** `Orion.exe --profile=<id>` (no argument = the
@@ -31,7 +41,12 @@ registry's default profile). Each process:
    (`Services/SingleInstance.cs`: named mutex
    `Local\Orion.com.kagi.orion.Profile.<id>` + named pipe). A duplicate
    launch forwards "open" to the owner and exits; the owner opens a new
-   window.
+   window. A link from another app (`Utilities/LaunchUrl.cs`) goes to the
+   last active or the default profile, per the app-wide
+   `settings::general::open_external_links_in`, and is forwarded as
+   "open-url <url>". `Services/DefaultBrowser.cs` registers the
+   `--single-argument %1` open command with Windows (Velopack install and
+   update hooks, and the Set Default button).
 2. `App.OnLaunched`: `InitOrionCore(profileId)` opens
    `Profiles\<id>\profile.db`; the engine comes from the profile's registry
    row (`--engine=` overrides), so **profiles genuinely run different
@@ -139,6 +154,25 @@ assignment (`CommonDb::preseed_profile_rowid`: throwaway row with id N-1)
 so core's own `create_profile` allocates exactly the registry id N together
 with all its default rows (bookmark folders, shared-pinned-tabs window,
 default settings, toolbar items); the throwaway row is then removed.
+
+Provisioning also runs when `profile.db` exists but has no row for the
+profile (`CommonDb::profile_row_state`). A first launch that dies between the
+migration and `create_profile` leaves exactly that file, and the next launch
+would otherwise skip provisioning for good. In that state every window insert
+fails its `profile_id` foreign key, so `CreateOrionWindowEntry` returns 0 and
+every space gets id 0, and tabs, history and settings are not saved either.
+
+**Debug builds run a core self-test against the real profile DB.**
+`core_api.cpp` defines `ENABLE_PROFILES_DB_TEST` as `!NDEBUG`, and
+`CoreApi::init` then runs `test_profiles_db` (`core/profiles_db/test.cpp`).
+It creates `is_test` profiles named `profiles_db_test: …` and, as its first
+step, deletes every `is_test` profile left over from earlier runs. If a
+first launch in a Debug build left the profile bound to one of those test
+rows, the next Debug launch deletes that row, and the cascade wipes the
+profile's windows, tabs, history and settings. Release builds don't run the
+self-test. InitOrionCore now turns a test-flagged row for the hosted profile
+into a real one (`adopt_test_profile_row`). Still, run Debug builds against a
+throwaway data folder, never against data you want to keep.
 
 ## Caveats / follow-ups
 

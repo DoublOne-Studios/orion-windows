@@ -6,8 +6,9 @@ Orion for Windows is maintained by DoublOne Studios. Contributions are welcome.
 
 - Search [existing issues](https://github.com/DoublOne-Studios/orion-windows/issues)
   before opening a new one.
-- For bugs, include your Windows version, the engine (Blink or WebKit), steps to
-  reproduce, and what you expected to happen.
+- Pick the [issue form](https://github.com/DoublOne-Studios/orion-windows/issues/new/choose)
+  that fits best and fill in what you can. If you built Orion yourself, include
+  the commit and the engine (Blink or WebKit).
 - Do not report security vulnerabilities in public issues. See
   [SECURITY.md](SECURITY.md).
 - Questions about Kagi accounts, Kagi Search, Orion+ or Orion for macOS and

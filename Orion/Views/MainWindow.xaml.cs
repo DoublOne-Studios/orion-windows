@@ -53,6 +53,29 @@ namespace Orion
         }
 
         /// <summary>
+        /// Opens a link another app sent to Orion: in the newest regular
+        /// window (never a private one), opening one if there is none.
+        /// </summary>
+        internal static void OpenExternalUrl(Profile profile, string url)
+        {
+            MainWindow? window = _allWindows.LastOrDefault(w => !w.IsPrivate) ?? OpenForProfile(profile);
+            if (window == null)
+                return;
+            window.ActivateAndFocus();
+            window.MainContent.OpenExternalUrl(url);
+        }
+
+        private void OnWindowActivated(object sender, WindowActivatedEventArgs e)
+        {
+            if (e.WindowActivationState == WindowActivationState.Deactivated)
+                return;
+            MaximizeOnFirstActivation();
+            App.RememberActiveProfile();
+            // The user may be back from Windows' Default apps page.
+            MainContent.RefreshDefaultBrowserStatus();
+        }
+
+        /// <summary>
         /// Activates the window and asks Windows for the foreground — plain
         /// Activate() is not enough when the request originates from another
         /// process (the single-instance pipe), even with the sender's
@@ -128,6 +151,8 @@ namespace Orion
             SetTitleBar(MainContent.TitleBarElement);
             Utils.SetOrionWindowIcon(this);
             AltMenuBeepSuppressor.Attach(this);
+            ApplyStartupPlacement(MainContent.ViewModel.ActiveProfileId);
+            Activated += OnWindowActivated;
 
             _allWindows.Add(this);
             Closed += OnWindowClosed;
@@ -165,6 +190,9 @@ namespace Orion
             }
 
             _ = _allWindows.Remove(this);
+
+            // Before any shutdown below: the setting write must reach the core.
+            SavePlacement(MainContent.ViewModel.ActiveProfileId);
 
             // The last regular window keeps its tabs for session restore even
             // while private windows stay open: those are never restored, so

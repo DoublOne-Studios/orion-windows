@@ -1,0 +1,59 @@
+name: 🛠️ Building or docs
+description: The build fails, or the README or docs are wrong or missing something
+title: "[Build]: "
+labels: ["build"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        For people working with the source code.
+
+        Only the Blink build works from this repository right now. Check [known build issues](https://github.com/DoublOne-Studios/orion-windows#known-build-issues) first, and [CONTRIBUTING.md](https://github.com/DoublOne-Studios/orion-windows/blob/main/CONTRIBUTING.md) if you'd like to send a fix.
+
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What is this about?
+      options:
+        - The build or setup fails
+        - Unit tests fail
+        - The docs are wrong or out of date
+        - The docs are missing something
+    validations:
+      required: true
+
+  - type: textarea
+    id: details
+    attributes:
+      label: What's wrong?
+      description: For a build, give the command you ran. For docs, link the page or section.
+    validations:
+      required: true
+
+  - type: textarea
+    id: output
+    attributes:
+      label: First error in the output
+      description: The first error usually matters most. Check it for private paths or tokens before you paste it.
+      render: text
+
+  - type: input
+    id: commit
+    attributes:
+      label: Commit
+      description: Run `git rev-parse --short HEAD`.
+      placeholder: e.g. c427a67
+
+  - type: input
+    id: tools
+    attributes:
+      label: Windows and Visual Studio versions
+      placeholder: e.g. Windows 11 24H2, Visual Studio 2026 18.0
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you submit
+      options:
+        - label: I searched [existing issues](https://github.com/DoublOne-Studios/orion-windows/issues?q=is%3Aissue) and didn't find this one.
+          required: true

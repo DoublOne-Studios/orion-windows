@@ -26,6 +26,7 @@
 #include "download_bridge.h"
 #include "window/orion_webview_tabview_widgets/scripts/autofill_scripts.h"
 
+#include <cmath>
 #include <memory>
 #include <shlobj.h>
 
@@ -166,6 +167,11 @@ public:
         // UI cannot render in our embedding — challenges died with
         // ERR_INVALID_AUTH_CREDENTIALS before ever reaching the client API.
         command_line->AppendSwitch("disable-chrome-login-prompt");
+
+        // Print preview is Chrome tab-modal UI that alloy-style browsers
+        // can't show, so Print() and window.print() did nothing. Without it
+        // Chromium falls back to the Windows print dialog.
+        command_line->AppendSwitch("disable-print-preview");
 
         // Disable CEF's own DirectComposition — it conflicts with WinUI's
         // DirectComposition layer when the browser HWND has WS_EX_LAYERED.
@@ -1479,7 +1485,7 @@ static void ensureCefInitialized(int64_t profileId)
         orion::log_info("CEF: user data dir=%ls", root.c_str());
     } else {
         CefString(&settings.root_cache_path) =
-            orion::data_directory_path("com.kagi.orion", {"blink"});
+            orion::data_directory_path(kOrionAppId, {"blink"});
     }
     g_cef_profile_id = profileId;
 
@@ -1962,6 +1968,30 @@ void stopFindInPage(HWND hwnd, bool clearSelection)
     auto it = g_browsers.find(hwnd);
     if (it == g_browsers.end() || !it->second->browser) return;
     it->second->browser->GetHost()->StopFinding(clearSelection);
+}
+
+// Chromium's zoom level is logarithmic: factor = 1.2 ^ level.
+void setPageZoom(HWND hwnd, int32_t percent)
+{
+    auto it = g_browsers.find(hwnd);
+    if (it == g_browsers.end() || !it->second->browser || percent <= 0) return;
+    double level = std::log(percent / 100.0) / std::log(1.2);
+    it->second->browser->GetHost()->SetZoomLevel(level);
+}
+
+int32_t getPageZoom(HWND hwnd)
+{
+    auto it = g_browsers.find(hwnd);
+    if (it == g_browsers.end() || !it->second->browser) return 100;
+    double level = it->second->browser->GetHost()->GetZoomLevel();
+    return static_cast<int32_t>(std::lround(std::pow(1.2, level) * 100.0));
+}
+
+void printPage(HWND hwnd)
+{
+    auto it = g_browsers.find(hwnd);
+    if (it == g_browsers.end() || !it->second->browser) return;
+    it->second->browser->GetHost()->Print();
 }
 
 void executeContextMenuCommand(HWND hwnd, WebContextMenuCommand command, const char* arg, int32_t x, int32_t y)

@@ -6,6 +6,17 @@
 
 #include "browser_engine_types.h"
 
+// Orion's data folder under %LOCALAPPDATA%. Debug builds get their own: the
+// core module runs its profiles-DB self-test when NDEBUG is unset, and that
+// test deletes profile rows (cascading to a profile's windows, tabs and
+// history), so a Debug build must never open real data. Orion/Utilities/
+// AppDataFolder.cs keeps the C# side on the same split.
+#ifdef NDEBUG
+inline constexpr const char* kOrionAppId = "com.kagi.orion";
+#else
+inline constexpr const char* kOrionAppId = "com.kagi.orion.debug";
+#endif
+
 template <typename C, typename K>
 auto* get_if(C& container, const K& key) {
     auto it = container.find(key);

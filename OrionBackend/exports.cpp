@@ -185,7 +185,8 @@ extern "C" __declspec(dllexport) int CheckBrowserSubprocess()
     bool is_subprocess = false;
     int argc = 0;
     if (LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc)) {
-        for (int i = 1; i < argc && !is_subprocess; ++i)
+        // What follows --single-argument is a link from another app, not a flag.
+        for (int i = 1; i < argc && !is_subprocess && wcscmp(argv[i], L"--single-argument") != 0; ++i)
             is_subprocess = wcsncmp(argv[i], L"--type=", 7) == 0;
         LocalFree(argv);
     }
@@ -207,10 +208,18 @@ GetOrionVersion()
 // The registry id of the profile this process hosts (one profile per
 // process). Set by InitOrionCore; 0 before that.
 static int64_t g_profile_id = 0;
+static bool g_profile_is_new = false;
 
 extern "C" __declspec(dllexport) int64_t GetCurrentProfileId()
 {
     return g_profile_id;
+}
+
+// 1 when InitOrionCore created this profile's database, i.e. this is the
+// profile's first launch. A profile split from the legacy DB isn't new.
+extern "C" __declspec(dllexport) int IsNewProfile()
+{
+    return g_profile_is_new ? 1 : 0;
 }
 
 // Resolves which profile this process should host, running the legacy DB
@@ -269,8 +278,9 @@ extern "C" __declspec(dllexport) const char* InitOrionCore(int64_t profile_id)
     std::error_code ec;
     std::filesystem::create_directories(db_path.parent_path(), ec);
     const bool fresh_profile_db = !std::filesystem::exists(db_path);
+    g_profile_is_new = fresh_profile_db;
 
-    g_core_api = orion::CoreApi::create("com.kagi.orion");
+    g_core_api = orion::CoreApi::create(kOrionAppId);
 #ifdef ORION_TEST_EXTENSIONS
     // Test-extension builds run the core in debug mode (orion-linux: --debug):
     // the embedded debug extension list is offered and the test harness's
@@ -293,7 +303,33 @@ extern "C" __declspec(dllexport) const char* InitOrionCore(int64_t profile_id)
     // registry id: pre-seed sqlite's rowid assignment (max+1) so core's
     // create_profile allocates exactly profile->id along with all its default
     // rows (bookmark folders, shared-pinned-tabs window, settings, toolbar).
-    if (fresh_profile_db) {
+    //
+    // Also when the file exists but has no row for this profile: a first
+    // launch that died between migrating and create_profile leaves exactly
+    // that, and without the row every window, tab, history and settings
+    // write for this profile fails its foreign key.
+    bool provision = fresh_profile_db;
+    if (!provision) {
+        switch (orion::CommonDb::profile_row_state(db_path, profile->id)) {
+        case orion::CommonDb::ProfileRowState::Missing:
+            orion::log_warning("InitOrionCore: profile %lld has no row in its database; provisioning it",
+                (long long)profile->id);
+            provision = true;
+            break;
+        case orion::CommonDb::ProfileRowState::Test:
+            // A Debug build's core self-test created this row and a failed
+            // provisioning left the profile bound to it.
+            orion::log_warning("InitOrionCore: profile %lld is bound to a test row; adopting it",
+                (long long)profile->id);
+            if (!orion::CommonDb::adopt_test_profile_row(db_path, profile->id, profile->name, profile->icon))
+                orion::log_error("InitOrionCore: adopting the test row of profile %lld failed",
+                    (long long)profile->id);
+            break;
+        case orion::CommonDb::ProfileRowState::Real:
+            break;
+        }
+    }
+    if (provision) {
         if (!orion::CommonDb::preseed_profile_rowid(db_path, profile->id))
             return ReturnString("Error: cannot provision the profile database");
         orion::CreateProfileQuery q;
@@ -1056,6 +1092,26 @@ extern "C" __declspec(dllexport) void StopFindInPage(HWND hwnd, int32_t clearSel
 {
     if (BrowserEngine* engine = orionLoadedEngine())
         engine->stopFindInPage(hwnd, clearSelection != 0);
+}
+
+// Page zoom as a percentage (100 = actual size).
+extern "C" __declspec(dllexport) void SetPageZoom(HWND hwnd, int32_t percent)
+{
+    if (BrowserEngine* engine = orionLoadedEngine())
+        engine->setPageZoom(hwnd, percent);
+}
+
+extern "C" __declspec(dllexport) int32_t GetPageZoom(HWND hwnd)
+{
+    BrowserEngine* engine = orionLoadedEngine();
+    return engine ? engine->getPageZoom(hwnd) : 100;
+}
+
+// Opens the print dialog for the view's page.
+extern "C" __declspec(dllexport) void PrintPage(HWND hwnd)
+{
+    if (BrowserEngine* engine = orionLoadedEngine())
+        engine->printPage(hwnd);
 }
 
 // Requests an async snapshot of the view's visible viewport (JPEG, at most

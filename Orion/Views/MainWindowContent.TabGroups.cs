@@ -94,8 +94,10 @@ namespace Orion
             {
                 // Conflicts block, never steal (macOS parity): built-in
                 // shortcuts first (they always win at dispatch), then other groups.
-                string? conflict = EntityShortcuts.BuiltinUsing(combo) is string builtin
-                    ? $"{combo.ToDisplayString()} is used by “{builtin}”"
+                // Ask this window's own table: Mark as Done can be active in
+                // one window and give way to a group in another.
+                string? conflict = ShortcutsByKeyCombo.TryGetValue((combo.Key, combo.Modifiers), out ShortcutEntry? builtin)
+                    ? $"{combo.ToDisplayString()} is used by “{builtin.DisplayName}”"
                     : EntityShortcuts.GroupUsing(combo, ViewModel, exclude: group) != null
                         ? $"{combo.ToDisplayString()} is used by another tab group"
                         : null;

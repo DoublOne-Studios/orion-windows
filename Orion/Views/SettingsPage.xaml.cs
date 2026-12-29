@@ -96,6 +96,7 @@ namespace Orion
                 SearchContent.Visibility = Visibility.Collapsed;
                 WebsitesGrid.Visibility = Visibility.Collapsed;
                 AdvancedContent.Visibility = Visibility.Collapsed;
+                ShortcutsContent.Visibility = Visibility.Collapsed;
                 ExtensionsContent.Visibility = Visibility.Collapsed;
                 PlusContent.Visibility = Visibility.Collapsed;
                 AboutContent.Visibility = Visibility.Collapsed;
@@ -137,6 +138,10 @@ namespace Orion
                         break;
                     case "Websites":
                         WebsitesGrid.Visibility = Visibility.Visible;
+                        break;
+                    case "Shortcuts":
+                        ShortcutsContent.Visibility = Visibility.Visible;
+                        LoadShortcutsSettings();
                         break;
                     case "Advanced":
                         AdvancedContent.Visibility = Visibility.Visible;

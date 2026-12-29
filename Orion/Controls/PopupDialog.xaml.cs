@@ -41,6 +41,12 @@ namespace Orion
             }
         }
 
+        public bool IsPrimaryButtonEnabled
+        {
+            get => PrimaryButton.IsEnabled;
+            set => PrimaryButton.IsEnabled = value;
+        }
+
         public string? SecondaryButtonText
         {
             get => SecondaryButton.Content as string;

@@ -1,0 +1,14 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 💬 Ask a question
+    url: https://github.com/DoublOne-Studios/orion-windows/discussions
+    about: Not sure it's a bug, or just want to know how something works? Start here.
+  - name: 💡 Talk through an idea
+    url: https://github.com/DoublOne-Studios/orion-windows/discussions/categories/ideas
+    about: Share early ideas and see what's on the roadmap.
+  - name: 🛡️ Report a security problem
+    url: https://github.com/DoublOne-Studios/orion-windows/security/policy
+    about: Please report these privately, never in a public issue.
+  - name: 🔑 Kagi accounts, Orion+ or Orion for Mac and iPhone
+    url: https://help.kagi.com/
+    about: Kagi runs these, so their support team can help you.

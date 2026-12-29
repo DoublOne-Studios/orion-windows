@@ -373,7 +373,7 @@
                                     FontSize="14"
                                     Glyph="&#xE774;" />
                                 <Button.Flyout>
-                                    <MenuFlyout Placement="BottomEdgeAlignedLeft">
+                                    <MenuFlyout Opening="WebsiteSettingsFlyout_Opening" Placement="BottomEdgeAlignedLeft">
                                         <MenuFlyoutItem Click="WebsiteInfo_Click" Text="Site Information">
                                             <MenuFlyoutItem.Icon>
                                                 <FontIcon Glyph="&#xE946;" />
@@ -442,7 +442,7 @@
                                             </ToggleMenuFlyoutItem.Icon>
                                         </ToggleMenuFlyoutItem>
                                         <MenuFlyoutSeparator />
-                                        <MenuFlyoutSubItem Text="Page Zoom">
+                                        <MenuFlyoutSubItem x:Name="PageZoomMenu" Text="Page Zoom">
                                             <MenuFlyoutSubItem.Icon>
                                                 <FontIcon Glyph="&#xE71E;" />
                                             </MenuFlyoutSubItem.Icon>
@@ -459,7 +459,6 @@
                                             <RadioMenuFlyoutItem
                                                 Click="PageZoom_Click"
                                                 GroupName="Zoom"
-                                                IsChecked="True"
                                                 Tag="100"
                                                 Text="100%" />
                                             <RadioMenuFlyoutItem
@@ -508,10 +507,10 @@
                                         Margin="2,0,2,0"
                                         Padding="0"
                                         VerticalAlignment="Center"
+                                        AutomationProperties.Name="Site settings"
                                         Background="Transparent"
                                         BorderThickness="0"
                                         Click="AddressInlineIconButton_Click"
-                                        AutomationProperties.Name="Site settings"
                                         CornerRadius="6"
                                         ToolTipService.ToolTip="Site settings"
                                         Visibility="Collapsed">
@@ -566,9 +565,7 @@
                                                 x:Name="AddressPrimaryRun"
                                                 FontWeight="SemiBold"
                                                 Foreground="{ThemeResource OrionTextPrimaryBrush}" />
-                                            <Run
-                                                x:Name="AddressSecondaryRun"
-                                                Foreground="{ThemeResource OrionTextTertiaryBrush}" />
+                                            <Run x:Name="AddressSecondaryRun" Foreground="{ThemeResource OrionTextTertiaryBrush}" />
                                         </TextBlock>
                                     </Grid>
 

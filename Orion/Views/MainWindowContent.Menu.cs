@@ -25,8 +25,12 @@ namespace Orion
             ((MenuFlyoutItem)orion.Items[^1]).Click += About_Click;
             orion.Items.Add(Disabled(new MenuFlyoutItem { Text = "Get Orion+" }));
             orion.Items.Add(new MenuFlyoutSeparator());
-            orion.Items.Add(new MenuFlyoutItem { Text = "Popular Extensions..." });
-            ((MenuFlyoutItem)orion.Items[^1]).Click += PopularExtensions_Click;
+            // The catalog's extensions only run on WebKit.
+            if (!OrionBackend.IsBlinkEngine)
+            {
+                orion.Items.Add(new MenuFlyoutItem { Text = "Popular Extensions..." });
+                ((MenuFlyoutItem)orion.Items[^1]).Click += PopularExtensions_Click;
+            }
             orion.Items.Add(Disabled(new MenuFlyoutItem { Text = "Check for Updates..." }));
             orion.Items.Add(new MenuFlyoutSeparator());
             orion.Items.Add(new MenuFlyoutItem { Text = "Settings...", KeyboardAcceleratorTextOverride = ShortcutText("Settings") });
@@ -146,7 +150,8 @@ namespace Orion
             file.Items.Add(exportSub);
             file.Items.Add(new MenuFlyoutSeparator());
             file.Items.Add(Disabled(new MenuFlyoutItem { Text = "Page Setup...", KeyboardAcceleratorTextOverride = "Ctrl+Shift+P" }));
-            file.Items.Add(Disabled(new MenuFlyoutItem { Text = "Print...", KeyboardAcceleratorTextOverride = "Ctrl+P" }));
+            file.Items.Add(new MenuFlyoutItem { Text = "Print...", KeyboardAcceleratorTextOverride = ShortcutText("Print") });
+            ((MenuFlyoutItem)file.Items[^1]).Click += (s, e) => PrintActivePage();
             menu.Items.Add(file);
 
             // --- Edit ---
@@ -283,9 +288,12 @@ namespace Orion
             view.Items.Add(new MenuFlyoutSeparator());
             view.Items.Add(Disabled(new MenuFlyoutItem { Text = "Show Picture in Picture Video", KeyboardAcceleratorTextOverride = "Shift+Super+P" }));
             view.Items.Add(new MenuFlyoutSeparator());
-            view.Items.Add(Disabled(new MenuFlyoutItem { Text = "Actual Size", KeyboardAcceleratorTextOverride = "Ctrl+0" }));
-            view.Items.Add(Disabled(new MenuFlyoutItem { Text = "Zoom In", KeyboardAcceleratorTextOverride = "Ctrl++" }));
-            view.Items.Add(Disabled(new MenuFlyoutItem { Text = "Zoom Out", KeyboardAcceleratorTextOverride = "Ctrl+-" }));
+            view.Items.Add(new MenuFlyoutItem { Text = "Actual Size", KeyboardAcceleratorTextOverride = ShortcutText("ActualSize") });
+            ((MenuFlyoutItem)view.Items[^1]).Click += (s, e) => ResetPageZoom();
+            view.Items.Add(new MenuFlyoutItem { Text = "Zoom In", KeyboardAcceleratorTextOverride = ShortcutText("ZoomIn") });
+            ((MenuFlyoutItem)view.Items[^1]).Click += (s, e) => StepPageZoom(zoomIn: true);
+            view.Items.Add(new MenuFlyoutItem { Text = "Zoom Out", KeyboardAcceleratorTextOverride = ShortcutText("ZoomOut") });
+            ((MenuFlyoutItem)view.Items[^1]).Click += (s, e) => StepPageZoom(zoomIn: false);
             view.Items.Add(new MenuFlyoutSeparator());
             var fullScreenItem = new MenuFlyoutItem { Text = "Enter Full Screen", KeyboardAcceleratorTextOverride = ShortcutText("ToggleFullscreen") };
             fullScreenItem.Click += (s, e) => ToggleFullscreen();
@@ -469,9 +477,12 @@ namespace Orion
             extensions.Items.Add(Disabled(new MenuFlyoutItem { Text = "Install from Firefox Store" }));
             extensions.Items.Add(Disabled(new MenuFlyoutItem { Text = "Install from Chrome Store" }));
             extensions.Items.Add(Disabled(new MenuFlyoutItem { Text = "Install from Disk..." }));
-            extensions.Items.Add(new MenuFlyoutSeparator());
-            extensions.Items.Add(new MenuFlyoutItem { Text = "Popular Extensions" });
-            ((MenuFlyoutItem)extensions.Items[^1]).Click += PopularExtensions_Click;
+            if (!OrionBackend.IsBlinkEngine)
+            {
+                extensions.Items.Add(new MenuFlyoutSeparator());
+                extensions.Items.Add(new MenuFlyoutItem { Text = "Popular Extensions" });
+                ((MenuFlyoutItem)extensions.Items[^1]).Click += PopularExtensions_Click;
+            }
             int extDynamicCount = 0;
             menu.Opening += (s, e) =>
             {

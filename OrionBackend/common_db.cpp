@@ -1,5 +1,6 @@
 #include "pch.h"
 #include "common_db.h"
+#include "utils.h"
 
 #include <sqlite3.h>
 #include <src/file_system.h>
@@ -11,7 +12,7 @@ namespace orion {
 
 namespace {
 
-constexpr const char* kAppId = "com.kagi.orion";
+constexpr const char* kAppId = kOrionAppId;
 constexpr const char* kDefaultIcon = "<span foreground=\"#2646DE\">⬤</span>";
 constexpr const char* kEngineSettingKey = "settings::general::browser_engine";
 
@@ -51,6 +52,7 @@ public:
         sqlite3_bind_text(m_stmt, index, value.c_str(), (int)value.size(), SQLITE_TRANSIENT);
         return *this;
     }
+    int step() { return m_stmt ? sqlite3_step(m_stmt) : SQLITE_MISUSE; }
     bool step_row() { return m_stmt && sqlite3_step(m_stmt) == SQLITE_ROW; }
     bool step_done() { return m_stmt && sqlite3_step(m_stmt) == SQLITE_DONE; }
 
@@ -677,6 +679,54 @@ void CommonDb::remove_preseed_row(
         del.step_done();
     }
     sqlite3_close(db);
+}
+
+CommonDb::ProfileRowState CommonDb::profile_row_state(
+    const std::filesystem::path& profile_db, int64_t id)
+{
+    sqlite3* db = openSqlite(profile_db);
+    if (!db)
+        return ProfileRowState::Real;
+    ProfileRowState state = ProfileRowState::Real;
+    {
+        Stmt stmt(db, "SELECT is_test, name FROM profiles WHERE id = ?1");
+        if (stmt.valid()) {
+            stmt.bind(1, id);
+            // Only a finished query with no row is Missing: a read error
+            // (busy, I/O) stays Real, since provisioning an existing
+            // profile would fail startup.
+            int rc = stmt.step();
+            if (rc == SQLITE_ROW) {
+                if (stmt.column_int64(0) != 0
+                    || stmt.column_text(1) == "profiles_db_test: Test Profile")
+                    state = ProfileRowState::Test;
+            } else if (rc == SQLITE_DONE) {
+                state = ProfileRowState::Missing;
+            } else {
+                orion::log_warning("CommonDb> reading profile %lld failed: %s",
+                    (long long)id, sqlite3_errmsg(db));
+            }
+        }
+    }
+    sqlite3_close(db);
+    return state;
+}
+
+bool CommonDb::adopt_test_profile_row(const std::filesystem::path& profile_db,
+    int64_t id, const std::string& name, const std::string& icon)
+{
+    sqlite3* db = openSqlite(profile_db);
+    if (!db)
+        return false;
+    bool ok = false;
+    {
+        Stmt stmt(db,
+            "UPDATE profiles SET is_test = 0, name = ?2, icon_name = ?3, keyboard_shortcut = ''"
+            " WHERE id = ?1 AND is_internal = 0");
+        ok = stmt.valid() && (stmt.bind(1, id).bind(2, name).bind(3, icon), stmt.step_done());
+    }
+    sqlite3_close(db);
+    return ok;
 }
 
 } // namespace orion

@@ -114,6 +114,24 @@ namespace Orion
         }
 
         /// <summary>
+        /// Opens a link another app sent to Orion, in a new tab unless the
+        /// active tab is still empty.
+        /// </summary>
+        internal void OpenExternalUrl(string url)
+        {
+            if (ViewModel.ActiveTab is { IsPinned: false } tab && BrowserTab.IsNewTabUrl(tab.Url))
+                NavigateToUrl(url);
+            else
+                _ = ViewModel.CreateNewTab(url);
+        }
+
+        internal void RefreshDefaultBrowserStatus()
+        {
+            if (SettingsPageContent.Visibility == Visibility.Visible)
+                SettingsPageContent.RefreshDefaultBrowserStatus();
+        }
+
+        /// <summary>
         /// Opens an activated bookmark. A modifier gesture (Ctrl/Shift held during
         /// activation) diverts it like a modifier-clicked link; otherwise it opens
         /// in a new tab when the active tab is pinned or
@@ -261,12 +279,52 @@ namespace Orion
 
         private void PageZoom_Click(object sender, RoutedEventArgs e)
         {
-            if (sender is RadioMenuFlyoutItem item && item.Tag is string zoomLevel)
+            if (sender is RadioMenuFlyoutItem item && item.Tag is string zoomLevel
+                && int.TryParse(zoomLevel, out int percent) && ActivePageView is NativeWebView view)
             {
-                _ = int.Parse(zoomLevel);
-                // TODO: Apply zoom level to current page
+                view.PageZoom = percent;
             }
         }
+
+        // Ticks the Page Zoom entry matching the page; none when the zoom
+        // came from Ctrl+/- and sits between the listed levels.
+        private void WebsiteSettingsFlyout_Opening(object sender, object e)
+        {
+            int current = ActivePageView?.PageZoom ?? 100;
+            PageZoomMenu.IsEnabled = ActivePageView != null;
+            foreach (MenuFlyoutItemBase entry in PageZoomMenu.Items)
+            {
+                if (entry is RadioMenuFlyoutItem radio)
+                    radio.IsChecked = radio.Tag is string tag && tag == current.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            }
+        }
+
+        // Chromium's zoom levels, for Ctrl+/- stepping.
+        private static readonly int[] s_zoomSteps = [25, 33, 50, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200, 250, 300, 400, 500];
+
+        /// <summary>The active tab's web view; null on internal pages (Settings, Start Page).</summary>
+        private NativeWebView? ActivePageView =>
+            // A tab that went from a site to an internal page keeps its hidden view.
+            ViewModel.ActiveTab?.IsInternalPage == true ? null : ViewModel.ActiveTabViewModel?.NativeWebView;
+
+        private void StepPageZoom(bool zoomIn)
+        {
+            if (ActivePageView is not NativeWebView view)
+                return;
+            int current = view.PageZoom;
+            int next = zoomIn
+                ? s_zoomSteps.FirstOrDefault(step => step > current, s_zoomSteps[^1])
+                : s_zoomSteps.LastOrDefault(step => step < current, s_zoomSteps[0]);
+            view.PageZoom = next;
+        }
+
+        private void ResetPageZoom()
+        {
+            if (ActivePageView is NativeWebView view)
+                view.PageZoom = 100;
+        }
+
+        private void PrintActivePage() => ActivePageView?.Print();
 
         private void AddressBarTextBox_KeyDown(object sender, KeyRoutedEventArgs e)
         {
@@ -297,11 +355,12 @@ namespace Orion
         /// TextBox's internal OnKeyDown sends WM_KEYDOWN to RichEdit, which handles
         /// VK_TAB by inserting a tab character and marking the event as handled — our
         /// KeyDown handler never fires. PreviewKeyDown runs before that, so we can
-        /// intercept Ctrl+Tab and dispatch it as a shortcut instead.
+        /// intercept Ctrl+Tab and dispatch it as a shortcut instead. Ctrl+- (Zoom Out)
+        /// too: RichEdit replaces the selected address with an invisible hyphen.
         /// </summary>
         private void AddressBarTextBox_PreviewKeyDown(object sender, KeyRoutedEventArgs e)
         {
-            if (e.Key != Windows.System.VirtualKey.Tab)
+            if (e.Key is not (Windows.System.VirtualKey.Tab or VK_OEM_MINUS))
                 return;
 
             if (DispatchShortcut(e.Key, GetCurrentCtrlShiftModifiers()))

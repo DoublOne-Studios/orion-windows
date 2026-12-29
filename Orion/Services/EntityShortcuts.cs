@@ -22,9 +22,18 @@ namespace Orion
         // check (macOS blocks chords taken by the menu bar, naming the item).
         private static readonly Dictionary<KeyCombo, string> _builtinNames = [];
 
+        /// <summary>Clears built-in shortcut entries before rebuilding after an edit.</summary>
+        public static void ClearBuiltins() => _builtinNames.Clear();
+
         /// <summary>Registered by MainWindowContent for every built-in shortcut.</summary>
         public static void RegisterBuiltin(KeyCombo combo, string displayName) =>
             _builtinNames[combo] = displayName;
+
+        public static void UnregisterBuiltin(KeyCombo combo, string displayName)
+        {
+            if (_builtinNames.TryGetValue(combo, out string? existing) && existing == displayName)
+                _ = _builtinNames.Remove(combo);
+        }
 
         /// <summary>
         /// Display name of the built-in shortcut holding combo, or null.

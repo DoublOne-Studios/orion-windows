@@ -385,6 +385,8 @@ namespace Orion
             BookmarksChanged.Changed -= OnBookmarksChanged;
             HistoryChanged.Changed -= OnHistoryChanged;
             EntityShortcuts.Changed -= RebuildEntityAccelerators;
+            ViewModel.TabGroups.CollectionChanged -= OnTabGroupsChangedForShortcuts;
+            ShortcutOverrides.Changed -= ApplyShortcutOverrides;
             CleanupDownloadTracking();
 
             WebViewHost.HideAll();
