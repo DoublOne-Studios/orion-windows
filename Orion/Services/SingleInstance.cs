@@ -29,10 +29,10 @@ namespace Orion
         /// <summary>
         /// Returns true when this process now owns the profile. Returns false
         /// when another process already owns it — in that case the running
-        /// instance has been asked to open a window and the caller should
-        /// exit immediately.
+        /// instance has been asked to open a window (and <paramref name="url"/>
+        /// in it, if given) and the caller should exit immediately.
         /// </summary>
-        public static bool TryAcquire(long profileId)
+        public static bool TryAcquire(long profileId, string? url = null)
         {
             _ownerMutex = new Mutex(true, MutexName(profileId), out bool createdNew);
             if (createdNew)
@@ -48,7 +48,7 @@ namespace Orion
                     ".", PipeName(profileId), PipeDirection.Out);
                 client.Connect(2000);
                 using var writer = new StreamWriter(client);
-                writer.WriteLine("open");
+                writer.WriteLine(url == null ? "open" : OpenUrlPrefix + url);
                 writer.Flush();
             }
             catch (Exception ex)
@@ -178,10 +178,12 @@ namespace Orion
         /// quit without asking again. <paramref name="onNotify"/> receives the
         /// payload of each forwarded notification activation ("notify <payload>",
         /// see <see cref="ForwardNotificationActivation"/>).
+        /// <paramref name="onOpenUrl"/> receives a link another app sent to a
+        /// later launch ("open-url <url>").
         /// </summary>
         public static void StartServer(long profileId, DispatcherQueue dispatcher, Action onOpen,
             Action onProfileDeleted, Action onProfilesChanged, Action onQuit,
-            Action<string>? onNotify = null)
+            Action<string>? onNotify = null, Action<string>? onOpenUrl = null)
         {
             var thread = new Thread(() =>
             {
@@ -212,6 +214,14 @@ namespace Orion
                             string payload = request[NotifyPrefix.Length..];
                             _ = dispatcher.TryEnqueue(() => onNotify(payload));
                         }
+                        // Any process of this user can write to the pipe, so
+                        // the URL is checked again here.
+                        else if (request != null && onOpenUrl != null
+                                 && request.StartsWith(OpenUrlPrefix, StringComparison.Ordinal)
+                                 && LaunchUrl.Normalize(request[OpenUrlPrefix.Length..]) is string url)
+                        {
+                            _ = dispatcher.TryEnqueue(() => onOpenUrl(url));
+                        }
                     }
                     catch (Exception ex)
                     {
@@ -227,6 +237,7 @@ namespace Orion
         }
 
         private const string NotifyPrefix = "notify ";
+        private const string OpenUrlPrefix = "open-url ";
 
         /// <summary>
         /// Hands a notification activation that arrived in this process to the

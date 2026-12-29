@@ -114,6 +114,24 @@ namespace Orion
         }
 
         /// <summary>
+        /// Opens a link another app sent to Orion, in a new tab unless the
+        /// active tab is still empty.
+        /// </summary>
+        internal void OpenExternalUrl(string url)
+        {
+            if (ViewModel.ActiveTab is { IsPinned: false } tab && BrowserTab.IsNewTabUrl(tab.Url))
+                NavigateToUrl(url);
+            else
+                _ = ViewModel.CreateNewTab(url);
+        }
+
+        internal void RefreshDefaultBrowserStatus()
+        {
+            if (SettingsPageContent.Visibility == Visibility.Visible)
+                SettingsPageContent.RefreshDefaultBrowserStatus();
+        }
+
+        /// <summary>
         /// Opens an activated bookmark. A modifier gesture (Ctrl/Shift held during
         /// activation) diverts it like a modifier-clicked link; otherwise it opens
         /// in a new tab when the active tab is pinned or

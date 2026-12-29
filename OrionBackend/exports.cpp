@@ -185,7 +185,8 @@ extern "C" __declspec(dllexport) int CheckBrowserSubprocess()
     bool is_subprocess = false;
     int argc = 0;
     if (LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc)) {
-        for (int i = 1; i < argc && !is_subprocess; ++i)
+        // What follows --single-argument is a link from another app, not a flag.
+        for (int i = 1; i < argc && !is_subprocess && wcscmp(argv[i], L"--single-argument") != 0; ++i)
             is_subprocess = wcsncmp(argv[i], L"--type=", 7) == 0;
         LocalFree(argv);
     }

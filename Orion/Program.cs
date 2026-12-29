@@ -24,14 +24,19 @@ namespace Orion
             // and exits on. A normal launch returns immediately. Placed after
             // the CEF subprocess check, which never sees those arguments, so
             // CEF's many child launches skip it.
-            Velopack.VelopackApp.Build().Run();
+            // The hooks keep Orion's entry in Windows' Default apps list.
+            Velopack.VelopackApp.Build()
+                .OnAfterInstallFastCallback(_ => DefaultBrowser.Register())
+                .OnAfterUpdateFastCallback(_ => DefaultBrowser.Register())
+                .OnBeforeUninstallFastCallback(_ => DefaultBrowser.Unregister())
+                .Run();
 #endif
 
             // One profile per process: resolve which profile this process
             // hosts (running the first-launch registry migration if needed),
             // then either claim it or forward to the instance that owns it.
             long requestedProfile = 0;
-            foreach (string a in args)
+            foreach (string a in LaunchUrl.FlagArgs(args))
             {
                 if (a.StartsWith("--profile=", System.StringComparison.Ordinal)
                     && long.TryParse(a["--profile=".Length..], out long parsed))
@@ -39,6 +44,8 @@ namespace Orion
                     requestedProfile = parsed;
                 }
             }
+            bool profileRequested = requestedProfile != 0;
+            string? url = LaunchUrl.FromCommandLine(System.Environment.CommandLine, args);
             // A cold start (no --profile) reopens the profiles that were open
             // when the user last quit Orion (one process per profile): the
             // profile focused at quit hosts this process, the rest are spawned
@@ -70,11 +77,25 @@ namespace Orion
                 }
             }
 
+            // A link from another app opens in the profile Settings names
+            // (last active or default); the reopened ones still come back.
+            if (url != null && !profileRequested)
+            {
+                long linkProfile = App.ResolveLinkProfile();
+                if (requestedProfile != 0 && linkProfile != requestedProfile)
+                {
+                    App.ReopenProfileIds.Add(requestedProfile);
+                    _ = App.ReopenProfileIds.Remove(linkProfile);
+                }
+                requestedProfile = linkProfile;
+            }
+
             long profileId = OrionBackend.ResolveStartupProfile(requestedProfile);
             if (profileId == 0)
                 profileId = requestedProfile;  // InitOrionCore will surface the error
             App.StartupProfileId = profileId;
-            if (!SingleInstance.TryAcquire(profileId))
+            App.StartupUrl = url;
+            if (!SingleInstance.TryAcquire(profileId, url))
                 return;
 
             // [STAThread] can't be used — it inits COM as STA before Main,

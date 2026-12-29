@@ -122,6 +122,45 @@ namespace Orion
         /// </summary>
         internal static readonly List<long> ReopenProfileIds = [];
 
+        /// <summary>
+        /// A link or local HTML file this launch was asked to open. Filled by
+        /// Program.Main; null in packaged builds.
+        /// </summary>
+        internal static string? StartupUrl;
+
+        private const string LinksOpenInKey = "settings::general::open_external_links_in";
+        private const string LastActiveProfileKey = "settings::general::last_active_profile";
+
+        /// <summary>
+        /// "Open external links in": the default profile, or (the default) the
+        /// last active one. App-wide, since it picks the profile.
+        /// Stored as last_active_profile = 1, default_profile = 2.
+        /// </summary>
+        internal static bool LinksOpenInDefaultProfile
+        {
+            get => OrionBackend.GetAppSetting(LinksOpenInKey, "1") == "2";
+            set => OrionBackend.SetAppSetting(LinksOpenInKey, value ? "2" : "1");
+        }
+
+        /// <summary>The profile that opens a link sent by another app; needs the registry open.</summary>
+        internal static long ResolveLinkProfile()
+        {
+            long id = 0;
+            if (!LinksOpenInDefaultProfile)
+                _ = long.TryParse(OrionBackend.GetAppSetting(LastActiveProfileKey, ""), out id);
+            // 0 asks for the default profile, and is what a deleted one resolves to.
+            long resolved = OrionBackend.ResolveStartupProfile(id);
+            return resolved != 0 ? resolved : OrionBackend.ResolveStartupProfile(0);
+        }
+
+        /// <summary>Records this process's profile as the last active one.</summary>
+        internal static void RememberActiveProfile()
+        {
+            string id = OrionBackend.GetCurrentProfileId().ToString();
+            if (OrionBackend.GetAppSetting(LastActiveProfileKey, "") != id)
+                OrionBackend.SetAppSetting(LastActiveProfileKey, id);
+        }
+
         protected override void OnLaunched(LaunchActivatedEventArgs args)
         {
             // One profile per process: the registry (common orion.db) is
@@ -140,7 +179,7 @@ namespace Orion
             // --engine=webkit|blink overrides. The plugin must be loaded
             // before the watcher thread reads GetCefWakeupEventHandle and
             // before the first window.
-            string? engineArg = Environment.GetCommandLineArgs()
+            string? engineArg = LaunchUrl.FlagArgs(Environment.GetCommandLineArgs())
                 .FirstOrDefault(a => a.StartsWith("--engine=", StringComparison.Ordinal))?["--engine=".Length..];
             if (!TryLoadBrowserEngine(currentProfile, engineArg))
                 return;
@@ -269,7 +308,15 @@ namespace Orion
                 () => OnProfileDeleted(currentProfile.Id),
                 OnProfilesChangedByOtherProcess,
                 MainWindow.ExitAll,
-                NotificationService.HandleForwardedActivation);
+                NotificationService.HandleForwardedActivation,
+                url => MainWindow.OpenExternalUrl(currentProfile, url));
+
+            // Once the first window has set itself up.
+            if (StartupUrl is string startupUrl)
+            {
+                _ = dispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low,
+                    () => MainWindow.OpenExternalUrl(currentProfile, startupUrl));
+            }
 
             // Remove leftover data dirs of deleted profiles (their rows mark
             // the ids as permanently burned; a dir survives deletion when its
