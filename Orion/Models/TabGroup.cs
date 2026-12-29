@@ -147,6 +147,14 @@ namespace Orion
             return false;
         }
 
+        /// <summary>The top-level tab that <paramref name="tab"/> is nested under, or the tab itself.</summary>
+        public BrowserTab TopLevelTab(BrowserTab tab)
+        {
+            while (TryFindParentTab(tab, out BrowserTab? parent) && parent != null)
+                tab = parent;
+            return tab;
+        }
+
         public void AddTab(BrowserTab tab)
         {
             Tabs.Add(tab);
@@ -207,10 +215,7 @@ namespace Orion
             if (!TryFindParentTab(tab, out BrowserTab? parent) || (parent == null && tab.Children.Count == 0))
                 return;
 
-            BrowserTab root = tab;
-            while (TryFindParentTab(root, out BrowserTab? up) && up != null)
-                root = up;
-            int rootIndex = Tabs.IndexOf(root);
+            int rootIndex = Tabs.IndexOf(TopLevelTab(tab));
 
             BrowserTab[] children = [.. tab.Children];
             ObservableCollection<BrowserTab> siblings = parent?.Children ?? Tabs;

@@ -422,6 +422,35 @@ namespace Orion
         }
 
         [Fact]
+        public void CloseTabsToTheRight_CountsPinnedTabsAsFirst()
+        {
+            var vm = new MainWindowViewModel(TestProfile);
+            BrowserTab first = vm.ActiveGroup!.Model.Tabs[0];
+            BrowserTab second = vm.CreateNewTab("https://a.com")!;
+            BrowserTab pinned = vm.CreateNewTab("https://b.com")!;
+            pinned.IsPinned = true;
+
+            vm.CloseTabsToTheRight(pinned);
+
+            Assert.DoesNotContain(first, vm.ActiveGroup.Model.FlattenedTabs);
+            Assert.DoesNotContain(second, vm.ActiveGroup.Model.FlattenedTabs);
+            Assert.Contains(pinned, vm.ActiveGroup.Model.FlattenedTabs);
+        }
+
+        [Fact]
+        public void NewTabWithoutOpener_StaysOutOfTheActiveTabsFlow()
+        {
+            var vm = new MainWindowViewModel(TestProfile) { ShowNestedVerticalTabs = true };
+            BrowserTab root = vm.CreateNewTab("https://a.com")!;
+            BrowserTab child = vm.CreateNewTab("https://a.com/1", opener: root)!;
+            Assert.Same(child, vm.ActiveGroup!.ActiveTab);
+
+            BrowserTab bookmark = vm.CreateNewTab("https://b.com", insertAfterActive: true)!;
+
+            Assert.Equal(vm.ActiveGroup.Model.Tabs.IndexOf(root) + 1, vm.ActiveGroup.Model.Tabs.IndexOf(bookmark));
+        }
+
+        [Fact]
         public void CloseTabsToTheRight_LastTab_DoesNothing()
         {
             var vm = new MainWindowViewModel(TestProfile);

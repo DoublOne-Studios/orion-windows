@@ -537,9 +537,19 @@ namespace Orion
                     _commandPalettePendingPage = null;
                 if (afterCommandPalette && (session != _commandPaletteSession || IsCommandPaletteOpen))
                     return;
-                NativeWebView? webView = ViewModel.ActiveTabViewModel?.NativeWebView;
-                if (webView != null && Win32.IsWindow(webView.Hwnd))
+                if (ActivePageView is { } webView && Win32.IsWindow(webView.Hwnd))
+                {
                     _ = Win32.SetFocus(webView.Hwnd);
+                }
+                else if (AddressBarTextBox.FocusState != FocusState.Unfocused)
+                {
+                    // The address bar hides its text box when not in use, so
+                    // typing there would go unseen.
+                    FrameworkElement? page = new FrameworkElement[] { SettingsPageContent, DownloadsPageContent, StartPageContent }
+                        .FirstOrDefault(p => p.Visibility == Visibility.Visible);
+                    if (page != null && FocusManager.FindFirstFocusableElement(page) is Control first)
+                        _ = first.Focus(FocusState.Programmatic);
+                }
             });
         }
     }

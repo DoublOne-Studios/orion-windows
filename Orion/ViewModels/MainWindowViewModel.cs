@@ -1136,7 +1136,8 @@ namespace Orion
             }
             else if (activeTab != null)
             {
-                group.InsertTabAfter(tab, activeTab);
+                // Not opened from the active tab, so not part of its flow.
+                group.InsertTabAfter(tab, ShowNestedVerticalTabs ? group.TopLevelTab(activeTab) : activeTab);
                 SaveTabPlace(group, tab);
             }
             else
@@ -1485,9 +1486,11 @@ namespace Orion
         }
 
         /// <summary>
-        /// Closes all tabs to the right of the specified tab (in flattened order).
+        /// Closes all tabs listed after the specified one.
         /// </summary>
-        public void CloseTabsToTheRight(BrowserTab tab)
+        /// <param name="tab">The tab to start from; it stays open.</param>
+        /// <param name="listed">The tabs in the order the window lists them. By default pinned ones first.</param>
+        public void CloseTabsToTheRight(BrowserTab tab, BrowserTab[]? listed = null)
         {
             if (ActiveGroup == null)
                 return;
@@ -1495,12 +1498,12 @@ namespace Orion
             bool protectPinned = OrionBackend.GetBoolSetting(_profileId,
                 "settings::tabs::prevent_closing_pinned_tabs", "settings::tabs", "prevent_closing_pinned_tabs", true);
 
-            BrowserTab[] flat = [.. ActiveGroup.Model.FlattenedTabs];
-            int index = Array.IndexOf(flat, tab);
+            listed ??= [.. ActiveGroup.Model.FlattenedTabs.OrderBy(t => !t.IsPinned)];
+            int index = Array.IndexOf(listed, tab);
             if (index < 0)
                 return;
 
-            BrowserTab[] toClose = [.. flat.Skip(index + 1).Where(t => !(protectPinned && t.IsPinned))];
+            BrowserTab[] toClose = [.. listed.Skip(index + 1).Where(t => !(protectPinned && t.IsPinned))];
             long[] dbIds = [.. toClose.Where(t => t.Id != 0).Select(t => t.Id)];
             BrowserTab? active = ActiveGroup.ActiveTab;
             foreach (BrowserTab t in toClose)
