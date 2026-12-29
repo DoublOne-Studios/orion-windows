@@ -145,6 +145,25 @@ so core's own `create_profile` allocates exactly the registry id N together
 with all its default rows (bookmark folders, shared-pinned-tabs window,
 default settings, toolbar items); the throwaway row is then removed.
 
+Provisioning also runs when `profile.db` exists but has no row for the
+profile (`CommonDb::profile_row_state`). A first launch that dies between the
+migration and `create_profile` leaves exactly that file, and the next launch
+would otherwise skip provisioning for good. In that state every window insert
+fails its `profile_id` foreign key, so `CreateOrionWindowEntry` returns 0 and
+every space gets id 0, and tabs, history and settings are not saved either.
+
+**Debug builds run a core self-test against the real profile DB.**
+`core_api.cpp` defines `ENABLE_PROFILES_DB_TEST` as `!NDEBUG`, and
+`CoreApi::init` then runs `test_profiles_db` (`core/profiles_db/test.cpp`).
+It creates `is_test` profiles named `profiles_db_test: …` and, as its first
+step, deletes every `is_test` profile left over from earlier runs. If a
+first launch in a Debug build left the profile bound to one of those test
+rows, the next Debug launch deletes that row, and the cascade wipes the
+profile's windows, tabs, history and settings. Release builds don't run the
+self-test. InitOrionCore now turns a test-flagged row for the hosted profile
+into a real one (`adopt_test_profile_row`). Still, run Debug builds against a
+throwaway data folder, never against data you want to keep.
+
 ## Caveats / follow-ups
 
 - Profiles deleted before the deleted-row design have no registry row, so

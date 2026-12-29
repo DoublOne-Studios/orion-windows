@@ -90,6 +90,17 @@ public:
     // Removes the throwaway row (id = target_id-1, is_test = 1) if present.
     static void remove_preseed_row(const std::filesystem::path& profile_db,
         int64_t target_id);
+    // State of the profile DB's row for `id`. Real when the DB can't be
+    // read, so callers never re-provision a DB they couldn't inspect.
+    enum class ProfileRowState { Real, Test, Missing };
+    static ProfileRowState profile_row_state(const std::filesystem::path& profile_db,
+        int64_t id);
+    // Turns a test-flagged row for `id` into a real one (is_test = 0, the
+    // registry's name, no shortcut). Debug builds of the core run a
+    // self-test at init that deletes every is_test row, and its cascade
+    // would take the profile's windows, tabs, history and settings along.
+    static bool adopt_test_profile_row(const std::filesystem::path& profile_db,
+        int64_t id, const std::string& name, const std::string& icon);
 
     // Registry ids never collide with core's internal profile (id 1 in every
     // per-profile DB); the first real profile id is 2.
