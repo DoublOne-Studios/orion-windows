@@ -427,7 +427,8 @@ namespace Orion
 
             using var request = new HttpRequestMessage(HttpMethod.Get, iconUrl);
             // Some hosts refuse a request without a User-Agent.
-            string ua = MainWindowViewModel.GetUserAgentString(ViewModel.ActiveProfileId) ?? MainWindowViewModel.DefaultUserAgent;
+            // Null means pages get Chromium's own, so look like Chrome here too.
+            string ua = MainWindowViewModel.GetUserAgentString(ViewModel.ActiveProfileId) ?? MainWindowViewModel.ChromeUserAgent;
             _ = request.Headers.TryAddWithoutValidation("User-Agent", ua);
             using HttpResponseMessage response = await s_faviconHttpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
             if (!response.IsSuccessStatusCode)
