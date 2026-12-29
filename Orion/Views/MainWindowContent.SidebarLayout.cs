@@ -1,6 +1,7 @@
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Media;
 using System;
 using System.Collections.Generic;
@@ -808,7 +809,17 @@ namespace Orion
                 };
                 BrowserTab captured = tab;
                 btn.Click += (_, _) => SwitchToTab(captured);
-                btn.ContextFlyout = BuildTabContextMenu(captured);
+                // Built when asked for: what it closes and can reload changes
+                // while this button stays.
+                btn.ContextRequested += (_, e) =>
+                {
+                    MenuFlyout menu = BuildTabContextMenu(captured);
+                    if (e.TryGetPosition(btn, out Point position))
+                        menu.ShowAt(btn, new FlyoutShowOptions { Position = position });
+                    else
+                        menu.ShowAt(btn);
+                    e.Handled = true;
+                };
                 PinnedTabsPanel.Children.Add(btn);
             }
 

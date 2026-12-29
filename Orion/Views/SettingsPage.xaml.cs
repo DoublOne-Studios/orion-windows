@@ -42,6 +42,14 @@ namespace Orion
                 VerticalTabLayoutRadio.IsChecked = MainViewModel!.TabLayout == TabLayout.vertical;
                 _isLoadingSettings = false;
             }
+            // The View menu switches these two as well.
+            else if (e.PropertyName is nameof(MainWindowViewModel.ShowTopFavorites) or nameof(MainWindowViewModel.ShowBookmarksBar))
+            {
+                _isLoadingSettings = true;
+                ShowTopFavoritesCheckBox.IsChecked = MainViewModel!.ShowTopFavorites;
+                ShowBookmarksBarCheckBox.IsChecked = MainViewModel!.ShowBookmarksBar;
+                _isLoadingSettings = false;
+            }
         }
 
         public SettingsPage()
