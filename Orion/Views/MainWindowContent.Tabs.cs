@@ -90,15 +90,23 @@ namespace Orion
         {
             _nestedVerticalTabTemplate ??= VerticalTabStrip.ItemTemplate;
 
-            if (ViewModel.ShowNestedVerticalTabs)
+            if (IsSidebarLayout)
+            {
+                // Always flat: SyncSidebarTodayTabs indents nested tabs itself.
+                VerticalTabStrip.ItemTemplate = (DataTemplate)Resources["FlatVerticalTabTemplate"];
+                VerticalTabStrip.ItemsSource = _sidebarTodayTabs;
+            }
+            else if (ViewModel.ShowNestedVerticalTabs)
             {
                 VerticalTabStrip.ItemTemplate = _nestedVerticalTabTemplate;
-                VerticalTabStrip.ItemsSource = IsSidebarLayout ? _sidebarTodayTabs : ViewModel.ActiveGroupTabs;
+                VerticalTabStrip.ItemsSource = ViewModel.ActiveGroupTabs;
             }
             else
             {
+                foreach (BrowserTab tab in ViewModel.ActiveGroup?.Model.FlattenedTabs ?? [])
+                    SetSidebarRow(tab, indentLevel: 0, nestedCount: 0);
                 VerticalTabStrip.ItemTemplate = (DataTemplate)Resources["FlatVerticalTabTemplate"];
-                VerticalTabStrip.ItemsSource = IsSidebarLayout ? _sidebarTodayTabs : ViewModel.FlattenedActiveGroupTabs;
+                VerticalTabStrip.ItemsSource = ViewModel.FlattenedActiveGroupTabs;
             }
 
             // The sidebar layout's Today list is a filtered mirror, not the
@@ -114,6 +122,7 @@ namespace Orion
                 RefreshPinnedTabs();
                 SyncSidebarTodayTabs();
             }
+            QueueNestedTabLines();
         }
 
         private void UpdateCompactTabsColumn()
@@ -173,7 +182,7 @@ namespace Orion
                 else if (ViewModel.TabLayout == TabLayout.compact)
                     CompactTabStrip.SelectedItem = tab;
                 if (ViewModel.ShowSidebar && ViewModel.SelectedSidebarPage == SidebarPage.tabs)
-                    VerticalTabStrip.SelectedItem = IsSidebarLayout && (IsOwnedFavorite(tab) || tab.IsPinned) ? null : tab;
+                    VerticalTabStrip.SelectedItem = IsSidebarLayout ? SidebarRowFor(tab) : tab;
                 RescueLostFocus();
                 if (tab.Url == "about:blank")
                     _ = FocusAddressBar();
@@ -244,7 +253,9 @@ namespace Orion
         /// settings::tabs::when_opening_link_in_new_tab_make_it_active is on;
         /// settings::tabs::open_new_tab_next_to_current_tab picks the position.
         /// </summary>
-        internal void OpenLink(string url, OrionBackend.OpenDisposition disposition, string? title = null)
+        /// <param name="opener">The tab whose page holds the link; null for bookmarks, history and the like.</param>
+        internal void OpenLink(string url, OrionBackend.OpenDisposition disposition, string? title = null,
+            BrowserTab? opener = null)
         {
             if (disposition == OrionBackend.OpenDisposition.NewWindow)
             {
@@ -260,10 +271,18 @@ namespace Orion
                 "open_new_tab_next_to_current_tab", false);
 
             if (disposition == OrionBackend.OpenDisposition.NewForegroundTab || makeActive)
-                _ = ViewModel.CreateNewTab(url, title, insertAfterActive: nextToCurrent);
+                _ = ViewModel.CreateNewTab(url, title, insertAfterActive: nextToCurrent, opener: NestingOpener(opener));
             else
-                OpenNewBackgroundTab(url, insertAfterActive: nextToCurrent, title);
+                OpenNewBackgroundTab(url, insertAfterActive: nextToCurrent, title, NestingOpener(opener));
         }
+
+        /// <summary>
+        /// The tab a page opened from <paramref name="opener"/> should nest
+        /// under. A favourite's tab shows as a tile, not as a row, so there is
+        /// nothing to nest under.
+        /// </summary>
+        private BrowserTab? NestingOpener(BrowserTab? opener) =>
+            opener != null && !IsOwnedFavorite(opener) ? opener : null;
 
         private void OpenLinkInNewWindow(string url, string? title = null)
         {
@@ -416,6 +435,12 @@ namespace Orion
                 CloseTab(tab);
         }
 
+        private void VerticalTabFold_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is Button { Tag: BrowserTab tab })
+                ViewModel.SetTabCollapsed(tab, !tab.IsCollapsed);
+        }
+
         private void VerticalTab_PointerPressed(object sender, Microsoft.UI.Xaml.Input.PointerRoutedEventArgs e)
         {
             if (e.GetCurrentPoint(null).Properties.IsMiddleButtonPressed
@@ -484,6 +509,8 @@ namespace Orion
             pin.Click += (s, e) =>
             {
                 tab.IsPinned = !tab.IsPinned;
+                if (tab.IsPinned)
+                    ViewModel.ActiveGroup?.Model.LiftPinnedTab(tab);
                 // The sidebar only watches the active tab, so a pin change on
                 // any other tab must refresh Pinned and Today here.
                 RefreshPinnedTabs();

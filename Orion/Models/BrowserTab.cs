@@ -301,6 +301,48 @@ namespace Orion
         public Thickness VerticalTabContentMargin =>
             Children.Count > 0 ? new Thickness(0) : new Thickness(-18, 0, 0, 0);
 
+        /// <summary>
+        /// True while the tabs nested under this one are folded away in the
+        /// sidebar. MainWindowViewModel.SetTabCollapsed changes and saves it.
+        /// </summary>
+        [ObservableProperty]
+        [NotifyPropertyChangedFor(nameof(FoldGlyph))]
+        [NotifyPropertyChangedFor(nameof(FoldButtonName))]
+        [NotifyPropertyChangedFor(nameof(FoldedCountVisibility))]
+        public partial bool IsCollapsed { get; set; }
+
+        /// <summary>How far the tab's sidebar row is indented. Set with the row list (NestedTabRows).</summary>
+        [ObservableProperty]
+        [NotifyPropertyChangedFor(nameof(SidebarRowMargin))]
+        public partial int IndentLevel { get; set; }
+
+        /// <summary>Number of tabs nested under this one, at any depth. Set with the row list (NestedTabRows).</summary>
+        [ObservableProperty]
+        [NotifyPropertyChangedFor(nameof(FoldButtonName))]
+        [NotifyPropertyChangedFor(nameof(FoldButtonVisibility))]
+        [NotifyPropertyChangedFor(nameof(NestedCountText))]
+        [NotifyPropertyChangedFor(nameof(FoldedCountVisibility))]
+        public partial int NestedCount { get; set; }
+
+        /// <summary>
+        /// Cancels most of the 40 px chevron gutter TreeViewItem always
+        /// reserves, so site badges line up with "+ New tab", then indents.
+        /// </summary>
+        public Thickness SidebarRowMargin => new(-32 + (IndentLevel * NestedTabRows.IndentStep), 0, 0, 0);
+
+        public string FoldGlyph => IsCollapsed ? PhosphorIcons.CaretRight : PhosphorIcons.CaretDown;
+
+        public string FoldButtonName => IsCollapsed
+            ? $"Show {NestedCount} {(NestedCount == 1 ? "tab" : "tabs")} opened from here"
+            : "Fold away tabs opened from here";
+
+        public string NestedCountText => NestedCount.ToString();
+
+        public Visibility FoldButtonVisibility => NestedCount > 0 ? Visibility.Visible : Visibility.Collapsed;
+
+        public Visibility FoldedCountVisibility =>
+            IsCollapsed && NestedCount > 0 ? Visibility.Visible : Visibility.Collapsed;
+
         public static async Task<ImageSource?> CreateFaviconImageAsync(byte[] data, string? url = null)
         {
             try

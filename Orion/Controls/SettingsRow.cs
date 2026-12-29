@@ -88,7 +88,7 @@ namespace Orion
         /// <summary>
         /// The row's control (a switch, combo box, ...) has no label of its own:
         /// the visible label is Header. Give the control Header as its accessible
-        /// name so screen readers announce "Show tab trails, check box, on"
+        /// name so screen readers announce "Show flows, check box, on"
         /// instead of an unnamed check box. An explicit AutomationProperties.Name
         /// set on the control in XAML is kept.
         /// </summary>

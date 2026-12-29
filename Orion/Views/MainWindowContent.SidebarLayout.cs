@@ -1,3 +1,4 @@
+using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
@@ -6,6 +7,7 @@ using System.Collections.Generic;
 using System.Collections.Specialized;
 using System.ComponentModel;
 using System.Linq;
+using Windows.Foundation;
 using Windows.UI;
 
 namespace Orion
@@ -67,6 +69,7 @@ namespace Orion
                 UpdatePageFrame();
                 RefreshPinnedTabs();
                 RefreshFavoriteTileStates();
+                QueueNestedTabLines();
             };
             SidebarPaneHeader.SizeChanged += (_, _) => UpdateVerticalTabScrollViewerHeight();
             ObserveActiveGroupForPinned(ViewModel.ActiveGroup?.Model);
@@ -167,7 +170,10 @@ namespace Orion
         private void OnSpaceStyleChanged(long groupId)
         {
             if (ViewModel.ActiveGroup?.Model.Id == groupId)
+            {
                 UpdateSpaceTint();
+                QueueNestedTabLines();
+            }
             RefreshSpaceDots();
         }
 
@@ -184,39 +190,165 @@ namespace Orion
                 return;
 
             PruneFavoriteTabs();
-            var desired = new List<BrowserTab>();
-            if (ViewModel.ShowNestedVerticalTabs)
+            // A pinned or favourite-owned tab is listed above Today.
+            bool ListedAbove(BrowserTab tab) => tab.IsPinned || IsOwnedFavorite(tab);
+            List<NestedTabRows.Row> rows = ViewModel.ShowNestedVerticalTabs
+                ? NestedTabRows.Build(group.Model.Tabs, ListedAbove)
+                : [.. group.Model.FlattenedTabs.Where(t => !ListedAbove(t)).Select(t => new NestedTabRows.Row(t, 0, 0))];
+            foreach (NestedTabRows.Row row in rows)
+                SetSidebarRow(row.Tab, row.IndentLevel, row.NestedCount);
+
+            if (UpdateSidebarTodayRows([.. rows.Select(r => r.Tab)]))
             {
-                // A pinned or favourite-owned tab is listed above Today; its
-                // children are promoted to top level here instead of being
-                // hidden along with it.
-                void AddVisible(BrowserTab tab)
+                // Rows changed under the selection. Deferred: TreeView makes
+                // the new rows' containers on the next layout pass.
+                _ = DispatcherQueue.TryEnqueue(() =>
                 {
-                    if (tab.IsPinned || IsOwnedFavorite(tab))
-                    {
-                        foreach (BrowserTab child in tab.Children)
-                            AddVisible(child);
-                    }
-                    else
-                    {
-                        desired.Add(tab);
-                    }
-                }
-                foreach (BrowserTab root in group.Model.Tabs)
-                    AddVisible(root);
+                    if (IsSidebarLayout && ViewModel.ActiveTab is { } active)
+                        VerticalTabStrip.SelectedItem = SidebarRowFor(active);
+                });
             }
-            else
+            QueueNestedTabLines();
+        }
+
+        private static void SetSidebarRow(BrowserTab tab, int indentLevel, int nestedCount)
+        {
+            tab.IndentLevel = indentLevel;
+            tab.NestedCount = nestedCount;
+        }
+
+        /// <summary>
+        /// Brings the Today rows in line with <paramref name="desired"/>,
+        /// touching only what changed so the other rows keep their state.
+        /// False when nothing changed.
+        /// </summary>
+        private bool UpdateSidebarTodayRows(List<BrowserTab> desired)
+        {
+            if (_sidebarTodayTabs.SequenceEqual(desired))
+                return false;
+
+            var keep = new HashSet<BrowserTab>(desired);
+            BrowserTab[] kept = [.. _sidebarTodayTabs.Where(keep.Contains)];
+            var keptSet = new HashSet<BrowserTab>(kept);
+            if (kept.Length == 0 || !kept.SequenceEqual(desired.Where(keptSet.Contains)))
             {
-                desired.AddRange(group.Model.FlattenedTabs.Where(t => !t.IsPinned && !IsOwnedFavorite(t)));
+                // Another space, or a new order: start over.
+                _sidebarTodayTabs.Clear();
+                foreach (BrowserTab tab in desired)
+                    _sidebarTodayTabs.Add(tab);
+                return true;
             }
 
-            // Mutate in place only when changed so TreeView keeps expansion/scroll state.
-            if (desired.Count == _sidebarTodayTabs.Count && !desired.Where((t, i) => !ReferenceEquals(t, _sidebarTodayTabs[i])).Any())
+            for (int i = _sidebarTodayTabs.Count - 1; i >= 0; i--)
+            {
+                if (!keep.Contains(_sidebarTodayTabs[i]))
+                    _sidebarTodayTabs.RemoveAt(i);
+            }
+            for (int i = 0; i < desired.Count; i++)
+            {
+                if (!keptSet.Contains(desired[i]))
+                    _sidebarTodayTabs.Insert(i, desired[i]);
+            }
+            return true;
+        }
+
+        /// <summary>
+        /// The Today row that stands for a tab: its own, the folded tab it is
+        /// nested under, or null when it is pinned or a favourite.
+        /// </summary>
+        private BrowserTab? SidebarRowFor(BrowserTab tab)
+        {
+            if (tab.IsPinned || IsOwnedFavorite(tab) || ViewModel.ActiveGroup is not { } group)
+                return null;
+            BrowserTab? row = tab;
+            while (row != null && !_sidebarTodayTabs.Contains(row))
+            {
+                if (!group.Model.TryFindParentTab(row, out row))
+                    return null;
+            }
+            return row;
+        }
+
+        private void VerticalTabStrip_SizeChanged(object sender, SizeChangedEventArgs e) => QueueNestedTabLines();
+
+        private bool _nestedTabLinesQueued;
+
+        /// <summary>Redraws the lines between nested tabs once the rows have been laid out.</summary>
+        private void QueueNestedTabLines()
+        {
+            if (_nestedTabLinesQueued)
+                return;
+            _nestedTabLinesQueued = DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () =>
+            {
+                _nestedTabLinesQueued = false;
+                DrawNestedTabLines();
+            });
+        }
+
+        // Where a row's site badge sits: TreeViewItem's side margin (4) plus the
+        // gutter left by BrowserTab.SidebarRowMargin, and the badge's own size.
+        private const double RowBadgeLeft = 12;
+        private const double RowBadgeSize = 19;
+
+        /// <summary>
+        /// Draws, in the space's colour, a line from each tab down to the tabs
+        /// nested under it. All rows are the same height, so their places
+        /// follow from the list's own height.
+        /// </summary>
+        private void DrawNestedTabLines()
+        {
+            NestedTabLines.Children.Clear();
+            int count = _sidebarTodayTabs.Count;
+            double rowHeight = count > 0 ? VerticalTabStrip.ActualHeight / count : 0;
+            if (!IsSidebarLayout || !ViewModel.ShowNestedVerticalTabs || rowHeight <= 0
+                || VerticalTabStrip.Visibility != Visibility.Visible)
                 return;
 
-            _sidebarTodayTabs.Clear();
-            foreach (BrowserTab t in desired)
-                _sidebarTodayTabs.Add(t);
+            const double Radius = 6;
+            const double Gap = 3;
+            // TreeViewItem's padding is 2 px deeper below the content than above.
+            double CenterY(int row) => (rowHeight * row) + (rowHeight / 2) - 1;
+
+            Brush? stroke = s_accessibility.HighContrast
+                ? ThemeBrush("OrionTextTertiaryBrush")
+                : new SolidColorBrush(SpaceAccent());
+
+            foreach (NestedTabRows.Line line in NestedTabRows.Lines([.. _sidebarTodayTabs.Select(t => t.IndentLevel)]))
+            {
+                double x = RowBadgeLeft + (line.IndentLevel * NestedTabRows.IndentStep) + (RowBadgeSize / 2);
+                double childBadgeLeft = RowBadgeLeft + ((line.IndentLevel + 1) * NestedTabRows.IndentStep);
+                var geometry = new PathGeometry();
+
+                var trunk = new PathFigure
+                {
+                    StartPoint = new Point(x, CenterY(line.ParentRow) + (RowBadgeSize / 2) + Gap),
+                    IsFilled = false,
+                };
+                trunk.Segments.Add(new LineSegment { Point = new Point(x, CenterY(line.ChildRows[^1]) - Radius) });
+                geometry.Figures.Add(trunk);
+
+                foreach (int child in line.ChildRows)
+                {
+                    double y = CenterY(child);
+                    var branch = new PathFigure { StartPoint = new Point(x, y - Radius), IsFilled = false };
+                    branch.Segments.Add(new ArcSegment
+                    {
+                        Point = new Point(x + Radius, y),
+                        Size = new Size(Radius, Radius),
+                        SweepDirection = SweepDirection.Counterclockwise,
+                    });
+                    branch.Segments.Add(new LineSegment { Point = new Point(childBadgeLeft - Gap, y) });
+                    geometry.Figures.Add(branch);
+                }
+
+                NestedTabLines.Children.Add(new Microsoft.UI.Xaml.Shapes.Path
+                {
+                    Data = geometry,
+                    Stroke = stroke,
+                    StrokeThickness = 1.5,
+                    Opacity = 0.8,
+                });
+            }
         }
 
         private void ApplySidebarLayout()
@@ -584,12 +716,8 @@ namespace Orion
                 return;
             }
 
-            // Flat Today lists every tab, so a pinned child must show here;
-            // nested Today shows children inside their (unpinned) parents.
-            IEnumerable<BrowserTab> source = ViewModel.ShowNestedVerticalTabs
-                ? group.Model.Tabs
-                : group.Model.FlattenedTabs;
-            List<BrowserTab> pinned = [.. source.Where(t => t.IsPinned)];
+            // Today leaves out every pinned tab, nested ones included.
+            List<BrowserTab> pinned = [.. group.Model.FlattenedTabs.Where(t => t.IsPinned)];
             foreach (BrowserTab tab in pinned)
             {
                 bool active = ReferenceEquals(tab, ViewModel.ActiveTab);

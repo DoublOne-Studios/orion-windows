@@ -1113,9 +1113,9 @@
                         <Border Style="{StaticResource SettingsCardStyle}">
                             <StackPanel>
                                 <models:SettingsRow
-                                    Description="Pages opened from a tab nest under it"
+                                    Description="Pages you open from a tab line up under it"
                                     Glyph="&#xE046;"
-                                    Header="Show tab trails">
+                                    Header="Show flows">
                                     <CheckBox
                                         x:Name="ShowNestedVerticalTabsCheckBox"
                                         Checked="ShowNestedVerticalTabs_Changed"
@@ -1124,9 +1124,9 @@
                                 </models:SettingsRow>
                                 <Border Style="{StaticResource SettingsDividerStyle}" />
                                 <models:SettingsRow
-                                    Description="How nested child tabs behave when their parent tab closes"
+                                    Description="What happens to the pages opened from it"
                                     Glyph="&#xE00C;"
-                                    Header="When closing an expanded tab">
+                                    Header="When you close a tab that started a flow">
                                     <ComboBox
                                         x:Name="ClosingExpandedTabComboBox"
                                         SelectedIndex="0"

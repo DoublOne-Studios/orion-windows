@@ -168,7 +168,8 @@ namespace Orion
         }
 
         /// <summary>
-        /// Removes a tab from the tree, re-parenting its children to the parent collection.
+        /// Removes a tab from the tree. Its children take its place, in order,
+        /// which is also where the core's delete leaves their saved rows.
         /// Does not handle active tab switching — callers should use
         /// TabGroupViewModel.RemoveTab() for that.
         /// </summary>
@@ -184,12 +185,60 @@ namespace Orion
                 return; // Tab not found
             }
 
-            _ = containingCollection.Remove(tab);
+            int index = containingCollection.IndexOf(tab);
+            containingCollection.RemoveAt(index);
             foreach (BrowserTab child in tab.Children)
-            {
-                containingCollection.Add(child);
-            }
+                containingCollection.Insert(index++, child);
             NotifyTreeChanged();
+        }
+
+        /// <summary>
+        /// Adds a tab as the last one nested under <paramref name="parent"/>.
+        /// </summary>
+        public void AddChildTab(BrowserTab parent, BrowserTab tab)
+        {
+            parent.Children.Add(tab);
+            NotifyTreeChanged();
+        }
+
+        /// <summary>
+        /// Pinned tabs live at the root and nest nothing, as in the core. Lifts
+        /// a tab that was just pinned out of its parent and lets its children
+        /// take its place.
+        /// </summary>
+        public void LiftPinnedTab(BrowserTab tab)
+        {
+            if (!TryFindParentTab(tab, out BrowserTab? parent) || (parent == null && tab.Children.Count == 0))
+                return;
+
+            BrowserTab root = tab;
+            while (TryFindParentTab(root, out BrowserTab? up) && up != null)
+                root = up;
+            int rootIndex = Tabs.IndexOf(root);
+
+            BrowserTab[] children = [.. tab.Children];
+            ObservableCollection<BrowserTab> siblings = parent?.Children ?? Tabs;
+            int index = siblings.IndexOf(tab);
+            siblings.RemoveAt(index);
+            tab.Children.Clear();
+            foreach (BrowserTab child in children)
+                siblings.Insert(index++, child);
+            Tabs.Insert(rootIndex, tab);
+            NotifyTreeChanged();
+        }
+
+        /// <summary>
+        /// The saved tab that follows <paramref name="tab"/> and everything
+        /// nested under it, or 0 at the end: the core's "insert before" row for
+        /// this place in the tree. Pinned tabs don't count, because their rows
+        /// aren't in the group's own order.
+        /// </summary>
+        public long NextSavedTabId(BrowserTab tab)
+        {
+            var nested = new HashSet<BrowserTab>(FlattenTabs(tab.Children)) { tab };
+            return FlattenedTabs
+                .SkipWhile(t => t != tab)
+                .FirstOrDefault(t => !nested.Contains(t) && !t.IsPinned && t.Id != 0)?.Id ?? 0;
         }
 
         /// <summary>

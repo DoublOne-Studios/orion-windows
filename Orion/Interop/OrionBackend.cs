@@ -773,6 +773,9 @@ namespace Orion
             public static extern void UpdateTabWindowId(long tabId, long windowId);
 
             [DllImport(OrionDll)]
+            public static extern void SetTabCollapsed(long tabId, sbyte isCollapsed);
+
+            [DllImport(OrionDll)]
             public static extern void MoveTab(long tabId, long targetWindowId, long parentTabId, long afterTabId, sbyte isNested);
 
             [DllImport(OrionDll)]
@@ -1838,6 +1841,10 @@ namespace Orion
         }
 
         public static void UpdateTabGroupId(long tabId, long tabGroupId) => Dll.UpdateTabWindowId(tabId, tabGroupId);
+
+        /// <summary>Saves whether the tabs nested under this one are folded away.</summary>
+        public static void SetTabCollapsed(long tabId, bool isCollapsed) =>
+            Dll.SetTabCollapsed(tabId, (sbyte)(isCollapsed ? 1 : 0));
 
         /// <summary>
         /// Moves a tab using the core's move_tab API.

@@ -11,7 +11,7 @@ namespace Orion
         private WebContextMenuPresenter EnsureWebContextMenu() =>
             _webContextMenu ??= new WebContextMenuPresenter(
                 WebViewHost,
-                (url, disposition) => OpenLink(url, disposition),
+                (url, disposition) => OpenLink(url, disposition, opener: ViewModel.ActiveTab),
                 savePageAs: () => _ = ShowSavePageDialog(),
                 searchEngine: () => ViewModel.GetSearchEngine());
 

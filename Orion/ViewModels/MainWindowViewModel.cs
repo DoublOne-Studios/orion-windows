@@ -88,6 +88,12 @@ namespace Orion
         /// </summary>
         private static readonly Dictionary<long, List<long>> _undoStepOrder = [];
         private static readonly Dictionary<long, List<long>> _redoStepOrder = [];
+
+        /// <summary>
+        /// Tabs that were nested under a closed one, by its place in the close
+        /// order, so undo can put them back under it.
+        /// </summary>
+        private static readonly Dictionary<long, long[]> _closedTabChildren = [];
         private static long _closeOrder;
 
         private static List<long> StepOrder(Dictionary<long, List<long>> map, long groupId)
@@ -148,6 +154,7 @@ namespace Orion
             _closedPinsByProfile.Clear();
             _undoStepOrder.Clear();
             _redoStepOrder.Clear();
+            _closedTabChildren.Clear();
             SharedTabResetToStartPage = null;
             BrowserTab.ResetUnpinnedSubscribers();
         }
@@ -566,6 +573,7 @@ namespace Orion
                     Url = t.Uri.Length > 0 ? t.Uri : "about:blank",
                     IsPinned = t.IsPinned,
                     GroupId = g.Id,
+                    IsCollapsed = t.IsCollapsed,
                     IsHibernated = true, // Don't load WebKit until activated
                 };
                 tabMap[t.Id] = tab;
@@ -1056,21 +1064,28 @@ namespace Orion
         /// <summary>
         /// Recursively copies a tab and its children, creating new DB entries.
         /// </summary>
-        private BrowserTab CopyTabTree(BrowserTab source, long groupId)
+        private BrowserTab CopyTabTree(BrowserTab source, long groupId, long parentId = 0)
         {
             long dbId = OrionBackend.CreateTab(groupId, source.Url, source.Title, source.IsPinned);
+            // Copies are created in display order, so the new row is already in
+            // the right place, at the end.
+            if (dbId != 0 && parentId != 0)
+                OrionBackend.MoveTab(dbId, groupId, parentId, afterTabId: 0, isNested: true);
+            if (dbId != 0 && source.IsCollapsed)
+                OrionBackend.SetTabCollapsed(dbId, true);
             var copy = new BrowserTab
             {
                 Id = dbId,
                 Title = source.Title,
                 Url = source.Url,
                 IsPinned = source.IsPinned,
+                IsCollapsed = source.IsCollapsed,
                 GroupId = groupId,
                 IsHibernated = true,
                 FaviconImage = source.FaviconImage,
             };
             foreach (BrowserTab child in source.Children)
-                copy.Children.Add(CopyTabTree(child, groupId));
+                copy.Children.Add(CopyTabTree(child, groupId, dbId));
             return copy;
         }
 
@@ -1148,9 +1163,13 @@ namespace Orion
         /// Creates a new tab in the active group.
         /// </summary>
         /// <param name="url">Initial URL for the tab.</param>
+        /// <param name="opener">
+        /// The tab whose page opened this one. In the sidebar layout the new
+        /// tab nests under it when "Show flows" is on.
+        /// </param>
         /// <returns>The newly created tab, or null if no active group.</returns>
         public BrowserTab? CreateNewTab(string url = "about:blank", string? title = null,
-            bool insertAfterActive = false, bool activate = true)
+            bool insertAfterActive = false, bool activate = true, BrowserTab? opener = null)
         {
             if (ActiveGroup == null)
                 return null;
@@ -1171,15 +1190,73 @@ namespace Orion
             if (title != null)
                 tab.Title = title;
 
+            BrowserTab? parent = opener != null && CanNestUnder(group, opener) ? opener : null;
             BrowserTab? activeTab = insertAfterActive ? ActiveGroup.ActiveTab : null;
-            if (activeTab != null)
+            if (parent != null)
+            {
+                // The page is about to be shown, so don't leave it folded away.
+                if (activate)
+                    Unfold(group, parent);
+                group.AddChildTab(parent, tab);
+                SaveTabPlace(group, tab);
+            }
+            else if (activeTab != null)
+            {
                 group.InsertTabAfter(tab, activeTab);
+                SaveTabPlace(group, tab);
+            }
             else
+            {
                 group.AddTab(tab);
+            }
             if (activate)
                 ActiveGroup.ActiveTab = tab;
 
             return tab;
+        }
+
+        private bool CanNestUnder(TabGroup group, BrowserTab opener) =>
+            ShowNestedVerticalTabs && TabLayout == TabLayout.vertical
+            && !opener.IsPinned && group.TabExists(opener);
+
+        /// <summary>
+        /// Saves where a tab sits in the tree (parent and order), together with
+        /// everything nested under it.
+        /// </summary>
+        private static void SaveTabPlace(TabGroup group, BrowserTab tab)
+        {
+            if (tab.Id == 0 || !group.TryFindParentTab(tab, out BrowserTab? parent))
+                return;
+            OrionBackend.MoveTab(tab.Id, group.Id, parent?.Id ?? 0, group.NextSavedTabId(tab), isNested: true);
+        }
+
+        /// <summary>
+        /// Folds the tabs nested under <paramref name="tab"/> away in the
+        /// sidebar, or shows them again, and saves the choice.
+        /// </summary>
+        public void SetTabCollapsed(BrowserTab tab, bool collapsed)
+        {
+            if (ActiveGroup is not { } activeGroup || tab.IsCollapsed == collapsed)
+                return;
+            SaveCollapsed(tab, collapsed);
+            activeGroup.Model.NotifyTreeChanged();
+        }
+
+        private static void SaveCollapsed(BrowserTab tab, bool collapsed)
+        {
+            tab.IsCollapsed = collapsed;
+            if (tab.Id != 0)
+                OrionBackend.SetTabCollapsed(tab.Id, collapsed);
+        }
+
+        /// <summary>Unfolds a tab and every tab it is nested under.</summary>
+        private static void Unfold(TabGroup group, BrowserTab tab)
+        {
+            for (BrowserTab? t = tab; t != null; t = group.FindParentTab(t))
+            {
+                if (t.IsCollapsed)
+                    SaveCollapsed(t, false);
+            }
         }
 
         /// <summary>
@@ -1273,9 +1350,17 @@ namespace Orion
                 return false;
             }
 
+            // Undo puts these back under the tab. Not after "convert first
+            // child", where they have a new parent by then.
+            long[] childIds = closingBehavior == 1
+                ? []
+                : [.. tab.Children.Where(c => c.Id != 0).Select(c => c.Id)];
+            BrowserTab[] adopted = [];
+
             // Convert first child: first child takes parent's place, siblings nest under it
             if (closingBehavior == 1)
             {
+                adopted = [.. tab.Children.Skip(1)];
                 BrowserTab firstChild = tab.Children[0];
                 group.RemoveTabConvertFirstChild(tab);
                 if (ActiveGroup.ActiveTab == tab)
@@ -1309,10 +1394,16 @@ namespace Orion
                 // doesn't exist.
                 bool stepSaved = OrionBackend.CreateUndoRedoTabStep(group.Id, [tab.Id]);
                 OrionBackend.DeleteTabs([tab.Id]);
+                // The core moved all children up a level; nest the first one's
+                // siblings under it there too.
+                foreach (BrowserTab sibling in adopted)
+                    SaveTabPlace(group, sibling);
                 if (stepSaved)
                 {
                     StepOrder(_undoStepOrder, group.Id).Add(++_closeOrder);
                     StepOrder(_redoStepOrder, group.Id).Clear();
+                    if (childIds.Length > 0)
+                        _closedTabChildren[_closeOrder] = childIds;
                 }
             }
 
@@ -1533,8 +1624,10 @@ namespace Orion
             // older closed pin.
             if (!OrionBackend.ChangeUndoRedoTabStep(group.Id, isUndo: true))
                 return null;
+            long[] childIds = [];
             if (undoOrder.Count > 0)
             {
+                childIds = _closedTabChildren.GetValueOrDefault(undoOrder[^1], []);
                 StepOrder(_redoStepOrder, group.Id).Add(undoOrder[^1]);
                 undoOrder.RemoveAt(undoOrder.Count - 1);
             }
@@ -1556,20 +1649,32 @@ namespace Orion
                     IsHibernated = true,
                 };
 
-                // Insert at correct position based on DB ordering
-                int dbIndex = dbTabs.FindIndex(dt => dt.Id == t.Id);
+                // Back under the tab it was nested under, if that's still
+                // open, after the siblings that come before it in the DB.
+                BrowserTab? parent = t.ParentTabId == 0
+                    ? null
+                    : group.FlattenedTabs.FirstOrDefault(bt => bt.Id == t.ParentTabId && !bt.IsPinned);
+                ObservableCollection<BrowserTab> siblings = parent?.Children ?? group.Tabs;
                 int insertIndex = 0;
-                for (int i = 0; i < dbIndex; i++)
+                foreach (OrionBackend.PersistedTab before in dbTabs.TakeWhile(dt => dt.Id != t.Id))
                 {
-                    BrowserTab? existing = group.FlattenedTabs
-                        .FirstOrDefault(bt => bt.Id == dbTabs[i].Id);
+                    BrowserTab? existing = siblings.FirstOrDefault(bt => bt.Id == before.Id);
                     if (existing != null)
-                        insertIndex = group.Tabs.IndexOf(existing) + 1;
+                        insertIndex = siblings.IndexOf(existing) + 1;
                 }
-                if (insertIndex >= 0 && insertIndex <= group.Tabs.Count)
-                    group.Tabs.Insert(insertIndex, tab);
-                else
-                    group.Tabs.Add(tab);
+                siblings.Insert(insertIndex, tab);
+
+                // And its own nested tabs back under it, unless they have
+                // moved elsewhere since.
+                foreach (long childId in childIds)
+                {
+                    BrowserTab? child = siblings.FirstOrDefault(bt => bt.Id == childId && !bt.IsPinned);
+                    if (child == null)
+                        continue;
+                    _ = siblings.Remove(child);
+                    tab.Children.Add(child);
+                    SaveTabPlace(group, child);
+                }
 
                 _ = LoadCachedFaviconAsync(tab);
                 restored = tab;
@@ -1765,8 +1870,10 @@ namespace Orion
 
             TabGroup group = ActiveGroup.Model;
 
-            // RemoveTab handles setting a new ActiveTab
+            // RemoveTab handles setting a new ActiveTab. Nested tabs stay
+            // behind in this group, in the core as well.
             group.RemoveTab(tab);
+            tab.Children.Clear();
 
             if (group.Tabs.Count == 0)
                 _ = CreateNewTab();

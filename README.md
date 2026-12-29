@@ -165,7 +165,7 @@ Most features work on both engines. These are the differences.
 
 **Tabs and windows**
 - Multiple windows, each with its own tab group
-- Open, close, reorder and drag tabs; nested tab tree and tab groups
+- Open, close, reorder and drag tabs; flows (pages you open from a tab line up under it) and tab groups
 - Pinned tabs (persisted per profile)
 - Tab hover previews and tab thumbnails
 - Tab overview (all-tabs grid)

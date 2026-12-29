@@ -239,7 +239,8 @@ namespace Orion
             if (ParentWindow == null || ViewModel.WebViewFactory == null)
                 return null;
 
-            BrowserTab? tab = ViewModel.CreateNewTab("about:blank", insertAfterActive: true);
+            BrowserTab? tab = ViewModel.CreateNewTab("about:blank", insertAfterActive: true,
+                opener: NestingOpener(ViewModel.ActiveTab));
             if (tab == null)
                 return null;
 
@@ -259,9 +260,11 @@ namespace Orion
         /// active. Falls back to lazy loading (first activation navigates via
         /// OnActiveTabChanged) when the host panel isn't ready.
         /// </summary>
-        internal void OpenNewBackgroundTab(string url, bool insertAfterActive, string? title = null)
+        internal void OpenNewBackgroundTab(string url, bool insertAfterActive, string? title = null,
+            BrowserTab? opener = null)
         {
-            BrowserTab? tab = ViewModel.CreateNewTab(url, title, insertAfterActive: insertAfterActive, activate: false);
+            BrowserTab? tab = ViewModel.CreateNewTab(url, title, insertAfterActive: insertAfterActive, activate: false,
+                opener: opener);
             if (tab == null || ParentWindow == null || ViewModel.WebViewFactory == null)
                 return;
 
