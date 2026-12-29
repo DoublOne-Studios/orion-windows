@@ -299,10 +299,25 @@ extern "C" __declspec(dllexport) const char* InitOrionCore(int64_t profile_id)
     // that, and without the row every window, tab, history and settings
     // write for this profile fails its foreign key.
     bool provision = fresh_profile_db;
-    if (!provision && !orion::CommonDb::has_profile_row(db_path, profile->id)) {
-        orion::log_warning("InitOrionCore: profile %lld has no row in its database; provisioning it",
-            (long long)profile->id);
-        provision = true;
+    if (!provision) {
+        switch (orion::CommonDb::profile_row_state(db_path, profile->id)) {
+        case orion::CommonDb::ProfileRowState::Missing:
+            orion::log_warning("InitOrionCore: profile %lld has no row in its database; provisioning it",
+                (long long)profile->id);
+            provision = true;
+            break;
+        case orion::CommonDb::ProfileRowState::Test:
+            // A Debug build's core self-test created this row and a failed
+            // provisioning left the profile bound to it.
+            orion::log_warning("InitOrionCore: profile %lld is bound to a test row; adopting it",
+                (long long)profile->id);
+            if (!orion::CommonDb::adopt_test_profile_row(db_path, profile->id, profile->name, profile->icon))
+                orion::log_error("InitOrionCore: adopting the test row of profile %lld failed",
+                    (long long)profile->id);
+            break;
+        case orion::CommonDb::ProfileRowState::Real:
+            break;
+        }
     }
     if (provision) {
         if (!orion::CommonDb::preseed_profile_rowid(db_path, profile->id))

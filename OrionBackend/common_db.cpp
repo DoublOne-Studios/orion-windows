@@ -679,20 +679,45 @@ void CommonDb::remove_preseed_row(
     sqlite3_close(db);
 }
 
-bool CommonDb::has_profile_row(
+CommonDb::ProfileRowState CommonDb::profile_row_state(
     const std::filesystem::path& profile_db, int64_t id)
 {
     sqlite3* db = openSqlite(profile_db);
     if (!db)
-        return true;
-    bool found = true;
+        return ProfileRowState::Real;
+    ProfileRowState state = ProfileRowState::Real;
     {
-        Stmt stmt(db, "SELECT COUNT(*) FROM profiles WHERE id = ?1");
-        if (stmt.valid() && (stmt.bind(1, id), stmt.step_row()))
-            found = stmt.column_int64(0) > 0;
+        Stmt stmt(db, "SELECT is_test, name FROM profiles WHERE id = ?1");
+        if (stmt.valid()) {
+            stmt.bind(1, id);
+            if (stmt.step_row()) {
+                if (stmt.column_int64(0) != 0
+                    || stmt.column_text(1) == "profiles_db_test: Test Profile")
+                    state = ProfileRowState::Test;
+            } else {
+                state = ProfileRowState::Missing;
+            }
+        }
     }
     sqlite3_close(db);
-    return found;
+    return state;
+}
+
+bool CommonDb::adopt_test_profile_row(const std::filesystem::path& profile_db,
+    int64_t id, const std::string& name, const std::string& icon)
+{
+    sqlite3* db = openSqlite(profile_db);
+    if (!db)
+        return false;
+    bool ok = false;
+    {
+        Stmt stmt(db,
+            "UPDATE profiles SET is_test = 0, name = ?2, icon_name = ?3, keyboard_shortcut = ''"
+            " WHERE id = ?1 AND is_internal = 0");
+        ok = stmt.valid() && (stmt.bind(1, id).bind(2, name).bind(3, icon), stmt.step_done());
+    }
+    sqlite3_close(db);
+    return ok;
 }
 
 } // namespace orion
