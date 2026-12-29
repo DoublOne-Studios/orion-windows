@@ -30,13 +30,18 @@ namespace Orion
 
             if (TryReadPlacement(profileId, out RectInt32 bounds, out bool maximized))
             {
-                // Skip bounds that no longer land on a display (a monitor
-                // was unplugged): Windows' default spot is better than offscreen.
-                if (DisplayArea.GetFromRect(bounds, DisplayAreaFallback.None) != null)
+                // Bounds that no longer land on a display (a monitor was
+                // unplugged) keep their size, centred on the nearest one.
+                if (DisplayArea.GetFromRect(bounds, DisplayAreaFallback.None) == null)
                 {
-                    AppWindow.MoveAndResize(bounds);
-                    _lastNormalBounds = bounds;
+                    RectInt32 area = DisplayArea.GetFromRect(bounds, DisplayAreaFallback.Nearest).WorkArea;
+                    int width = Math.Min(bounds.Width, area.Width);
+                    int height = Math.Min(bounds.Height, area.Height);
+                    bounds = new RectInt32(area.X + ((area.Width - width) / 2),
+                        area.Y + ((area.Height - height) / 2), width, height);
                 }
+                AppWindow.MoveAndResize(bounds);
+                _lastNormalBounds = bounds;
                 _lastMaximized = maximized;
             }
 
@@ -89,7 +94,8 @@ namespace Orion
             if (IsPrivate)
                 return;
             string value = _lastNormalBounds is RectInt32 b
-                ? string.Join(",", b.X, b.Y, b.Width, b.Height, _lastMaximized ? 1 : 0)
+                ? string.Create(CultureInfo.InvariantCulture,
+                    $"{b.X},{b.Y},{b.Width},{b.Height},{(_lastMaximized ? 1 : 0)}")
                 : _lastMaximized ? "max" : "";
             if (value.Length > 0)
                 OrionBackend.SetStringSetting(profileId, PlacementKey, PlacementRealm, PlacementKeyName, value, "");

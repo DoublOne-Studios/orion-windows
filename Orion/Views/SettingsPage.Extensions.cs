@@ -26,7 +26,8 @@ namespace Orion
             }
 
             InstalledExtensionsList.ItemsSource = _installedExtensions;
-            NoExtensionsText.Visibility = _installedExtensions.Count == 0
+            // On Blink the note also goes above extensions installed under WebKit.
+            NoExtensionsText.Visibility = _installedExtensions.Count == 0 || OrionBackend.IsBlinkEngine
                 ? Visibility.Visible
                 : Visibility.Collapsed;
 

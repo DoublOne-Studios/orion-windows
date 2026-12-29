@@ -303,7 +303,9 @@ namespace Orion
         private static readonly int[] s_zoomSteps = [25, 33, 50, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200, 250, 300, 400, 500];
 
         /// <summary>The active tab's web view; null on internal pages (Settings, Start Page).</summary>
-        private NativeWebView? ActivePageView => ViewModel.ActiveTabViewModel?.NativeWebView;
+        private NativeWebView? ActivePageView =>
+            // A tab that went from a site to an internal page keeps its hidden view.
+            ViewModel.ActiveTab?.IsInternalPage == true ? null : ViewModel.ActiveTabViewModel?.NativeWebView;
 
         private void StepPageZoom(bool zoomIn)
         {

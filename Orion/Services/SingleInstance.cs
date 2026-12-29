@@ -46,7 +46,22 @@ namespace Orion
                 _ = AllowSetForegroundWindow(ASFW_ANY);
                 using var client = new NamedPipeClientStream(
                     ".", PipeName(profileId), PipeDirection.Out);
-                client.Connect(2000);
+                // The owner claims the profile early in its startup and listens
+                // only once its window is up. A link must not get lost in that
+                // gap, so it waits longer, and takes over if the owner exits.
+                for (int retriesLeft = url == null ? 0 : 14; ; retriesLeft--)
+                {
+                    try
+                    {
+                        client.Connect(2000);
+                        break;
+                    }
+                    catch (TimeoutException) when (retriesLeft > 0)
+                    {
+                        if (TryTakeOver(_ownerMutex))
+                            return true;
+                    }
+                }
                 using var writer = new StreamWriter(client);
                 writer.WriteLine(url == null ? "open" : OpenUrlPrefix + url);
                 writer.Flush();
@@ -57,6 +72,19 @@ namespace Orion
                     $"SingleInstance: could not signal the running instance: {ex.Message}");
             }
             return false;
+        }
+
+        /// <summary>Claims a mutex whose owner has exited; false while it is still held.</summary>
+        private static bool TryTakeOver(Mutex mutex)
+        {
+            try
+            {
+                return mutex.WaitOne(0);
+            }
+            catch (AbandonedMutexException)
+            {
+                return true; // the owner ended without releasing; it is ours now
+            }
         }
 
         /// <summary>

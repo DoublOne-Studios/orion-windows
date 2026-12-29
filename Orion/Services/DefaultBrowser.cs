@@ -108,12 +108,14 @@ namespace Orion
             }
         }
 
-        /// <summary>True when Windows sends https links to this app.</summary>
-        public static bool IsDefault()
+        /// <summary>True when Windows sends both http and https links to this app.</summary>
+        public static bool IsDefault() => IsDefaultFor("http") && IsDefaultFor("https");
+
+        private static bool IsDefaultFor(string protocol)
         {
             var progId = new StringBuilder(256);
             uint length = (uint)progId.Capacity;
-            return AssocQueryStringW(ASSOCF_IS_PROTOCOL, ASSOCSTR_PROGID, "https", null, progId, ref length) == 0
+            return AssocQueryStringW(ASSOCF_IS_PROTOCOL, ASSOCSTR_PROGID, protocol, null, progId, ref length) == 0
                 && string.Equals(progId.ToString(), ProgId, StringComparison.OrdinalIgnoreCase);
         }
 

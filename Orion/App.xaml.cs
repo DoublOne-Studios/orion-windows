@@ -175,6 +175,11 @@ namespace Orion
                 allProfiles.FirstOrDefault(p => p.Id == OrionBackend.GetCurrentProfileId())
                 ?? allProfiles.First(p => p.IsDefault);
 
+            // Before anything below can end this launch: the next one no
+            // longer counts as new.
+            if (OrionBackend.IsNewProfile())
+                MainWindowContent.MarkSearchChoicePending(currentProfile.Id);
+
             // Engine selection: this profile's registry engine;
             // --engine=webkit|blink overrides. The plugin must be loaded
             // before the watcher thread reads GetCefWakeupEventHandle and
@@ -252,9 +257,6 @@ namespace Orion
             OrionBackend.SetCreatePopupCallback(OnCreatePopup);
             OrionBackend.SetPopupReadyCallback(OnPopupReady);
             OrionBackend.SetOpenURLCallback(OnOpenURL);
-
-            if (OrionBackend.IsNewProfile())
-                MainWindowContent.MarkSearchChoicePending(currentProfile.Id);
 
             // Startup behavior is an app-wide setting (common orion.db).
             var appOpensWith = (AppOpensWith)int.Parse(OrionBackend.GetAppSetting(
