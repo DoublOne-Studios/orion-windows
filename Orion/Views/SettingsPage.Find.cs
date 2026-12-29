@@ -46,7 +46,9 @@ namespace Orion
             {
                 string name = CategoryDisplayName(tag);
                 index.Add(new SettingsFindEntry(name, tag, name));
-                IEnumerable<string> texts = CollectSearchableText(panel);
+                // Without the category's own name, which is listed above.
+                IEnumerable<string> texts = CollectSearchableText(panel)
+                    .Where(t => !t.Equals(name, StringComparison.OrdinalIgnoreCase));
                 // The engine combo boxes fill only when Search first opens;
                 // index the engine names from the table instead.
                 if (tag == "Search")
@@ -141,6 +143,14 @@ namespace Orion
         // Skips blanks and long prose (help paragraphs) that would flood results.
         private static bool IsSearchableLabel(string? text) =>
             !string.IsNullOrWhiteSpace(text) && text.Length is > 2 and < 80;
+
+        /// <summary>Puts the keyboard focus in the search box, emptied of an earlier search.</summary>
+        internal void StartFind()
+        {
+            SettingsFindBox.Text = "";
+            SettingsFindBox.ItemsSource = null;
+            _ = SettingsFindBox.Focus(FocusState.Programmatic);
+        }
 
         private void SettingsFind_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
         {

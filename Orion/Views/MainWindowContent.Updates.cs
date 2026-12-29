@@ -27,6 +27,7 @@ namespace Orion
                 Title = "Check for updates",
                 DialogContent = text,
                 CloseButtonText = "Close",
+                TakesFocus = true,
             };
             void show(UpdateCheck status) => text.Text = status.Message;
 
