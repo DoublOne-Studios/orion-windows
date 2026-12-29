@@ -16,17 +16,41 @@ extension system, which CEF provides only in Chrome-style browsers (Alloy style
 has none; CEF issues #3685, #3859). `Orion/Services/ChromeExtensions.cs` turns
 it on per profile from
 `settings::advanced::allow_installation_of_3rd_party_chrome_extensions`: it
-sets `ORION_CEF_CHROME_STYLE=1` before the plugin loads, and `cef.cpp`
-(`browserRuntimeStyle`) then creates every tab and popup browser Chrome-style.
-Chrome extensions only (no Firefox `.xpi`); chrome://extensions manages them,
-the Chrome Web Store installs them, and Chromium stores them in the CEF
-profile. In that mode the default user-agent setting leaves Chromium's own UA
-and client hints in place, because the Web Store refuses a browser that calls
-itself Safari. Settings > Extensions shows this card under Blink and hides the
-WebKit catalog. Still missing: toolbar icons and action popups (CEF has no API
-for them with native-parent browsers), and blocking Chrome's Windows-registry
-external extensions (`HKCU\Software\Google\Chrome\Extensions`), which
-Chromium lists, disabled.
+sets `ORION_CEF_CHROME_STYLE` before the plugin loads (and clears it when the
+profile has the setting off, since processes started for other profiles inherit
+the environment), and `cef.cpp` (`browserRuntimeStyle`) then creates every tab
+and popup browser Chrome-style. A change applies on the next launch.
+
+- **Chrome extensions only** (no Firefox `.xpi`). chrome://extensions manages
+  them and the Chrome Web Store installs them, with Chromium's own permission
+  prompt, signature check and unpacking; no Orion code handles a package.
+  Chromium stores them in the CEF profile (`data\blink\<uuid>\Default\`).
+- **User agent.** The default user-agent setting leaves Chromium's own UA and
+  client hints in place, because the Web Store refuses a browser that calls
+  itself Safari. A UA the user picked still applies.
+- **UI.** Settings > Extensions shows the Chrome extensions card under Blink and
+  hides the WebKit catalog and installed list; `IsOtherEngineOnly` in
+  `SettingsPage.Find.cs` keeps "Find a setting" in step. Tools > Extensions
+  opens the store. The core runtime's toolbar buttons and menu entries are
+  WebKit-only.
+- **Private windows** can't open the store or chrome://extensions from Orion's
+  UI: Chromium refuses installs there and moves chrome://extensions to a regular
+  window. Extensions stay off in private windows unless the user allows them.
+- **Chrome's own shortcuts** are swallowed (`OnChromeCommand`), and the
+  save-password scripts skip `chrome-extension://` and `chrome://` pages.
+
+Still missing:
+
+- Toolbar icons and action popups (CEF has no API for them with native-parent
+  browsers).
+- Pages an extension opens itself (`chrome.tabs.create`, options pages), and the
+  confirmation after a Web Store install, need a normal Chromium browser window.
+  Orion's tabs are popup-type ones, so Chromium opens a window of its own.
+  `CefBrowserProcessHandler::GetDefaultClient` is the hook for taking those over.
+- Blocking Chrome's Windows-registry external extensions
+  (`HKCU\Software\Google\Chrome\Extensions`), which Chromium lists, disabled.
+  Chromium skips them when the profile pref `extensions.block_external_extensions`
+  is true at startup.
 
 ## 1. Architecture in One Page
 
