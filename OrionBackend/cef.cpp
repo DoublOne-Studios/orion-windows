@@ -1424,7 +1424,7 @@ static void ensureCefInitialized(int64_t profileId)
         orion::log_info("CEF: user data dir=%ls", root.c_str());
     } else {
         CefString(&settings.root_cache_path) =
-            orion::data_directory_path("com.kagi.orion", {"blink"});
+            orion::data_directory_path(kOrionAppId, {"blink"});
     }
     g_cef_profile_id = profileId;
 

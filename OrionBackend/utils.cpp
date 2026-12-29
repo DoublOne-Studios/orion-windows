@@ -70,7 +70,7 @@ static std::filesystem::path engineProfileDataPath(int64_t profileId, EngineId e
     std::vector<std::string> nodes = engineId == EngineId::Blink
         ? std::vector<std::string>{engineDirName(engineId), uuid}
         : std::vector<std::string>{engineDirName(engineId), "Profiles", uuid};
-    return std::filesystem::path(orion::data_directory_path("com.kagi.orion", nodes));
+    return std::filesystem::path(orion::data_directory_path(kOrionAppId, nodes));
 }
 
 std::filesystem::path getProfileDataPath(int64_t profileId, EngineId engineId)
@@ -111,7 +111,7 @@ void deleteProfileData(int64_t profileId, uint32_t unlockWaitMs)
 {
     const ULONGLONG deadline = GetTickCount64() + unlockWaitMs;
     std::filesystem::path coreDir =
-        std::filesystem::path(orion::data_directory_path("com.kagi.orion", {"Profiles"}))
+        std::filesystem::path(orion::data_directory_path(kOrionAppId, {"Profiles"}))
             / std::to_string(profileId);
     deleteDir(coreDir, "core", profileId, deadline);
     for (EngineId engine : {EngineId::WebKit, EngineId::Blink})
