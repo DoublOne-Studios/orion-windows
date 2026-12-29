@@ -50,6 +50,10 @@ void setCustomUserAgent(HWND hwnd, const wchar_t* userAgent);
 // setCustomUserAgent). CEF latches it at engine initialization; WebKit
 // applies it to every page at creation. Call before the first view.
 void setDefaultUserAgent(const wchar_t* userAgent);
+// Chromium's own extensions; cef.cpp only (see browser_engine.h).
+std::string getChromeExtensions();
+void setChromeExtensionsChangedCallback(ChromeExtensionsChangedCallback cb);
+void showExtensionPopup(HWND mainWindowHwnd, const char* url, int32_t right, int32_t bottom);
 // Executes a context-menu command chosen from the app-drawn menu.
 // arg: URL for SaveUrl; x/y: the request's coordinates for InspectElement.
 void executeContextMenuCommand(HWND hwnd, WebContextMenuCommand command, const char* arg, int32_t x, int32_t y);

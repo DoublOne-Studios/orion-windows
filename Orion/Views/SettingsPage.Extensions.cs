@@ -13,21 +13,35 @@ namespace Orion
         {
             _isLoadingSettings = true;
 
+            // Under Blink the WebKit extension runtime has no engine side, so
+            // its catalog and installed list would only offer installs that
+            // silently do nothing. Blink gets Chromium's own system instead.
+            bool blink = OrionBackend.IsBlinkEngine;
+            ChromeExtensionsCard.Visibility = blink ? Visibility.Visible : Visibility.Collapsed;
+            Visibility webKitOnly = blink ? Visibility.Collapsed : Visibility.Visible;
+            ExtensionCatalogCard.Visibility = webKitOnly;
+            WebKitInstalledHeader.Visibility = webKitOnly;
+            WebKitInstalledCard.Visibility = webKitOnly;
+            if (blink)
+            {
+                ChromeExtensionsCheckBox.IsChecked = ChromeExtensions.IsEnabledInSettings(ProfileId);
+                // Both need this launch to run in Chrome style; until the
+                // restart the store can't install and the page doesn't exist.
+                bool canManage = ChromeExtensions.CanManageIn(MainViewModel!);
+                ChromeExtensionsStoreRow.IsEnabled = canManage;
+                ChromeExtensionsManageRow.IsEnabled = canManage;
+                ChromeExtensionsPrivateNote.Visibility = MainViewModel!.IsPrivate ? Visibility.Visible : Visibility.Collapsed;
+                _isLoadingSettings = false;
+                return;
+            }
+
             _installedExtensions.Clear();
             List<ExtensionEntry> extensions = OrionBackend.GetInstalledExtensions(MainViewModel!.ActiveProfileId);
             foreach (ExtensionEntry ext in extensions)
                 _installedExtensions.Add(ext);
 
-            // Extensions only run on WebKit: don't offer the catalog on Blink.
-            if (OrionBackend.IsBlinkEngine)
-            {
-                ExtensionCatalogCard.Visibility = Visibility.Collapsed;
-                NoExtensionsText.Text = "Extensions aren't supported in this version of Orion yet.";
-            }
-
             InstalledExtensionsList.ItemsSource = _installedExtensions;
-            // On Blink the note also goes above extensions installed under WebKit.
-            NoExtensionsText.Visibility = _installedExtensions.Count == 0 || OrionBackend.IsBlinkEngine
+            NoExtensionsText.Visibility = _installedExtensions.Count == 0
                 ? Visibility.Visible
                 : Visibility.Collapsed;
 
@@ -51,6 +65,18 @@ namespace Orion
                 LoadExtensionsSettings();
             }
         }
+
+        private void ChromeExtensions_Changed(object _sender, RoutedEventArgs _e)
+        {
+            SaveBool(ChromeExtensions.SettingKey, ChromeExtensions.SettingRealm, ChromeExtensions.SettingKeyName,
+                ChromeExtensionsCheckBox.IsChecked == true, false);
+        }
+
+        private void OpenChromeWebStore_Click(object sender, RoutedEventArgs e) =>
+            _ = MainViewModel?.CreateNewTab(ChromeExtensions.WebStoreUrl);
+
+        private void ManageChromeExtensions_Click(object sender, RoutedEventArgs e) =>
+            _ = MainViewModel?.CreateNewTab(ChromeExtensions.ManageUrl);
 
         private void OpenPopularExtensions_Click(object sender, RoutedEventArgs e)
         {

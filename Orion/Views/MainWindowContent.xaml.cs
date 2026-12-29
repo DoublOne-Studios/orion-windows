@@ -255,6 +255,7 @@ namespace Orion
             ReadingListChanged.Changed -= InitializeReadingList;
             BookmarksChanged.Changed -= OnBookmarksChanged;
             HistoryChanged.Changed -= OnHistoryChanged;
+            ExtensionsChanged.Changed -= RefreshExtensionToolbarItems;
             EntityShortcuts.Changed -= RebuildEntityAccelerators;
             ViewModel.TabGroups.CollectionChanged -= OnTabGroupsChangedForShortcuts;
             ShortcutOverrides.Changed -= ApplyShortcutOverrides;

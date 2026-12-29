@@ -217,9 +217,7 @@ namespace Orion
             };
 
 
-            string? ua = MainWindowViewModel.GetUserAgentString(ViewModel.ActiveProfileId);
-            if (ua != null)
-                webView.SetUserAgent(ua);
+            webView.SetUserAgent(MainWindowViewModel.GetUserAgentString(ViewModel.ActiveProfileId));
         }
 
         private NativeWebView CreateNativeWebView(BrowserTab tab)
@@ -434,9 +432,9 @@ namespace Orion
             }
 
             using var request = new HttpRequestMessage(HttpMethod.Get, iconUrl);
-            string? ua = MainWindowViewModel.GetUserAgentString(ViewModel.ActiveProfileId);
-            if (ua != null)
-                _ = request.Headers.TryAddWithoutValidation("User-Agent", ua);
+            // Some hosts refuse a request without a User-Agent.
+            string ua = MainWindowViewModel.GetUserAgentString(ViewModel.ActiveProfileId) ?? MainWindowViewModel.DefaultUserAgent;
+            _ = request.Headers.TryAddWithoutValidation("User-Agent", ua);
             using HttpResponseMessage response = await s_faviconHttpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
             if (!response.IsSuccessStatusCode)
                 return null;
