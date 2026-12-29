@@ -414,7 +414,12 @@ public:
             return;
         }
 
-        if (!success || !result || result_size == 0) return;
+        if (!result || result_size == 0) return;
+        if (!success) {
+            orion::log_warning("CEF: DevTools call %d failed: %.*s", message_id,
+                static_cast<int>((std::min)(result_size, size_t(300))), static_cast<const char*>(result));
+            return;
+        }
         if (!m_entry->callbacks.formSubmit) return;
 
         auto parsed = CefParseJSON(result, result_size, JSON_PARSER_RFC);
