@@ -373,11 +373,11 @@ namespace Orion
         private void ApplyLayout()
         {
             bool sidebar = IsSidebarLayout;
-            MoveTo(sidebar ? SidebarAddressHost : TopAddressHost, AddressPill);
-            MoveTo(sidebar ? TitleNavHost : TopNavHost, TitleNavCluster);
-            MoveTo(sidebar ? TitleTrailingHost : TopTrailingHost, TitleTrailingButtons);
-            MoveTo(sidebar ? TitleActionsHost : TopActionsHost, TitleActions);
-            MoveTo(sidebar ? SidebarSpaceDotsHost : TopSpaceDotsHost, SpaceDotsScroller);
+            PlaceIn(sidebar, SidebarAddressHost, TopAddressHost, AddressPill);
+            PlaceIn(sidebar, TitleNavHost, TopNavHost, TitleNavCluster);
+            PlaceIn(sidebar, TitleTrailingHost, TopTrailingHost, TitleTrailingButtons);
+            PlaceIn(sidebar, TitleActionsHost, TopActionsHost, TitleActions);
+            PlaceIn(sidebar, SidebarSpaceDotsHost, TopSpaceDotsHost, SpaceDotsScroller);
             AddressPill.Height = sidebar ? 38 : 36;
 
             Visibility inSidebar = sidebar ? Visibility.Visible : Visibility.Collapsed;
@@ -426,13 +426,16 @@ namespace Orion
             QueueTitleBarRegions();
         }
 
-        /// <summary>Moves a control into <paramref name="host"/>, out of the host it is in.</summary>
-        private static void MoveTo(Border host, FrameworkElement control)
+        /// <summary>Moves a control to its place in the current layout.</summary>
+        private static void PlaceIn(bool sidebar, Border sidebarHost, Border topTabsHost, FrameworkElement control)
         {
+            Border host = sidebar ? sidebarHost : topTabsHost;
             if (ReferenceEquals(host.Child, control))
                 return;
-            if (control.Parent is Border current)
-                current.Child = null;
+            // Not through control.Parent: that can be missing at startup, and
+            // WinUI throws when a control is still the child of another host.
+            sidebarHost.Child = null;
+            topTabsHost.Child = null;
             host.Child = control;
         }
 
