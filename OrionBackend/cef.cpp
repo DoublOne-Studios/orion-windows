@@ -1058,6 +1058,7 @@ public:
         }
     }
 
+    // Alloy style only; OnBeforeClose covers Chrome style.
     bool DoClose(CefRefPtr<CefBrowser> /*browser*/) override
     {
         // Page-initiated close (window.close()) the page was allowed to
@@ -1078,6 +1079,12 @@ public:
     {
         m_entry->browser = nullptr;
         --g_live_browser_count;
+        // Chrome style never calls DoClose: a page's own window.close() (a
+        // sign-in popup finishing) destroys the browser straight away and
+        // shows up only here, so close the hosting tab or popup window now.
+        if (browserRuntimeStyle() == CEF_RUNTIME_STYLE_CHROME && !g_shutting_down
+            && !m_entry->closeInitiated && m_entry->callbacks.closeRequested)
+            m_entry->callbacks.closeRequested();
     }
 
     // CefKeyboardHandler — fires BEFORE CEF/page handle the key.
