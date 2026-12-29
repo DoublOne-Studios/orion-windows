@@ -58,7 +58,7 @@ namespace Orion
         {
             if (!IsActive)
                 return [];
-            using JsonDocument installed = JsonDocument.Parse(OrionBackend.GetChromeExtensions());
+            using var installed = JsonDocument.Parse(OrionBackend.GetChromeExtensions());
             return [.. installed.RootElement.EnumerateArray()
                 .Where(e => e.GetProperty("enabled").GetBoolean())
                 .Select(e => ChromeExtensionManifest.Read(e.GetProperty("id").GetString() ?? "", e.GetProperty("path").GetString() ?? ""))
