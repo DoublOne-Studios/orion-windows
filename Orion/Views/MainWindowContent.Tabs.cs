@@ -225,6 +225,11 @@ namespace Orion
         private static BrowserTab[] DisplayedTabs(TabGroup group) =>
             [.. group.FlattenedTabs.OrderBy(t => !t.IsPinned)];
 
+        /// <summary>The tabs that have a row right now: no favourites, and in the sidebar none that are folded away.</summary>
+        private BrowserTab[] TabRows(TabGroup group) => IsSidebarLayout
+            ? [.. group.FlattenedTabs.Where(t => t.IsPinned && !IsOwnedFavorite(t)), .. _sidebarTodayTabs]
+            : [.. _topTabs];
+
         /// <summary>
         /// Ctrl+1..9: switches to the Nth displayed tab when
         /// settings::tabs::use_ctrl_1_to_9_to_switch_tabs is on, else opens the
@@ -247,7 +252,7 @@ namespace Orion
             if (ViewModel.ActiveGroup is not { } activeGroup)
                 return;
 
-            BrowserTab[] tabs = DisplayedTabs(activeGroup.Model);
+            BrowserTab[] tabs = TabRows(activeGroup.Model);
             int count = tabs.Length;
             if (count == 0)
                 return;
@@ -434,7 +439,9 @@ namespace Orion
             flyout.Items.Add(close);
 
             BrowserTab[] allTabs = ViewModel.ActiveGroup?.Model.FlattenedTabs.ToArray() ?? [];
-            int tabIndex = Array.IndexOf(allTabs, tab);
+            BrowserTab[] listed = ViewModel.ActiveGroup is { } listedGroup
+                ? [.. DisplayedTabs(listedGroup.Model).Where(t => !IsOwnedFavorite(t))] : [];
+            int tabIndex = Array.IndexOf(listed, tab);
 
             var closeOthers = new MenuFlyoutItem
             {
@@ -447,9 +454,9 @@ namespace Orion
             var closeRight = new MenuFlyoutItem
             {
                 Text = ViewModel.TabLayout != TabLayout.vertical ? "Close Tabs to the Right" : "Close Tabs Below",
-                IsEnabled = tabIndex >= 0 && tabIndex < allTabs.Length - 1
+                IsEnabled = tabIndex >= 0 && tabIndex < listed.Length - 1
             };
-            closeRight.Click += (s, e) => ViewModel.CloseTabsToTheRight(tab);
+            closeRight.Click += (s, e) => ViewModel.CloseTabsToTheRight(tab, listed);
             flyout.Items.Add(closeRight);
 
             return flyout;
