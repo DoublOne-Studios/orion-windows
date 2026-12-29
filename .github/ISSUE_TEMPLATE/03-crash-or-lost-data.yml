@@ -1,0 +1,121 @@
+name: 💥 Crash, slowdown or lost data
+description: Orion closes, freezes, gets slow, or tabs, spaces, history or settings went missing
+title: "[Crash]: "
+labels: ["bug", "crash"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Sorry about this one. Your details really help us find it.
+
+        **Lost something?** Please don't reinstall Orion or delete its data yet, because that can wipe the clues. Never attach files from Orion's data folder here: they hold your history, cookies and passwords, and this page is public.
+
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What happened?
+      multiple: true
+      options:
+        - Orion closed by itself
+        - Orion won't start
+        - Orion froze
+        - Orion is slow or uses a lot of memory or CPU
+        - Tabs, spaces, history, bookmarks or settings disappeared
+        - Changes don't stay after a restart
+    validations:
+      required: true
+
+  - type: textarea
+    id: details
+    attributes:
+      label: What were you doing when it happened?
+      description: For lost data, tell us what's missing and when you last saw it.
+      placeholder: |
+        I closed Orion, opened it again and both my spaces had lost their colours.
+        They were fine this morning.
+    validations:
+      required: true
+
+  - type: dropdown
+    id: before
+    attributes:
+      label: Did any of these happen shortly before?
+      multiple: true
+      options:
+        - Orion had just updated
+        - It was the first launch, or a new profile
+        - The PC shut down, restarted, slept or ran out of battery
+        - I ended Orion from Task Manager
+        - None of these, or I'm not sure
+    validations:
+      required: true
+
+  - type: dropdown
+    id: frequency
+    attributes:
+      label: How often does it happen?
+      options:
+        - Every time
+        - Sometimes
+        - It happened once
+    validations:
+      required: true
+
+  - type: input
+    id: load
+    attributes:
+      label: Roughly how many tabs, windows and profiles were open?
+      placeholder: e.g. 40 tabs, 2 windows, 1 profile
+
+  - type: textarea
+    id: windows-report
+    attributes:
+      label: What Windows recorded (for crashes)
+      description: Optional. Press Win+R, run `perfmon /rel`, find the red cross for Orion, open its technical details and paste the text here.
+      render: text
+
+  - type: input
+    id: version
+    attributes:
+      label: Orion version
+      description: "Open Settings > About and copy the version. If Orion won't start, write the version you installed, or \"not sure\"."
+      placeholder: e.g. 0.8.0
+    validations:
+      required: true
+
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version
+      description: Press Win+R, type `winver` and press Enter.
+      placeholder: e.g. Windows 11 24H2
+    validations:
+      required: true
+
+  - type: dropdown
+    id: install-type
+    attributes:
+      label: How did you get Orion?
+      description: If you built it yourself, add the commit and the engine (Blink or WebKit) under "Anything else?".
+      options:
+        - Installer (OrionBrowser-Setup.exe)
+        - Portable zip
+        - Built from source
+    validations:
+      required: true
+
+  - type: textarea
+    id: anything-else
+    attributes:
+      label: Anything else?
+      description: Screenshots or a short recording help a lot. You can drop them right here.
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you submit
+      options:
+        - label: I searched [existing issues](https://github.com/DoublOne-Studios/orion-windows/issues?q=is%3Aissue) and didn't find this one.
+          required: true
+        - label: I removed anything private, such as passwords, tokens and personal links.
+          required: true

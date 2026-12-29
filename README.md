@@ -135,7 +135,7 @@ Most features work on both engines. These are the differences.
 | Web extensions | No | Partial |
 | Web notifications (Windows toasts) | No | Yes |
 | Camera, microphone and screen-share prompts | Yes | No |
-| Printing | Page context menu | No |
+| Printing | Yes, with the Windows print dialog | No |
 | Developer tools | Chromium DevTools | Web Inspector |
 | JavaScript dialogs (`alert`, `confirm`, `prompt`) | CEF's built-in dialogs, not yet styled to match the app | Yes |
 
@@ -145,10 +145,10 @@ Most features work on both engines. These are the differences.
 
 | Area | Highlights |
 |---|---|
-| Tabs and windows | Sidebar layout (default), Spaces with color tinting, 4×2 favorite tiles, pinned tabs, tab tree and groups, previews, tab overview, recently closed, fullscreen |
+| Tabs and windows | Sidebar layout (default), Spaces with their own color and icon, 4×2 favorite tiles, pinned tabs, tab tree and groups, previews, tab overview, recently closed, private windows, Focus Mode, fullscreen |
 | Command Bar | `Ctrl+T` / `Ctrl+K` quick launcher searching open tabs, history, bookmarks, and browser actions |
 | Profiles | Separate data per profile, launch shortcuts, snapshots, one process per profile |
-| Navigation | Two-tone address pill, configurable search engine (default Kagi), Start Page (`orion://newtab`), per-site user agent, custom error pages, PDF viewing |
+| Navigation | Two-tone address pill, search engine picked on first launch, page zoom, Start Page (`orion://newtab`), per-site user agent, custom error pages, PDF viewing |
 | History and bookmarks | History library with search, bookmark tree and bar, folders |
 | Reading list | Add, mark read, library and sidebar |
 | Downloads | Download manager with progress, cancel, restart and history |
@@ -172,6 +172,8 @@ Most features work on both engines. These are the differences.
 - Recently closed tabs and windows; reopen last closed; tab close undo and redo
 - Shared pinned tabs across windows
 - Fullscreen mode (with optional always-show-toolbar)
+- Private windows and Focus Mode
+- Window size and position remembered per profile
 
 **Profiles**
 - Multiple profiles, each with its own data and engine data directory
@@ -182,7 +184,9 @@ Most features work on both engines. These are the differences.
 
 **Navigation**
 - Load, reload, reload bypassing cache, back, forward
-- Address-bar navigation with a configurable search engine (default Kagi)
+- Address-bar navigation with a configurable search engine; a new profile picks one on first launch
+- Page zoom (keyboard, menu and per-site menu)
+- Opens links sent by other apps, and can be set as the default browser
 - Custom and per-site user agent
 - Minimum font size, JavaScript on or off
 - Custom error pages (DNS, SSL, timeout and others)
@@ -224,6 +228,7 @@ Most features work on both engines. These are the differences.
 
 **Web platform**
 - Find in page (find bar, next and previous)
+- Printing with the Windows print dialog (Blink only)
 - Developer tools (Chromium DevTools on Blink, Web Inspector on WebKit)
 - HTTP basic and digest authentication prompts
 - Popup blocking
@@ -235,8 +240,9 @@ Most features work on both engines. These are the differences.
 - Light, dark and system-following appearance
 - Per-site settings (reader mode, JavaScript, downloads, user agent)
 - Settings categories: General, Appearance, Browsing, Tabs, Search, Privacy,
-  Passwords, Websites, Extensions, Profiles, Sync, Advanced
+  Passwords, Websites, Extensions, Profiles, Shortcuts, Sync, Advanced
 - Customizable toolbar
+- Keyboard shortcut editor (record, conflict check, reset)
 
 **Privacy and data**
 - Cookie and tracking-prevention settings
@@ -257,15 +263,15 @@ missing or only stubbed today. Many appear in the menu bar as disabled items.
 
 | Area | Missing or partial |
 |---|---|
-| Browsing modes | Private windows (the data model supports them, but the command is disabled); focus and guest windows |
-| Page tools | Page zoom (engine support exists, not wired to the UI); printing on WebKit; spell-check; translation; screenshots; picture-in-picture control; reader view; installing sites as apps; notes, page tweaks, QR codes, page summaries |
+| Browsing modes | Guest windows |
+| Page tools | Printing on WebKit; spell-check; translation; screenshots; picture-in-picture control; reader view; installing sites as apps; notes, page tweaks, QR codes, page summaries |
 | Import and export | Bookmark export and HTML import; password export to CSV (import works); "Export as PDF" |
 | Address bar | Search suggestions and autocomplete (settings exist, the address bar does not fetch suggestions) |
 | Permissions | Geolocation prompts; camera, microphone and screen-share prompts on WebKit |
 | Tabs and windows | Mute tab, duplicate, suspend, move to new window, merge windows, close-window menu items, Low Power Mode |
 | Sync | Cross-device cloud sync (local folder export and import works) |
 | Developer tools | WebDriver and WebDriver BiDi automation (design document only); standalone console, network and storage panels, inspect element, responsive design mode |
-| Other | Set as default browser; Reset Orion; app-styled JavaScript dialogs and the leave-site prompt on Blink; manual update check and update notifications; profile create and delete from the menu; dictation and macOS-style text services |
+| Other | Reset Orion; app-styled JavaScript dialogs and the leave-site prompt on Blink; manual update check and update notifications; profile create and delete from the menu; dictation and macOS-style text services |
 
 ### Web extension limitations
 

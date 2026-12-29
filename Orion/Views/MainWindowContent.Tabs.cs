@@ -1,6 +1,7 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Input;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
@@ -173,9 +174,36 @@ namespace Orion
                     CompactTabStrip.SelectedItem = tab;
                 if (ViewModel.ShowSidebar && ViewModel.SelectedSidebarPage == SidebarPage.tabs)
                     VerticalTabStrip.SelectedItem = IsSidebarLayout && (IsOwnedFavorite(tab) || tab.IsPinned) ? null : tab;
+                RescueLostFocus();
                 if (tab.Url == "about:blank")
                     _ = FocusAddressBar();
             });
+        }
+
+        /// <summary>
+        /// Closing or leaving a tab whose page had the keyboard leaves focus on
+        /// a destroyed or hidden window, and shortcuts stop working until the
+        /// next click. Hands focus to the active tab in that case only: focus
+        /// that is on something visible stays where it is.
+        /// </summary>
+        private void RescueLostFocus()
+        {
+            if (ParentWindow == null || IsCommandPaletteOpen
+                || Win32.GetForegroundWindow() != WinRT.Interop.WindowNative.GetWindowHandle(ParentWindow))
+                return;
+            IntPtr focus = Win32.GetFocus();
+            if (focus != IntPtr.Zero && Win32.IsWindowVisible(focus))
+                return;
+
+            FrameworkElement? page =
+                SettingsPageContent.Visibility == Visibility.Visible ? SettingsPageContent
+                : DownloadsPageContent.Visibility == Visibility.Visible ? DownloadsPageContent
+                : StartPageContent.Visibility == Visibility.Visible ? StartPageContent
+                : null;
+            if (page != null)
+                _ = (FocusManager.FindFirstFocusableElement(page) as Control)?.Focus(FocusState.Programmatic);
+            else if (ViewModel.ActiveTabViewModel?.NativeWebView is NativeWebView webView && Win32.IsWindow(webView.Hwnd))
+                _ = Win32.SetFocus(webView.Hwnd);
         }
 
         private void OnActiveTabTitleChanged(object? sender, PropertyChangedEventArgs e)

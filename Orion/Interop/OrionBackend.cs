@@ -560,6 +560,9 @@ namespace Orion
             public static extern long GetCurrentProfileId();
 
             [DllImport(OrionDll)]
+            public static extern int IsNewProfile();
+
+            [DllImport(OrionDll)]
             public static extern long ResolveStartupProfile(long requestedId);
 
             [DllImport(OrionDll)]
@@ -1052,6 +1055,17 @@ namespace Orion
         public static extern void StopFindInPage(Win32.HWND hwnd,
             [MarshalAs(UnmanagedType.Bool)] bool clearSelection);
 
+        // Page zoom as a percentage (100 = actual size).
+        [DllImport(OrionDll)]
+        public static extern void SetPageZoom(Win32.HWND hwnd, int percent);
+
+        [DllImport(OrionDll)]
+        public static extern int GetPageZoom(Win32.HWND hwnd);
+
+        // Opens the print dialog for the view's page.
+        [DllImport(OrionDll)]
+        public static extern void PrintPage(Win32.HWND hwnd);
+
         // Requests an async snapshot of the view's visible viewport (JPEG,
         // at most maxPixelWidth wide; 0 = native size). The result arrives
         // via BrowserCallbacks.SnapshotTaken. Only reliable while the view
@@ -1473,6 +1487,9 @@ namespace Orion
 
         /// <summary>Registry id of the profile this process hosts (0 before InitOrionCore).</summary>
         public static long GetCurrentProfileId() => Dll.GetCurrentProfileId();
+
+        /// <summary>True on this profile's very first launch (after InitOrionCore).</summary>
+        public static bool IsNewProfile() => Dll.IsNewProfile() != 0;
 
         /// <summary>
         /// Resolves which profile this process should host (0 = default),

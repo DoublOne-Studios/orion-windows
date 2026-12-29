@@ -501,6 +501,28 @@ void findInPage(HWND hwnd, const char* text, bool forward, bool findNext)
     static_cast<WebKitBrowserWindow*>(it->second.get())->findInPage(text, forward, findNext);
 }
 
+void setPageZoom(HWND hwnd, int32_t percent)
+{
+    auto it = temp_browserWindows.find(hwnd);
+    if (it == temp_browserWindows.end() || percent <= 0) return;
+    if (WKPageRef page = static_cast<WebKitBrowserWindow*>(it->second.get())->pageRef())
+        WKPageSetPageZoomFactor(page, percent / 100.0);
+}
+
+int32_t getPageZoom(HWND hwnd)
+{
+    auto it = temp_browserWindows.find(hwnd);
+    if (it == temp_browserWindows.end()) return 100;
+    WKPageRef page = static_cast<WebKitBrowserWindow*>(it->second.get())->pageRef();
+    return page ? static_cast<int32_t>(WKPageGetPageZoomFactor(page) * 100.0 + 0.5) : 100;
+}
+
+void printPage(HWND /*hwnd*/)
+{
+    // WebKit's Windows C API has no print dialog entry point.
+    orion::log_info("printPage: not supported on the WebKit engine");
+}
+
 void stopFindInPage(HWND hwnd, bool /*clearSelection*/)
 {
     // WKPageHideFindUI has no clear-selection knob; like macOS, the selection

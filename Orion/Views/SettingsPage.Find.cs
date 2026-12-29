@@ -115,6 +115,9 @@ namespace Orion
                             yield return text;
                     }
                     yield break;
+                // Hidden on Blink (LoadExtensionsSettings), maybe not yet.
+                case Border { Name: "ExtensionCatalogCard" } when OrionBackend.IsBlinkEngine:
+                    yield break;
                 case Border border:
                     foreach (string text in CollectSearchableText(border.Child))
                         yield return text;

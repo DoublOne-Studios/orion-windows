@@ -39,6 +39,8 @@ namespace Orion
         // VirtualKey doesn't define named members for OEM keys;
         // add our own naming which follows Win32 headers (WinUser.h)
         private const VirtualKey VK_OEM_COMMA = (VirtualKey)0xBC;
+        private const VirtualKey VK_OEM_PLUS = (VirtualKey)0xBB;
+        private const VirtualKey VK_OEM_MINUS = (VirtualKey)0xBD;
 
         // Source of truth: name → shortcut entry (for display and rebinding).
         // Entries with Action == null are display-only (ShortcutText for menus).
@@ -116,6 +118,15 @@ namespace Orion
             // F3/Shift+F3: the Windows-native find keys (Chrome/Edge/Firefox parity)
             Shortcuts["FindNextF3"] = new() { Key = VirtualKey.F3, Modifiers = VirtualKeyModifiers.None, DisplayName = "Find Next", Action = () => FindNext(forward: true) };
             Shortcuts["FindPreviousF3"] = new() { Key = VirtualKey.F3, Modifiers = VirtualKeyModifiers.Shift, DisplayName = "Find Previous", Action = () => FindNext(forward: false) };
+            // Zoom and print are page-first like Chromium. The numpad keys
+            // are separate entries, as Ctrl+F5 is for reload.
+            Shortcuts["ZoomIn"] = new() { Key = VK_OEM_PLUS, Modifiers = VirtualKeyModifiers.Control, DisplayName = "Zoom In", KeyName = "+", Action = () => StepPageZoom(zoomIn: true) };
+            Shortcuts["ZoomInNumpad"] = new() { Key = VirtualKey.Add, Modifiers = VirtualKeyModifiers.Control, DisplayName = "Zoom In", KeyName = "Num +", Action = () => StepPageZoom(zoomIn: true) };
+            Shortcuts["ZoomOut"] = new() { Key = VK_OEM_MINUS, Modifiers = VirtualKeyModifiers.Control, DisplayName = "Zoom Out", KeyName = "-", Action = () => StepPageZoom(zoomIn: false) };
+            Shortcuts["ZoomOutNumpad"] = new() { Key = VirtualKey.Subtract, Modifiers = VirtualKeyModifiers.Control, DisplayName = "Zoom Out", KeyName = "Num -", Action = () => StepPageZoom(zoomIn: false) };
+            Shortcuts["ActualSize"] = new() { Key = VirtualKey.Number0, Modifiers = VirtualKeyModifiers.Control, DisplayName = "Actual Size", Action = ResetPageZoom };
+            Shortcuts["ActualSizeNumpad"] = new() { Key = VirtualKey.NumberPad0, Modifiers = VirtualKeyModifiers.Control, DisplayName = "Actual Size", Action = ResetPageZoom };
+            Shortcuts["Print"] = new() { Key = VirtualKey.P, Modifiers = VirtualKeyModifiers.Control, DisplayName = "Print", Action = PrintActivePage };
             // Page-first like Chromium, whose reserved set excludes the DevTools keys.
             Shortcuts["ToggleDevTools"] = new() { Key = VirtualKey.F12, Modifiers = VirtualKeyModifiers.None, DisplayName = "Show Web Inspector", Action = ToggleDevTools };
             Shortcuts["ToggleDevToolsCtrlShiftI"] = new() { Key = VirtualKey.I, Modifiers = VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift, DisplayName = "Show Web Inspector", Action = ToggleDevTools };
