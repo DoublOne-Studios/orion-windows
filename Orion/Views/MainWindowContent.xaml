@@ -757,74 +757,6 @@
                     Tapped="AddressPill_Tapped">
                     <primitives:FlyoutBase.AttachedFlyout>
                         <MenuFlyout Opening="WebsiteSettingsFlyout_Opening" Placement="BottomEdgeAlignedLeft">
-                            <MenuFlyoutItem Click="WebsiteInfo_Click" Text="Site Information">
-                                <MenuFlyoutItem.Icon>
-                                    <FontIcon Glyph="&#xE946;" />
-                                </MenuFlyoutItem.Icon>
-                            </MenuFlyoutItem>
-                            <MenuFlyoutSeparator />
-                            <MenuFlyoutItem Click="WebsitePermissions_Click" Text="Permissions">
-                                <MenuFlyoutItem.Icon>
-                                    <FontIcon Glyph="&#xE8D7;" />
-                                </MenuFlyoutItem.Icon>
-                            </MenuFlyoutItem>
-                            <MenuFlyoutItem Click="WebsiteCookies_Click" Text="Cookies">
-                                <MenuFlyoutItem.Icon>
-                                    <FontIcon Glyph="&#xED43;" />
-                                </MenuFlyoutItem.Icon>
-                            </MenuFlyoutItem>
-                            <MenuFlyoutSeparator />
-                            <ToggleMenuFlyoutItem
-                                x:Name="EnableContentBlockersToggle"
-                                IsChecked="True"
-                                Text="Enable Content Blockers">
-                                <ToggleMenuFlyoutItem.Icon>
-                                    <FontIcon Glyph="&#xE83F;" />
-                                </ToggleMenuFlyoutItem.Icon>
-                            </ToggleMenuFlyoutItem>
-                            <ToggleMenuFlyoutItem
-                                x:Name="EnableITPToggle"
-                                IsChecked="True"
-                                Text="Enable Intelligent Tracking Prevention">
-                                <ToggleMenuFlyoutItem.Icon>
-                                    <FontIcon Glyph="&#xE72E;" />
-                                </ToggleMenuFlyoutItem.Icon>
-                            </ToggleMenuFlyoutItem>
-                            <ToggleMenuFlyoutItem x:Name="BlockWebFontsToggle" Text="Block Web Fonts">
-                                <ToggleMenuFlyoutItem.Icon>
-                                    <FontIcon Glyph="&#xE8D2;" />
-                                </ToggleMenuFlyoutItem.Icon>
-                            </ToggleMenuFlyoutItem>
-                            <ToggleMenuFlyoutItem
-                                x:Name="EnableJavaScriptToggle"
-                                IsChecked="True"
-                                Text="Enable JavaScript">
-                                <ToggleMenuFlyoutItem.Icon>
-                                    <FontIcon Glyph="&#xE943;" />
-                                </ToggleMenuFlyoutItem.Icon>
-                            </ToggleMenuFlyoutItem>
-                            <ToggleMenuFlyoutItem
-                                x:Name="EnableCookiesToggle"
-                                IsChecked="True"
-                                Text="Enable Cookies">
-                                <ToggleMenuFlyoutItem.Icon>
-                                    <FontIcon Glyph="&#xED43;" />
-                                </ToggleMenuFlyoutItem.Icon>
-                            </ToggleMenuFlyoutItem>
-                            <ToggleMenuFlyoutItem x:Name="EnableReaderModeToggle" Text="Enable Reader Mode">
-                                <ToggleMenuFlyoutItem.Icon>
-                                    <FontIcon Glyph="&#xE736;" />
-                                </ToggleMenuFlyoutItem.Icon>
-                            </ToggleMenuFlyoutItem>
-                            <ToggleMenuFlyoutItem
-                                x:Name="EnablePageTweaksToggle"
-                                IsChecked="True"
-                                Text="Enable Page Tweaks">
-                                <ToggleMenuFlyoutItem.Icon>
-                                    <FontIcon Glyph="&#xE790;" />
-                                </ToggleMenuFlyoutItem.Icon>
-                            </ToggleMenuFlyoutItem>
-                            <MenuFlyoutSeparator />
                             <MenuFlyoutSubItem x:Name="PageZoomMenu" Text="Page Zoom">
                                 <MenuFlyoutSubItem.Icon>
                                     <FontIcon Glyph="&#xE71E;" />
@@ -860,6 +792,12 @@
                                     Tag="200"
                                     Text="200%" />
                             </MenuFlyoutSubItem>
+                            <MenuFlyoutSeparator />
+                            <MenuFlyoutItem Click="WebsiteSettings_Click" Text="Website Settings...">
+                                <MenuFlyoutItem.Icon>
+                                    <FontIcon Glyph="&#xE713;" />
+                                </MenuFlyoutItem.Icon>
+                            </MenuFlyoutItem>
                         </MenuFlyout>
                     </primitives:FlyoutBase.AttachedFlyout>
                     <Grid Padding="4,0">

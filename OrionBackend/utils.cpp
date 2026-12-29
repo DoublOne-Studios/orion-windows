@@ -119,3 +119,87 @@ void deleteProfileData(int64_t profileId, uint32_t unlockWaitMs)
             profileId, deadline);
 }
 
+uint32_t clearBlinkSiteData(int64_t profileId, uint32_t kinds, uint32_t unlockWaitMs)
+{
+    // Relative to the user data dir. SQLite files leave a "-journal" (or
+    // "-wal" and "-shm") file beside them.
+    struct Entry { uint32_t kind; const wchar_t* path; };
+    static constexpr Entry entries[] = {
+        {SiteDataKind::Cookies, L"Default/Network/Cookies"},
+        {SiteDataKind::Cookies, L"Default/Network/Cookies-journal"},
+        {SiteDataKind::Cookies, L"Default/Network/Device Bound Sessions"},
+        {SiteDataKind::Cookies, L"Default/Network/Device Bound Sessions-journal"},
+        {SiteDataKind::Cookies, L"Default/Network/Trust Tokens"},
+        {SiteDataKind::Cookies, L"Default/Network/Trust Tokens-journal"},
+
+        {SiteDataKind::Cache, L"Default/Cache"},
+        {SiteDataKind::Cache, L"Default/Code Cache"},
+        {SiteDataKind::Cache, L"Default/GPUCache"},
+        {SiteDataKind::Cache, L"Default/DawnGraphiteCache"},
+        {SiteDataKind::Cache, L"Default/DawnWebGPUCache"},
+        {SiteDataKind::Cache, L"Default/Shared Dictionary"},
+        {SiteDataKind::Cache, L"Default/Network/Network Persistent State"},
+        {SiteDataKind::Cache, L"Default/Network/Reporting and NEL"},
+        {SiteDataKind::Cache, L"Default/Network/Reporting and NEL-journal"},
+        {SiteDataKind::Cache, L"GPUPersistentCache"},
+        {SiteDataKind::Cache, L"GrShaderCache"},
+        {SiteDataKind::Cache, L"GraphiteDawnCache"},
+        {SiteDataKind::Cache, L"ShaderCache"},
+
+        {SiteDataKind::Storage, L"Default/Local Storage"},
+        {SiteDataKind::Storage, L"Default/Session Storage"},
+        {SiteDataKind::Storage, L"Default/IndexedDB"},
+        {SiteDataKind::Storage, L"Default/Service Worker"},
+        {SiteDataKind::Storage, L"Default/File System"},
+        {SiteDataKind::Storage, L"Default/WebStorage"},
+        {SiteDataKind::Storage, L"Default/databases"},
+        {SiteDataKind::Storage, L"Default/blob_storage"},
+        {SiteDataKind::Storage, L"Default/SharedStorage"},
+        {SiteDataKind::Storage, L"Default/SharedStorage-journal"},
+        {SiteDataKind::Storage, L"Default/SharedStorage-shm"},
+        {SiteDataKind::Storage, L"Default/SharedStorage-wal"},
+
+        {SiteDataKind::History, L"Default/History"},
+        {SiteDataKind::History, L"Default/History-journal"},
+        {SiteDataKind::History, L"Default/Visited Links"},
+        {SiteDataKind::History, L"Default/Favicons"},
+        {SiteDataKind::History, L"Default/Favicons-journal"},
+        {SiteDataKind::History, L"Default/Top Sites"},
+        {SiteDataKind::History, L"Default/Top Sites-journal"},
+        {SiteDataKind::History, L"Default/Shortcuts"},
+        {SiteDataKind::History, L"Default/Shortcuts-journal"},
+        {SiteDataKind::History, L"Default/Network Action Predictor"},
+        {SiteDataKind::History, L"Default/Network Action Predictor-journal"},
+        {SiteDataKind::History, L"Default/Sessions"},
+        {SiteDataKind::History, L"Default/Sessions_Encrypted"},
+        {SiteDataKind::History, L"Default/Site Characteristics Database"},
+        {SiteDataKind::History, L"Default/DIPS"},
+        {SiteDataKind::History, L"Default/DIPS-journal"},
+        {SiteDataKind::History, L"Default/DIPS-shm"},
+        {SiteDataKind::History, L"Default/DIPS-wal"},
+    };
+
+    const std::filesystem::path root = engineProfileDataPath(profileId, EngineId::Blink);
+    const ULONGLONG deadline = GetTickCount64() + unlockWaitMs;
+    for (;;) {
+        uint32_t left = 0;
+        for (const Entry& entry : entries) {
+            if ((kinds & entry.kind) == 0)
+                continue;
+            const std::filesystem::path path = root / entry.path;
+            std::error_code removeError;
+            std::filesystem::remove_all(path, removeError);
+            std::error_code existsError;
+            if (std::filesystem::exists(path, existsError) || existsError)
+                left |= entry.kind;
+        }
+        if (left == 0)
+            return 0;
+        if (GetTickCount64() >= deadline) {
+            orion::log_warning("could not clear site data for profile %lld (kinds left: %u)",
+                (long long)profileId, left);
+            return left;
+        }
+        Sleep(50);
+    }
+}

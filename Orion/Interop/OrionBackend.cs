@@ -496,6 +496,12 @@ namespace Orion
             public static extern void ClearHistory(long profileId);
 
             [DllImport(OrionDll)]
+            public static extern uint ResetProfileData(long profileId, uint kinds, long before);
+
+            [DllImport(OrionDll)]
+            public static extern uint ClearSiteData(long profileId, uint kinds);
+
+            [DllImport(OrionDll)]
             public static extern void DeleteHistoryEntries(
                 [MarshalAs(UnmanagedType.LPArray)] long[] ids, int count);
 
@@ -1044,6 +1050,15 @@ namespace Orion
         [DllImport(OrionDll)]
         public static extern void SetNativePopupBlocking(int enabled);
 
+        /// <summary>
+        /// Privacy settings the engine enforces; see PrivacyOptions in
+        /// browser_engine_types.h. Call again on every change. Each call also
+        /// deletes the cookies past the age limit.
+        /// </summary>
+        [DllImport(OrionDll)]
+        public static extern void SetPrivacyOptions(int removeTrackersMode, sbyte blockThirdPartyCookies,
+            sbyte httpsUpgrades, sbyte saveHistory, long cookieMaxAgeSeconds);
+
         [DllImport(OrionDll)]
         public static extern void ExecuteContextMenuCommand(Win32.HWND hwnd, WebContextMenuCommand command,
             [MarshalAs(UnmanagedType.LPUTF8Str)] string? arg, int x, int y);
@@ -1299,6 +1314,22 @@ namespace Orion
         }
 
         public static void ClearHistory(long profileId) => Dll.ClearHistory(profileId);
+
+        /// <summary>
+        /// Deletes the chosen items of this process's profile. The dated ones
+        /// (history, bookmarks, reading list, snapshots, downloads) only when
+        /// older than <paramref name="before"/>, if given. Returns the items
+        /// that could not be deleted.
+        /// </summary>
+        public static ResetItems ResetProfileData(long profileId, ResetItems items, DateTimeOffset? before) =>
+            (ResetItems)Dll.ResetProfileData(profileId, (uint)items, before?.ToUnixTimeSeconds() ?? 0);
+
+        /// <summary>
+        /// Deletes site data files of the profile. Only before the first web
+        /// view exists; see SiteDataCleanup. Returns the kinds with files left.
+        /// </summary>
+        public static SiteData ClearSiteData(long profileId, SiteData kinds) =>
+            (SiteData)Dll.ClearSiteData(profileId, (uint)kinds);
 
         public static void DeleteHistoryEntries(long[] ids)
         {

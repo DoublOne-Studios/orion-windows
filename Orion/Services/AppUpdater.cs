@@ -47,6 +47,9 @@ namespace Orion
         /// <summary>Raised on the UI thread whenever <see cref="Status"/> changes.</summary>
         public static event Action<UpdateCheck>? StatusChanged;
 
+        /// <summary>An update installs as soon as this process exits.</summary>
+        internal static bool IsUpdateStaged => Status.State == UpdateState.Ready;
+
         public static void Initialize(DispatcherQueue dispatcherQueue, long profileId)
         {
             _profileId = profileId;

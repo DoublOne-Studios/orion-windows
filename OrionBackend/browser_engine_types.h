@@ -233,3 +233,19 @@ typedef void (__cdecl *ChromeExtensionsChangedCallback)();
 // opener closed and Windows reused its handle). A null originatingHwnd means
 // any window of that mode.
 typedef void (__cdecl *OpenURLCallback)(HWND originatingHwnd, const wchar_t* targetUrl, int32_t disposition, int8_t isPrivate);
+
+// Privacy settings the engine enforces (BrowserEngine::setPrivacyOptions).
+struct PrivacyOptions {
+    // removeTrackersMode, like orion::settings::RemoveTrackersFromUrlsMode
+    static constexpr int32_t RemoveTrackersNever     = 0;
+    static constexpr int32_t RemoveTrackersInPrivate = 1;
+    static constexpr int32_t RemoveTrackersAlways    = 2;
+    // cookieMaxAgeSeconds: delete every cookie when Orion quits
+    static constexpr int64_t CookiesUntilQuit = -1;
+
+    int32_t removeTrackersMode = RemoveTrackersNever;
+    int8_t  blockThirdPartyCookies = 0;  // private windows always block them
+    int8_t  httpsUpgrades = 1;
+    int8_t  saveHistory = 1;             // the engine's own history, not Orion's
+    int64_t cookieMaxAgeSeconds = 0;     // 0 = no limit
+};
