@@ -189,6 +189,23 @@ static int  g_live_browser_count = 0;
 // Profile this process's CEF instance is bound to (set at CefInitialize;
 // one profile per process).
 static int64_t g_cef_profile_id = 0;
+// Shared in-memory request context for private/incognito views. Created
+// lazily on the first private view. It lives while any private window is
+// open (the host reports that through setPrivateSessionOpen; a private window
+// showing only the start page has no view, but its session must survive) or
+// any private view, including a popup, remains. Then it is released,
+// discarding cookies, storage and cache.
+static CefRefPtr<CefRequestContext> g_private_context;
+static int g_private_view_count = 0;
+static bool g_private_windows_open = false;
+
+static void releasePrivateContextIfDone()
+{
+    if (!g_private_windows_open && g_private_view_count == 0 && g_private_context) {
+        g_private_context = nullptr;
+        orion::log_info("CEF: Released private CefRequestContext (private session ended)");
+    }
+}
 
 // ---------------------------------------------------------------------------
 // Autofill script injection.
@@ -240,8 +257,25 @@ struct BrowserEntry
     int pendingSnapshotMsgId = 0;  // 0 = no snapshot in flight
     int64_t profileId = 0;
     bool isElementFullscreen = false;
+    bool isPrivate = false;
     bool closeInitiated = false;   // close came from our code, not the page
 };
+
+// Popups CEF has accepted (OnBeforePopup) but not yet registered in
+// g_browsers (OnAfterCreated). forgetMainWindow sweeps these too: an opener
+// can close in between.
+static std::vector<std::weak_ptr<BrowserEntry>> g_pending_popup_entries;
+
+// Addresses visited in private views stay out of the log.
+static const wchar_t* logUrl(const BrowserEntry& entry, const std::wstring& url)
+{
+    return entry.isPrivate ? L"(private)" : url.c_str();
+}
+
+static const char* logUrl(const BrowserEntry& entry, const std::string& url)
+{
+    return entry.isPrivate ? "(private)" : url.c_str();
+}
 
 // ---------------------------------------------------------------------------
 // Tab snapshot capture — requests a screenshot of the current viewport via
@@ -649,7 +683,7 @@ public:
         if (g_shutting_down) return;
         std::wstring wurl = url.ToWString();
         orion::log_info("CEF: OnAddressChange — url='%ls' isMain=%d hasCb=%d",
-            wurl.c_str(), frame->IsMain() ? 1 : 0,
+            logUrl(*m_entry, wurl), frame->IsMain() ? 1 : 0,
             m_entry->callbacks.activeURLChanged ? 1 : 0);
         if (frame->IsMain() && m_entry->callbacks.activeURLChanged) {
             // Don't update the address bar with internal URLs.
@@ -855,7 +889,7 @@ public:
     {
         if (g_shutting_down) return true;
         orion::log_info("CEF: OnBeforePopup — target_url='%ls' disposition=%d isPopup=%d",
-            target_url.ToWString().c_str(), (int)target_disposition, popupFeatures.isPopup);
+            logUrl(*m_entry, target_url.ToWString()), (int)target_disposition, popupFeatures.isPopup);
 
         // No features → open as a new standalone tab or window (no opener
         // link), honoring the disposition Blink computed from the click's
@@ -865,7 +899,8 @@ public:
             if (auto cb = getOpenURLCallback()) {
                 int32_t disposition = OpenDisposition::NewForegroundTab;
                 toOpenDisposition(target_disposition, disposition);
-                cb(m_entry->mainWindowHwnd, target_url.ToWString().c_str(), disposition);
+                cb(m_entry->mainWindowHwnd, target_url.ToWString().c_str(), disposition,
+                   m_entry->isPrivate ? 1 : 0);
             }
             return true;
         }
@@ -881,12 +916,20 @@ public:
         HWND originatingHwnd = m_entry->mainWindowHwnd;
 
         PopupCreateResult result = createCb(w, h, px, py, 1, 1,
-            1, user_gesture ? 1 : 0, originatingHwnd, target_url.ToWString().c_str());
+            1, user_gesture ? 1 : 0, m_entry->isPrivate ? 1 : 0,
+            originatingHwnd, target_url.ToWString().c_str());
         if (!result.parentHwnd) return true;
 
         auto popupEntry = std::make_shared<BrowserEntry>();
+        g_pending_popup_entries.push_back(popupEntry);
         popupEntry->callbacks = result.callbacks;
         popupEntry->popupParentHwnd = result.parentHwnd;
+        popupEntry->isPrivate = m_entry->isPrivate;
+        // Inherit the opener's profile (download folder and settings) and its
+        // main window, so the popup's own link and popup requests route to
+        // that window, through any depth of nested popups.
+        popupEntry->profileId = m_entry->profileId;
+        popupEntry->mainWindowHwnd = m_entry->mainWindowHwnd;
 
         windowInfo.SetAsChild(result.parentHwnd, CefRect(0, 0, 800, 600));
         client = new OrionCefClient(popupEntry);
@@ -918,12 +961,25 @@ public:
             applyUserAgentOverride(*m_entry);
 
         if (m_entry->popupParentHwnd) {
+            std::erase_if(g_pending_popup_entries, [this](const std::weak_ptr<BrowserEntry>& p) {
+                auto e = p.lock();
+                return !e || e == m_entry;
+            });
             HWND hwnd = browser->GetHost()->GetWindowHandle();
             g_browsers[hwnd] = m_entry;
+            if (m_entry->isPrivate)
+                ++g_private_view_count;
             orion::log_info("CEF: OnAfterCreated (popup) — hwnd=%p parent=%p",
                 hwnd, m_entry->popupParentHwnd);
-            if (auto readyCb = getPopupReadyCallback())
-                readyCb(m_entry->popupParentHwnd, hwnd);
+            auto readyCb = getPopupReadyCallback();
+            if (!readyCb || !readyCb(m_entry->popupParentHwnd, hwnd)) {
+                // No host took the popup (its window closed before CEF
+                // finished creating it): nothing owns this view, and a
+                // private one would keep the private session alive. Tear it
+                // down once this callback has returned.
+                orion::log_info("CEF: OnAfterCreated (popup) — no host, closing hwnd=%p", hwnd);
+                CefPostTask(TID_UI, base::BindOnce([](HWND h) { destroyBrowserView(h); }, hwnd));
+            }
         }
     }
 
@@ -987,8 +1043,9 @@ public:
             return false;
 
         orion::log_info("CEF: OnOpenURLFromTab — url='%ls' disposition=%d",
-            target_url.ToWString().c_str(), (int)target_disposition);
-        cb(m_entry->mainWindowHwnd, target_url.ToWString().c_str(), disposition);
+            logUrl(*m_entry, target_url.ToWString()), (int)target_disposition);
+        cb(m_entry->mainWindowHwnd, target_url.ToWString().c_str(), disposition,
+           m_entry->isPrivate ? 1 : 0);
         return true;
     }
 
@@ -1024,7 +1081,7 @@ public:
                 int64_t requestId = g_nextAuthRequestId++;
                 g_pendingAuthRequests[requestId] = { callback, browserId };
                 orion::log_info("CEF: auth challenge from %ls:%d (proxy=%d) — request %lld",
-                    host.c_str(), port, isProxy ? 1 : 0, (long long)requestId);
+                    logUrl(*entry, host), port, isProxy ? 1 : 0, (long long)requestId);
                 entry->callbacks.authCredentialsRequested(
                     host.c_str(), port, isProxy ? 1 : 0, realm.c_str(), requestId);
             },
@@ -1067,8 +1124,11 @@ public:
                           const CefString& suggested_name,
                           CefRefPtr<CefBeforeDownloadCallback> callback) override
     {
-        auto originUrl = download_item->GetOriginalUrl().ToString();
-        auto restart = bridgeConsumePendingRestart(originUrl);
+        // Pending restarts are regular downloads, matched by URL only: a
+        // private download of the same URL must not claim one.
+        PendingRestart restart{};
+        if (!m_entry->isPrivate)
+            restart = bridgeConsumePendingRestart(download_item->GetOriginalUrl().ToString());
         if (restart.downloadId > 0) {
             m_cefDownloadMap[download_item->GetId()] = restart.downloadId;
             callback->Continue(widen(restart.filePath), false);
@@ -1103,6 +1163,13 @@ public:
             return true;
         }
 
+        // A private download saves the file but is never recorded in the
+        // profile's download history (name, location, source URL).
+        if (m_entry->isPrivate) {
+            callback->Continue(destPath, false);
+            return true;
+        }
+
         int64_t totalSize = download_item->GetTotalBytes();
         if (totalSize < 0) totalSize = 0;
 
@@ -1120,6 +1187,11 @@ public:
                            CefRefPtr<CefDownloadItem> download_item,
                            CefRefPtr<CefDownloadItemCallback> callback) override
     {
+        // Private downloads have no history record to update (or create, in
+        // "ask" mode).
+        if (m_entry->isPrivate)
+            return;
+
         auto it = m_cefDownloadMap.find(download_item->GetId());
         if (it == m_cefDownloadMap.end()) {
             // "Ask" mode: DB entry deferred until user picks a location via CEF's save dialog.
@@ -1399,10 +1471,13 @@ void pumpCefMessageLoop()
 // browser_engine.h implementation
 // ---------------------------------------------------------------------------
 
-HWND createBrowserView(HWND parentHwnd, BrowserCallbacks callbacks, int64_t profileId, const char* initialUrl)
+static void applyPreferencesToContext(CefRefPtr<CefRequestContext> context);
+
+static HWND createBrowserViewInternal(HWND parentHwnd, BrowserCallbacks callbacks, int64_t profileId, const char* initialUrl, bool isPrivate)
 {
     const char* url = (initialUrl && *initialUrl) ? initialUrl : "about:blank";
-    orion::log_info("CEF: createBrowserView — parent=%p profileId=%lld initialUrl='%s'", parentHwnd, profileId, url);
+    orion::log_info("CEF: createBrowserView%s — parent=%p profileId=%lld initialUrl='%s'",
+        isPrivate ? " (private)" : "", parentHwnd, profileId, isPrivate ? "(private)" : url);
 
     ensureCefInitialized(profileId);
     if (!g_cef_initialized) {
@@ -1416,10 +1491,28 @@ HWND createBrowserView(HWND parentHwnd, BrowserCallbacks callbacks, int64_t prof
         return nullptr;
     }
 
+    CefRefPtr<CefRequestContext> requestContext;
+    if (isPrivate) {
+        if (!g_private_context) {
+            CefRequestContextSettings ctxSettings;
+            // Empty cache_path creates an isolated in-memory incognito context.
+            ctxSettings.persist_session_cookies = 0;
+            g_private_context = CefRequestContext::CreateContext(ctxSettings, nullptr);
+            if (!g_private_context) {
+                orion::log_error("CEF: Failed to create private CefRequestContext");
+                return nullptr;
+            }
+            applyPreferencesToContext(g_private_context);
+            orion::log_info("CEF: Created in-memory private CefRequestContext");
+        }
+        requestContext = g_private_context;
+    }
+
     auto entry = std::make_shared<BrowserEntry>();
     entry->callbacks = callbacks;
     entry->mainWindowHwnd = parentHwnd;
     entry->profileId = profileId;
+    entry->isPrivate = isPrivate;
 
     CefWindowInfo windowInfo;
     windowInfo.SetAsChild(parentHwnd, CefRect(0, 0, 1, 1));
@@ -1429,22 +1522,61 @@ HWND createBrowserView(HWND parentHwnd, BrowserCallbacks callbacks, int64_t prof
     CefRefPtr<OrionCefClient> client = new OrionCefClient(entry);
 
     auto browser = CefBrowserHost::CreateBrowserSync(
-        windowInfo, client, url, browserSettings, nullptr, nullptr);
+        windowInfo, client, url, browserSettings, nullptr, requestContext);
 
     if (!browser) {
         orion::log_error("CEF: CreateBrowserSync failed");
         return nullptr;
     }
 
+    if (isPrivate)
+        ++g_private_view_count;
+
     entry->browser = browser;
 
     HWND browserHwnd = browser->GetHost()->GetWindowHandle();
     g_browsers[browserHwnd] = entry;
-    orion::log_info("CEF: createBrowserView — hwnd=%p, browser=%p, frame=%p",
+    orion::log_info("CEF: createBrowserView%s — hwnd=%p, browser=%p, frame=%p",
+        isPrivate ? " (private)" : "",
         browserHwnd, browser.get(),
         browser->GetMainFrame().get());
 
     return browserHwnd;
+}
+
+HWND createBrowserView(HWND parentHwnd, BrowserCallbacks callbacks, int64_t profileId, const char* initialUrl)
+{
+    return createBrowserViewInternal(parentHwnd, callbacks, profileId, initialUrl, false);
+}
+
+HWND createPrivateBrowserView(HWND parentHwnd, BrowserCallbacks callbacks, int64_t profileId, const char* initialUrl)
+{
+    return createBrowserViewInternal(parentHwnd, callbacks, profileId, initialUrl, true);
+}
+
+void forgetMainWindow(HWND mainWindowHwnd)
+{
+    if (!mainWindowHwnd)
+        return;
+    for (auto& [hwnd, entry] : g_browsers) {
+        if (entry->popupParentHwnd && entry->mainWindowHwnd == mainWindowHwnd)
+            entry->mainWindowHwnd = nullptr;
+    }
+    // Also popups still being created (dropping any CEF abandoned).
+    std::erase_if(g_pending_popup_entries, [mainWindowHwnd](const std::weak_ptr<BrowserEntry>& p) {
+        auto e = p.lock();
+        if (!e)
+            return true;
+        if (e->mainWindowHwnd == mainWindowHwnd)
+            e->mainWindowHwnd = nullptr;
+        return false;
+    });
+}
+
+void setPrivateSessionOpen(bool open)
+{
+    g_private_windows_open = open;
+    releasePrivateContextIfDone();
 }
 
 void respondToMediaAccessPermission(int64_t requestId, bool allow)
@@ -1497,7 +1629,12 @@ void destroyBrowserView(HWND hwnd)
             // OnBeforeClose.
             DestroyWindow(hwnd);
         }
+        bool wasPrivate = it->second->isPrivate;
         g_browsers.erase(it);
+        if (wasPrivate && g_private_view_count > 0) {
+            --g_private_view_count;
+            releasePrivateContextIfDone();
+        }
     }
 }
 
@@ -1536,6 +1673,8 @@ void cleanBrowserEngine()
             CefDoMessageLoopWork();
 
         g_browsers.clear();
+        g_private_context = nullptr;
+        g_private_view_count = 0;
 
         // No CefDoMessageLoopWork after this point (pumpCefMessageLoop
         // self-gates on g_cef_initialized). CefShutdown drains remaining
@@ -1547,6 +1686,8 @@ void cleanBrowserEngine()
         orion::log_info("CEF: CefShutdown complete");
     } else {
         g_browsers.clear();
+        g_private_context = nullptr;
+        g_private_view_count = 0;
     }
 
     if (g_cef_wakeup_event) {
@@ -1557,8 +1698,9 @@ void cleanBrowserEngine()
 
 HRESULT loadURL(HWND hwnd, const std::string& url)
 {
-    orion::log_info("CEF: loadURL — hwnd=%p url='%s'", hwnd, url.c_str());
     auto it = g_browsers.find(hwnd);
+    orion::log_info("CEF: loadURL — hwnd=%p url='%s'", hwnd,
+        it != g_browsers.end() ? logUrl(*it->second, url) : url.c_str());
     if (it == g_browsers.end()) {
         orion::log_error("CEF: loadURL — hwnd not in g_browsers (size=%zu)", g_browsers.size());
         return E_HANDLE;
@@ -1630,11 +1772,8 @@ void backward(HWND hwnd)
 // minimum font size, the JavaScript content default); CefBrowserSettings'
 // equivalent fields are NOT honored under the Chrome bootstrap, while these
 // apply immediately, open tabs included.
-static void applyEnginePreferences()
+static void applyPreferencesToContext(CefRefPtr<CefRequestContext> context)
 {
-    if (!g_cef_initialized)
-        return;  // applied after CefInitialize instead
-    CefRefPtr<CefRequestContext> context = CefRequestContext::GetGlobalContext();
     if (!context)
         return;
 
@@ -1664,6 +1803,15 @@ static void applyEnginePreferences()
             g_native_popup_blocking == 0 ? CEF_CONTENT_SETTING_VALUE_ALLOW
                                          : CEF_CONTENT_SETTING_VALUE_DEFAULT);
     }
+}
+
+static void applyEnginePreferences()
+{
+    if (!g_cef_initialized)
+        return;  // applied after CefInitialize instead
+    applyPreferencesToContext(CefRequestContext::GetGlobalContext());
+    if (g_private_context)
+        applyPreferencesToContext(g_private_context);
 
     orion::log_info(
         "CEF: engine preferences applied — minimum font size %d, javascript %d, native popup blocking %d",
@@ -1704,14 +1852,19 @@ void setDefaultUserAgent(const wchar_t* userAgent)
                            "takes effect on next launch");
 }
 
-void startDownload(const char* url)
+bool startDownload(const char* url)
 {
+    // A restart belongs to the profile's regular session: never issue it
+    // through a private browser (wrong cookies, and the response would be
+    // tied to the regular download record).
     for (auto& [hwnd, entry] : g_browsers) {
-        if (entry->browser) {
+        if (entry->browser && !entry->isPrivate) {
             entry->browser->GetHost()->StartDownload(url);
-            return;
+            return true;
         }
     }
+    orion::log_warning("CEF: startDownload — no regular browser to download through");
+    return false;
 }
 
 void setUseDarkAppearance(bool useDarkAppearance)

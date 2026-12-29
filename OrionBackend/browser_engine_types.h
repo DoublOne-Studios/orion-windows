@@ -196,17 +196,21 @@ struct PopupCreateResult
 // userGesture: 1 when the window.open was backed by a user gesture (click,
 //              key press); 0 for script-initiated opens — popup blocking
 //              (C#-side) only ever blocks the latter.
+// isPrivate: 1 when the opener is a private view; the popup or tab created
+//            for it is private too (it shares the private session).
 typedef PopupCreateResult (__cdecl *CreatePopupCallback)(
     int32_t requestedWidth, int32_t requestedHeight,
     int32_t requestedX, int32_t requestedY,
     int8_t wantLocationBar, int8_t wantResizable,
-    int8_t wantsPopup, int8_t userGesture,
+    int8_t wantsPopup, int8_t userGesture, int8_t isPrivate,
     HWND originatingHwnd,
     const wchar_t* targetUrl);
 
 // Called after native creates the WKView child HWND. C# must
 // register the child HWND in its HwndHostPanel so it becomes visible.
-typedef void (__cdecl *PopupReadyCallback)(HWND parentHwnd, HWND webViewHwnd);
+// Returns 1 when a host took the view; 0 when its host is gone (e.g. the
+// popup window closed first), and the engine must tear the view down.
+typedef int8_t (__cdecl *PopupReadyCallback)(HWND parentHwnd, HWND webViewHwnd);
 
 // Where a navigation diverted out of the current view should open.
 // Values must stay in sync with the C# OrionBackend.OpenDisposition enum.
@@ -221,4 +225,7 @@ namespace OpenDisposition {
 // window.open / target=_blank that CEF routes to a tab. C# opens a tab or
 // window in the MainWindow identified by originatingHwnd and navigates it
 // to targetUrl.  The resulting view is standalone (no opener link).
-typedef void (__cdecl *OpenURLCallback)(HWND originatingHwnd, const wchar_t* targetUrl, int32_t disposition);
+// isPrivate: 1 when the request comes from a private view. C# opens it only
+// in a window of the same mode: originatingHwnd can be stale (a popup's
+// opener closed and Windows reused its handle).
+typedef void (__cdecl *OpenURLCallback)(HWND originatingHwnd, const wchar_t* targetUrl, int32_t disposition, int8_t isPrivate);

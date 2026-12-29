@@ -316,7 +316,8 @@ namespace Orion
             // pane closed (by the user or for fullscreen) there is nothing
             // visible to type into, so the command bar takes the location
             // instead, navigating the current tab like the address bar would.
-            if (IsSidebarLayout && !ViewModel.ShowSidebar)
+            // Focus Mode hides the address bar in every layout, so it does too.
+            if (_isFocusMode || (IsSidebarLayout && !ViewModel.ShowSidebar))
             {
                 ShowCommandPalette(null, replaceCurrentTab: true);
                 return true;

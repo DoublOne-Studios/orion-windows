@@ -13,7 +13,13 @@ namespace Orion
         private const int MaxFaviconBytes = 512 * 1024;
         private static readonly byte[] s_pdfMagic = [(byte)'%', (byte)'P', (byte)'D', (byte)'F'];
 
-        private static readonly HttpClient s_faviconHttpClient = new(new HttpClientHandler { AutomaticDecompression = System.Net.DecompressionMethods.All })
+        // No cookie jar: icon fetches from private and regular windows share
+        // this client, and a cookie set for one must never reach the other.
+        private static readonly HttpClient s_faviconHttpClient = new(new HttpClientHandler
+        {
+            AutomaticDecompression = System.Net.DecompressionMethods.All,
+            UseCookies = false,
+        })
         {
             Timeout = TimeSpan.FromSeconds(10),
         };
@@ -65,16 +71,6 @@ namespace Orion
         }
 
         /// <summary>
-        /// True while a tab shows an orion:// page and its hidden web view was
-        /// only cleared (about:blank, e.g. Mark as Done resetting a background
-        /// parent): such reports must not replace the internal page's URL or
-        /// title. Navigations to real pages set tab.Url first, so they pass.
-        /// </summary>
-        private static bool IsHiddenViewReset(BrowserTab tab, string? reportedUrl) =>
-            tab.Url.StartsWith("orion://", StringComparison.Ordinal)
-            && (reportedUrl == null || reportedUrl == "about:blank");
-
-        /// <summary>
         /// Factory implementation for creating NativeWebView instances.
         /// Wires native events to update the tab's observable properties.
         /// Set as ViewModel.WebViewFactory once the host panel is ready.
@@ -83,11 +79,17 @@ namespace Orion
         {
             webView.TitleChanged += title =>
             {
-                if (tab.IsCrashed || IsHiddenViewReset(tab, null)) return;
+                if (tab.IsCrashed) return;
+                // An internal page (orion://) parks its native view on
+                // about:blank; that load's title (CEF: "about:blank",
+                // WebKit: empty) must not replace the page title.
+                if ((title.Length == 0 || title == "about:blank")
+                    && tab.Url.StartsWith("orion://", StringComparison.Ordinal))
+                    return;
                 tab.Title = title;
                 if (!string.IsNullOrEmpty(tab.Url) && !string.IsNullOrEmpty(title))
                 {
-                    if (!_historyDisabled)
+                    if (!_historyDisabled && !ViewModel.IsPrivate)
                         OrionBackend.AddHistoryEntry(ViewModel.ActiveProfileId, tab.Url, title);
                     if (tab.Id != 0)
                         OrionBackend.UpdateTabName(tab.Id, title);
@@ -95,7 +97,12 @@ namespace Orion
             };
             webView.ActiveURLChanged += url =>
             {
-                if (tab.IsCrashed || IsHiddenViewReset(tab, url)) return;
+                if (tab.IsCrashed) return;
+                // A tab showing an internal page (orion://) parks its native
+                // view on about:blank; that load must not replace the tab's
+                // URL, or the tab would reopen on a blank page.
+                if (url == "about:blank" && tab.Url.StartsWith("orion://", StringComparison.Ordinal))
+                    return;
                 tab.Url = url;
                 AutofillPicker.Close();
                 CloseWebContextMenu();
@@ -140,9 +147,36 @@ namespace Orion
             webView.DevToolsViewChanged += (previous, current) => OnDevToolsViewChanged(tab, previous, current);
             // window.close() arrives from inside an engine callback and
             // closing the tab destroys the web view, so defer the teardown
-            // to the next dispatcher tick.
+            // to the next dispatcher tick. The request belongs to the
+            // document that made it: if the tab was reset (e.g. to the Start
+            // Page), navigated or lost this view before the queued close
+            // runs, that document is gone and the request is dropped. A tab
+            // on an internal page shows no web document at all, so a close
+            // from its native view always comes from a page it already left.
             webView.CloseRequested += () =>
-                _ = DispatcherQueue.TryEnqueue(() => CloseTab(tab));
+            {
+                string requestingUrl = tab.Url;
+                _ = DispatcherQueue.TryEnqueue(() =>
+                {
+                    bool viewAttached = ViewModel.FindTabViewModel(tab)?.NativeWebView == webView;
+                    if (viewAttached && tab.Url == requestingUrl && !tab.IsInternalPage)
+                    {
+                        CloseTab(tab);
+                        // The tab can survive the close: a locked pinned tab
+                        // stays on its own site (a page can't unpin itself), and
+                        // a preserved parent is reset to the Start Page, or left
+                        // as it was if saving the reset failed. The view the
+                        // engine is closing still has to be retired.
+                        viewAttached = ViewModel.FindTabViewModel(tab)?.NativeWebView == webView;
+                    }
+                    // The tab stays, but the engine may already be tearing
+                    // this view down (CEF hands its destruction to the host
+                    // once DoClose runs), so retire it; the tab gets a fresh
+                    // view on its next load.
+                    if (viewAttached)
+                        RetireClosedWebView(tab);
+                });
+            };
             webView.AuthCredentialsRequested += (host, port, isProxy, realm, requestId) =>
                 _ = DispatcherQueue.TryEnqueue(
                     () => ShowHttpAuthDialog(host, port, isProxy, realm, requestId));
@@ -188,7 +222,7 @@ namespace Orion
         private NativeWebView CreateNativeWebView(BrowserTab tab)
         {
             Win32.HWND parentHwnd = WinRT.Interop.WindowNative.GetWindowHandle(ParentWindow);
-            var webView = new NativeWebView(parentHwnd, ViewModel.ActiveProfileId);
+            var webView = new NativeWebView(parentHwnd, ViewModel.ActiveProfileId, isPrivate: ViewModel.IsPrivate);
             WireWebViewEvents(webView, tab);
             return webView;
         }
@@ -209,7 +243,7 @@ namespace Orion
             if (tab == null)
                 return null;
 
-            var webView = NativeWebView.CreateDetached();
+            var webView = NativeWebView.CreateDetached(ViewModel.IsPrivate);
             WireWebViewEvents(webView, tab);
 
             BrowserTabViewModel tabVm = ViewModel.GetOrCreateTabViewModel(tab);
@@ -281,6 +315,18 @@ namespace Orion
                 if (width > 0 && height > 0)
                     webView.Resize(width, height);
             }
+        }
+
+        /// <summary>
+        /// Drops a tab's native view whose document asked to close while the
+        /// tab itself stays open. The active web tab reloads its URL into a new
+        /// view at once; any other tab creates one when next activated.
+        /// </summary>
+        private void RetireClosedWebView(BrowserTab tab)
+        {
+            ViewModel.RetireTabView(tab);
+            if (tab == ViewModel.ActiveTab && !tab.IsInternalPage)
+                NavigateToUrl(tab.Url);
         }
 
         /// <summary>
@@ -396,7 +442,7 @@ namespace Orion
                 total += read;
             if (total > MaxFaviconBytes)
             {
-                LogDebug($"Favicon too large (>{MaxFaviconBytes} bytes): {iconUrl}");
+                LogDebug($"Favicon too large (>{MaxFaviconBytes} bytes): {(ViewModel.IsPrivate ? "(private)" : iconUrl)}");
                 return null;
             }
             if (total == 0)
@@ -415,13 +461,20 @@ namespace Orion
             if (iconUrls.Length == 0)
                 return;
 
-            LogDebug($"Favicon candidates for {pageUrl}: {iconUrls.Length} URLs");
-            foreach (string u in iconUrls)
-                LogDebug($"  candidate: {u} (score={ScoreFaviconUrl(u)})");
+            // Private windows keep visited addresses out of the log and the
+            // profile's favicon database; the icon is only shown in memory.
+            bool isPrivate = ViewModel.IsPrivate;
+            if (!isPrivate)
+            {
+                LogDebug($"Favicon candidates for {pageUrl}: {iconUrls.Length} URLs");
+                foreach (string u in iconUrls)
+                    LogDebug($"  candidate: {u} (score={ScoreFaviconUrl(u)})");
+            }
 
             Array.Sort(iconUrls, (a, b) => ScoreFaviconUrl(b).CompareTo(ScoreFaviconUrl(a)));
 
-            LogDebug($"  picking: {iconUrls[0]}");
+            if (!isPrivate)
+                LogDebug($"  picking: {iconUrls[0]}");
 
             foreach (string iconUrl in iconUrls)
             {
@@ -432,24 +485,28 @@ namespace Orion
                         continue;
                     if (data.Length >= 4 && data.AsSpan(0, 4).SequenceEqual(s_pdfMagic))
                     {
-                        LogDebug($"Favicon rejected (PDF): {iconUrl}");
+                        LogDebug($"Favicon rejected (PDF): {(isPrivate ? "(private)" : iconUrl)}");
                         continue;
                     }
                     Microsoft.UI.Xaml.Media.ImageSource? image =
                         await BrowserTab.CreateFaviconImageAsync(data, iconUrl);
                     if (image == null)
                     {
-                        LogDebug($"Favicon rejected (failed to decode): {iconUrl}");
+                        LogDebug($"Favicon rejected (failed to decode): {(isPrivate ? "(private)" : iconUrl)}");
                         continue;
                     }
-                    OrionBackend.SetFavicon(pageUrl, iconUrl, data);
+                    if (!isPrivate)
+                        OrionBackend.SetFavicon(pageUrl, iconUrl, data);
                     tab.FaviconImage = image;
                     UpdateFavoriteTileIcon(pageUrl, image);
                     return;
                 }
                 catch (Exception ex)
                 {
-                    LogDebug($"Favicon download failed for {iconUrl}: {ex.Message}");
+                    // A connection error's message names the host and port.
+                    LogDebug(isPrivate
+                        ? $"Favicon download failed for (private): {ex.GetType().Name}"
+                        : $"Favicon download failed for {iconUrl}: {ex.Message}");
                 }
             }
         }

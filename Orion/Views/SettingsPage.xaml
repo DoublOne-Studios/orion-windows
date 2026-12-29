@@ -20,14 +20,14 @@
                     <SolidColorBrush x:Key="SettingsSectionHeaderBrush" Color="#C9CCD4" />
                     <SolidColorBrush x:Key="SettingsDescriptionBrush" Color="#8E93A2" />
                     <SolidColorBrush x:Key="SettingsIconBrush" Color="#B7BBC6" />
-                    <SolidColorBrush x:Key="SettingsAccentBrush" Color="#8B7CFF" />
-                    <SolidColorBrush x:Key="SettingsAccentHoverBrush" Color="#9A8DFF" />
+                    <SolidColorBrush x:Key="SettingsAccentBrush" Color="#B84A62" />
+                    <SolidColorBrush x:Key="SettingsAccentHoverBrush" Color="#C95B73" />
                     <SolidColorBrush x:Key="SettingsSwitchOffBrush" Color="#282A34" />
                     <SolidColorBrush x:Key="SettingsSwitchOffStrokeBrush" Color="#24FFFFFF" />
                     <SolidColorBrush x:Key="SettingsSwitchKnobOffBrush" Color="#D0D3DC" />
                     <SolidColorBrush x:Key="SettingsSwitchKnobOnBrush" Color="#FFFFFFFF" />
                     <SolidColorBrush x:Key="SettingsThumbBackgroundBrush" Color="#242530" />
-                    <SolidColorBrush x:Key="SettingsThumbSelectedBackgroundBrush" Color="#2B2840" />
+                    <SolidColorBrush x:Key="SettingsThumbSelectedBackgroundBrush" Color="#332028" />
                     <SolidColorBrush x:Key="SettingsThumbStrokeBrush" Color="#1AFFFFFF" />
                     <SolidColorBrush x:Key="SettingsThumbBarBrush" Color="#33FFFFFF" />
                     <SolidColorBrush x:Key="SettingsThumbBarStrongBrush" Color="#52FFFFFF" />
@@ -37,7 +37,7 @@
                     <SolidColorBrush x:Key="NavigationViewDefaultPaneBackground" Color="Transparent" />
                     <SolidColorBrush x:Key="NavigationViewContentBackground" Color="Transparent" />
                     <SolidColorBrush x:Key="NavigationViewContentGridBorderBrush" Color="#12FFFFFF" />
-                    <SolidColorBrush x:Key="NavigationViewSelectionIndicatorForeground" Color="#8B7CFF" />
+                    <SolidColorBrush x:Key="NavigationViewSelectionIndicatorForeground" Color="#B84A62" />
                 </ResourceDictionary>
                 <ResourceDictionary x:Key="Light">
                     <SolidColorBrush x:Key="SettingsPageBackgroundBrush" Color="#FAFAFB" />
@@ -47,15 +47,15 @@
                     <SolidColorBrush x:Key="SettingsSectionHeaderBrush" Color="#3A3D46" />
                     <SolidColorBrush x:Key="SettingsDescriptionBrush" Color="#62666F" />
                     <SolidColorBrush x:Key="SettingsIconBrush" Color="#4A4E58" />
-                    <SolidColorBrush x:Key="SettingsAccentBrush" Color="#6E5CE6" />
-                    <SolidColorBrush x:Key="SettingsAccentHoverBrush" Color="#7D6DF0" />
+                    <SolidColorBrush x:Key="SettingsAccentBrush" Color="#9E2A47" />
+                    <SolidColorBrush x:Key="SettingsAccentHoverBrush" Color="#B13655" />
                     <!--  Off switch: dark stroke and knob on a light track so the off state reads at >= 3:1  -->
                     <SolidColorBrush x:Key="SettingsSwitchOffBrush" Color="#F3F4F7" />
                     <SolidColorBrush x:Key="SettingsSwitchOffStrokeBrush" Color="#868A96" />
                     <SolidColorBrush x:Key="SettingsSwitchKnobOffBrush" Color="#5E6270" />
                     <SolidColorBrush x:Key="SettingsSwitchKnobOnBrush" Color="#FFFFFFFF" />
                     <SolidColorBrush x:Key="SettingsThumbBackgroundBrush" Color="#EFF0F5" />
-                    <SolidColorBrush x:Key="SettingsThumbSelectedBackgroundBrush" Color="#EBE8FA" />
+                    <SolidColorBrush x:Key="SettingsThumbSelectedBackgroundBrush" Color="#F7E8EC" />
                     <SolidColorBrush x:Key="SettingsThumbStrokeBrush" Color="#1A000000" />
                     <SolidColorBrush x:Key="SettingsThumbBarBrush" Color="#24000000" />
                     <SolidColorBrush x:Key="SettingsThumbBarStrongBrush" Color="#3D000000" />
@@ -64,7 +64,7 @@
                     <SolidColorBrush x:Key="NavigationViewDefaultPaneBackground" Color="Transparent" />
                     <SolidColorBrush x:Key="NavigationViewContentBackground" Color="Transparent" />
                     <SolidColorBrush x:Key="NavigationViewContentGridBorderBrush" Color="#12000000" />
-                    <SolidColorBrush x:Key="NavigationViewSelectionIndicatorForeground" Color="#6E5CE6" />
+                    <SolidColorBrush x:Key="NavigationViewSelectionIndicatorForeground" Color="#9E2A47" />
                 </ResourceDictionary>
                 <ResourceDictionary x:Key="HighContrast">
                     <SolidColorBrush x:Key="SettingsPageBackgroundBrush" Color="{ThemeResource SystemColorWindowColor}" />
@@ -235,7 +235,11 @@
                                     <VisualStateGroup x:Name="CombinedStates">
                                         <VisualState x:Name="UncheckedNormal">
                                             <Storyboard>
-                                                <DoubleAnimation Storyboard.TargetName="KnobTransform" Storyboard.TargetProperty="TranslateX" To="0" Duration="0:0:0.15">
+                                                <DoubleAnimation
+                                                    Storyboard.TargetName="KnobTransform"
+                                                    Storyboard.TargetProperty="TranslateX"
+                                                    To="0"
+                                                    Duration="0:0:0.15">
                                                     <DoubleAnimation.EasingFunction>
                                                         <CubicEase EasingMode="EaseOut" />
                                                     </DoubleAnimation.EasingFunction>
@@ -244,15 +248,35 @@
                                         </VisualState>
                                         <VisualState x:Name="UncheckedPointerOver">
                                             <Storyboard>
-                                                <DoubleAnimation Storyboard.TargetName="KnobTransform" Storyboard.TargetProperty="TranslateX" To="0" Duration="0:0:0.15" />
-                                                <DoubleAnimation Storyboard.TargetName="KnobTransform" Storyboard.TargetProperty="ScaleX" To="1.12" Duration="0:0:0.1" />
-                                                <DoubleAnimation Storyboard.TargetName="KnobTransform" Storyboard.TargetProperty="ScaleY" To="1.12" Duration="0:0:0.1" />
+                                                <DoubleAnimation
+                                                    Storyboard.TargetName="KnobTransform"
+                                                    Storyboard.TargetProperty="TranslateX"
+                                                    To="0"
+                                                    Duration="0:0:0.15" />
+                                                <DoubleAnimation
+                                                    Storyboard.TargetName="KnobTransform"
+                                                    Storyboard.TargetProperty="ScaleX"
+                                                    To="1.12"
+                                                    Duration="0:0:0.1" />
+                                                <DoubleAnimation
+                                                    Storyboard.TargetName="KnobTransform"
+                                                    Storyboard.TargetProperty="ScaleY"
+                                                    To="1.12"
+                                                    Duration="0:0:0.1" />
                                             </Storyboard>
                                         </VisualState>
                                         <VisualState x:Name="UncheckedPressed">
                                             <Storyboard>
-                                                <DoubleAnimation Storyboard.TargetName="KnobTransform" Storyboard.TargetProperty="TranslateX" To="0" Duration="0:0:0.15" />
-                                                <DoubleAnimation Storyboard.TargetName="KnobTransform" Storyboard.TargetProperty="ScaleX" To="1.25" Duration="0:0:0.1" />
+                                                <DoubleAnimation
+                                                    Storyboard.TargetName="KnobTransform"
+                                                    Storyboard.TargetProperty="TranslateX"
+                                                    To="0"
+                                                    Duration="0:0:0.15" />
+                                                <DoubleAnimation
+                                                    Storyboard.TargetName="KnobTransform"
+                                                    Storyboard.TargetProperty="ScaleX"
+                                                    To="1.25"
+                                                    Duration="0:0:0.1" />
                                             </Storyboard>
                                         </VisualState>
                                         <VisualState x:Name="UncheckedDisabled">
@@ -263,7 +287,11 @@
                                         </VisualState>
                                         <VisualState x:Name="CheckedNormal">
                                             <Storyboard>
-                                                <DoubleAnimation Storyboard.TargetName="KnobTransform" Storyboard.TargetProperty="TranslateX" To="20" Duration="0:0:0.15">
+                                                <DoubleAnimation
+                                                    Storyboard.TargetName="KnobTransform"
+                                                    Storyboard.TargetProperty="TranslateX"
+                                                    To="20"
+                                                    Duration="0:0:0.15">
                                                     <DoubleAnimation.EasingFunction>
                                                         <CubicEase EasingMode="EaseOut" />
                                                     </DoubleAnimation.EasingFunction>
@@ -278,9 +306,21 @@
                                         </VisualState>
                                         <VisualState x:Name="CheckedPointerOver">
                                             <Storyboard>
-                                                <DoubleAnimation Storyboard.TargetName="KnobTransform" Storyboard.TargetProperty="TranslateX" To="20" Duration="0:0:0.15" />
-                                                <DoubleAnimation Storyboard.TargetName="KnobTransform" Storyboard.TargetProperty="ScaleX" To="1.12" Duration="0:0:0.1" />
-                                                <DoubleAnimation Storyboard.TargetName="KnobTransform" Storyboard.TargetProperty="ScaleY" To="1.12" Duration="0:0:0.1" />
+                                                <DoubleAnimation
+                                                    Storyboard.TargetName="KnobTransform"
+                                                    Storyboard.TargetProperty="TranslateX"
+                                                    To="20"
+                                                    Duration="0:0:0.15" />
+                                                <DoubleAnimation
+                                                    Storyboard.TargetName="KnobTransform"
+                                                    Storyboard.TargetProperty="ScaleX"
+                                                    To="1.12"
+                                                    Duration="0:0:0.1" />
+                                                <DoubleAnimation
+                                                    Storyboard.TargetName="KnobTransform"
+                                                    Storyboard.TargetProperty="ScaleY"
+                                                    To="1.12"
+                                                    Duration="0:0:0.1" />
                                             </Storyboard>
                                             <VisualState.Setters>
                                                 <Setter Target="StateText.Text" Value="On" />
@@ -291,8 +331,16 @@
                                         </VisualState>
                                         <VisualState x:Name="CheckedPressed">
                                             <Storyboard>
-                                                <DoubleAnimation Storyboard.TargetName="KnobTransform" Storyboard.TargetProperty="TranslateX" To="20" Duration="0:0:0.15" />
-                                                <DoubleAnimation Storyboard.TargetName="KnobTransform" Storyboard.TargetProperty="ScaleX" To="1.25" Duration="0:0:0.1" />
+                                                <DoubleAnimation
+                                                    Storyboard.TargetName="KnobTransform"
+                                                    Storyboard.TargetProperty="TranslateX"
+                                                    To="20"
+                                                    Duration="0:0:0.15" />
+                                                <DoubleAnimation
+                                                    Storyboard.TargetName="KnobTransform"
+                                                    Storyboard.TargetProperty="ScaleX"
+                                                    To="1.25"
+                                                    Duration="0:0:0.1" />
                                             </Storyboard>
                                             <VisualState.Setters>
                                                 <Setter Target="StateText.Text" Value="On" />
@@ -303,7 +351,11 @@
                                         </VisualState>
                                         <VisualState x:Name="CheckedDisabled">
                                             <Storyboard>
-                                                <DoubleAnimation Storyboard.TargetName="KnobTransform" Storyboard.TargetProperty="TranslateX" To="20" Duration="0:0:0" />
+                                                <DoubleAnimation
+                                                    Storyboard.TargetName="KnobTransform"
+                                                    Storyboard.TargetProperty="TranslateX"
+                                                    To="20"
+                                                    Duration="0:0:0" />
                                             </Storyboard>
                                             <VisualState.Setters>
                                                 <Setter Target="StateText.Text" Value="On" />
@@ -482,6 +534,11 @@
                         <FontIcon FontFamily="{StaticResource OrionIconFont}" Glyph="&#xE094;" />
                     </NavigationViewItem.Icon>
                 </NavigationViewItem>
+                <NavigationViewItem Content="Shortcuts" Tag="Shortcuts">
+                    <NavigationViewItem.Icon>
+                        <FontIcon FontFamily="Segoe MDL2 Assets" Glyph="&#xE765;" />
+                    </NavigationViewItem.Icon>
+                </NavigationViewItem>
                 <NavigationViewItem Content="Advanced" Tag="Advanced">
                     <NavigationViewItem.Icon>
                         <FontIcon FontFamily="{StaticResource OrionIconFont}" Glyph="&#xE5D4;" />
@@ -496,6 +553,38 @@
 
             <!--  Settings Content Area  -->
             <Grid Padding="44,32,20,0">
+
+                <!--  Shortcuts Content  -->
+                <ScrollViewer x:Name="ShortcutsContent" Visibility="Collapsed">
+                    <StackPanel Style="{StaticResource SettingsColumnStyle}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Style="{StaticResource SettingsPageTitleStyle}" Text="Shortcuts" />
+                            <Button
+                                Grid.Column="1"
+                                VerticalAlignment="Center"
+                                Click="ResetAllShortcuts_Click"
+                                Content="Reset all to defaults" />
+                        </Grid>
+                        <TextBlock
+                            Margin="0,0,0,12"
+                            FontSize="12.5"
+                            Foreground="{ThemeResource SettingsDescriptionBrush}"
+                            Text="Click a shortcut to record a new key combination. Press Backspace to restore its default, or Esc to cancel." />
+                        <TextBlock
+                            x:Name="ShortcutsConflictText"
+                            Margin="0,0,0,8"
+                            FontSize="12.5"
+                            Foreground="#E06C75"
+                            Visibility="Collapsed" />
+                        <Border Style="{StaticResource SettingsCardStyle}">
+                            <StackPanel x:Name="ShortcutsListPanel" />
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
 
                 <!--  General Content  -->
                 <ScrollViewer x:Name="GeneralContent" Visibility="Collapsed">
@@ -883,8 +972,8 @@
                                 <!--  1. Sidebar (VerticalTabLayoutRadio)  -->
                                 <RadioButton
                                     x:Name="VerticalTabLayoutRadio"
-                                    AutomationProperties.Name="Sidebar layout"
                                     Grid.Column="0"
+                                    AutomationProperties.Name="Sidebar layout"
                                     Checked="TabLayout_Changed"
                                     GroupName="TabLayout"
                                     Style="{StaticResource LayoutThumbRadioStyle}"
@@ -931,8 +1020,8 @@
                                 <!--  2. Top tabs (StandardTabLayoutRadio)  -->
                                 <RadioButton
                                     x:Name="StandardTabLayoutRadio"
-                                    AutomationProperties.Name="Top tabs layout"
                                     Grid.Column="1"
+                                    AutomationProperties.Name="Top tabs layout"
                                     Checked="TabLayout_Changed"
                                     GroupName="TabLayout"
                                     Style="{StaticResource LayoutThumbRadioStyle}"
@@ -977,8 +1066,8 @@
                                 <!--  3. Compact rail (CompactTabLayoutRadio)  -->
                                 <RadioButton
                                     x:Name="CompactTabLayoutRadio"
-                                    AutomationProperties.Name="Compact rail layout"
                                     Grid.Column="2"
+                                    AutomationProperties.Name="Compact rail layout"
                                     Checked="TabLayout_Changed"
                                     GroupName="TabLayout"
                                     Style="{StaticResource LayoutThumbRadioStyle}"
@@ -1356,9 +1445,9 @@
                                     <StackPanel Orientation="Horizontal" Spacing="12">
                                         <ComboBox
                                             x:Name="MinimumFontSizeComboBox"
-                                            AutomationProperties.Name="Minimum font size"
                                             MinWidth="100"
                                             VerticalAlignment="Center"
+                                            AutomationProperties.Name="Minimum font size"
                                             CornerRadius="8"
                                             IsEnabled="False"
                                             SelectionChanged="MinimumFontSize_SelectionChanged" />
@@ -1829,9 +1918,7 @@
                             Grid.Row="1"
                             Padding="4"
                             Style="{StaticResource SettingsCardStyle}">
-                            <ListView
-                                x:Name="WebsiteSettingsListView"
-                                SelectionChanged="WebsiteSettingsListView_SelectionChanged">
+                            <ListView x:Name="WebsiteSettingsListView" SelectionChanged="WebsiteSettingsListView_SelectionChanged">
                                 <ListViewItem Content="Reader Mode" />
                                 <ListViewItem Content="Auto-Play" />
                                 <ListViewItem Content="Page Zoom" />
@@ -2084,7 +2171,7 @@
                                         <TextBlock
                                             FontSize="20"
                                             FontWeight="SemiBold"
-                                            Text="Orion Browser" />
+                                            Text="DoublOne Orion" />
                                         <TextBlock
                                             x:Name="AboutVersionText"
                                             FontSize="13"
@@ -2094,7 +2181,7 @@
                                 <TextBlock
                                     FontSize="13.5"
                                     Foreground="{ThemeResource SettingsDescriptionBrush}"
-                                    Text="Orion Browser for Windows is developed and maintained by DoublOne Studios." />
+                                    Text="DoublOne Orion for Windows is developed and maintained by DoublOne Studios." />
                                 <StackPanel Orientation="Horizontal" Spacing="12">
                                     <HyperlinkButton Content="Orion Website" NavigateUri="https://orionbrowser.com/" />
                                     <HyperlinkButton Content="DoublOne Announcement" NavigateUri="https://doubl.one/orion" />
@@ -2209,7 +2296,10 @@
                                     Text="Profile Settings" />
 
                                 <StackPanel Spacing="4">
-                                    <TextBlock FontSize="13" Foreground="{ThemeResource SettingsDescriptionBrush}" Text="Name" />
+                                    <TextBlock
+                                        FontSize="13"
+                                        Foreground="{ThemeResource SettingsDescriptionBrush}"
+                                        Text="Name" />
                                     <TextBox
                                         x:Name="ProfileNameTextBox"
                                         CornerRadius="8"
@@ -2217,7 +2307,10 @@
                                 </StackPanel>
 
                                 <StackPanel Spacing="4">
-                                    <TextBlock FontSize="13" Foreground="{ThemeResource SettingsDescriptionBrush}" Text="Browser Engine" />
+                                    <TextBlock
+                                        FontSize="13"
+                                        Foreground="{ThemeResource SettingsDescriptionBrush}"
+                                        Text="Browser Engine" />
                                     <ComboBox
                                         x:Name="BrowserEngineComboBox"
                                         SelectionChanged="BrowserEngine_SelectionChanged"
@@ -2233,7 +2326,10 @@
                                 </StackPanel>
 
                                 <StackPanel Spacing="4">
-                                    <TextBlock FontSize="13" Foreground="{ThemeResource SettingsDescriptionBrush}" Text="Icon" />
+                                    <TextBlock
+                                        FontSize="13"
+                                        Foreground="{ThemeResource SettingsDescriptionBrush}"
+                                        Text="Icon" />
                                     <StackPanel
                                         VerticalAlignment="Top"
                                         Orientation="Horizontal"
@@ -2285,7 +2381,10 @@
                                     Toggled="ShowBadgeInAppIcon_Toggled" />
 
                                 <StackPanel Spacing="4">
-                                    <TextBlock FontSize="13" Foreground="{ThemeResource SettingsDescriptionBrush}" Text="Keyboard Shortcut" />
+                                    <TextBlock
+                                        FontSize="13"
+                                        Foreground="{ThemeResource SettingsDescriptionBrush}"
+                                        Text="Keyboard Shortcut" />
                                     <models:ShortcutRecorderBox x:Name="KeyboardShortcutRecorder" HorizontalAlignment="Left" />
                                     <TextBlock
                                         x:Name="KeyboardShortcutError"

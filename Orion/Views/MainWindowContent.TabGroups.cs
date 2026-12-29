@@ -143,7 +143,11 @@ namespace Orion
             TabGroup target = group;
             if (!group.IsSaved)
             {
-                target = ViewModel.SaveUnsavedGroup(newName).Model;
+                TabGroupViewModel? saved = ViewModel.SaveUnsavedGroup(newName);
+                // Save failed (already reported): don't put the shortcut on the unsaved group.
+                if (saved == null)
+                    return;
+                target = saved.Model;
             }
             else
             {
@@ -155,7 +159,9 @@ namespace Orion
             {
                 string shortcut = pending?.ToGtkAccelString() ?? string.Empty;
                 target.KeyboardShortcut = shortcut;
-                OrionBackend.UpdateTabGroupKeyboardShortcut(target.Id, shortcut);
+                // A private window's group has no database row (Id 0).
+                if (target.Id != 0)
+                    OrionBackend.UpdateTabGroupKeyboardShortcut(target.Id, shortcut);
                 EntityShortcuts.Refresh();
             }
         }

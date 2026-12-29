@@ -50,6 +50,69 @@ namespace Orion
         /// </summary>
         private static readonly Dictionary<long, ObservableCollection<TabGroup>> _sharedSavedGroupsByProfile = [];
 
+        /// <summary>Notifies open windows when a shared pinned tab is explicitly deleted.</summary>
+        private static event Action<long, long>? SharedPinnedTabDeleted;
+
+        /// <summary>
+        /// Notifies open windows (profile ID, restored pin) when undo brings
+        /// back a pinned tab that Close Pinned Tab deleted.
+        /// </summary>
+        private static event Action<long, RestoredPin>? SharedPinnedTabRestored;
+
+        /// <summary>A pin deleted by Close Pinned Tab, kept so undo can restore it.</summary>
+        private sealed record ClosedPin(string Title, string Url, int Index, long Order)
+        {
+            /// <summary>
+            /// A row an earlier restore saved but could neither pin nor
+            /// remove: the next attempt reuses it instead of saving another.
+            /// </summary>
+            public long PendingRowId { get; set; }
+        }
+
+        /// <summary>A pin brought back by undo: its new saved ID and its place among the pins.</summary>
+        private sealed record RestoredPin(long Id, string Title, string Url, int Index);
+
+        /// <summary>
+        /// Pins deleted by Close Pinned Tab, newest last, per profile. Pins are
+        /// shared by every window of a profile, so any of them can undo one.
+        /// Kept for this run only: after a relaunch Recently Closed still
+        /// reopens the page, as a regular tab.
+        /// </summary>
+        private static readonly Dictionary<long, List<ClosedPin>> _closedPinsByProfile = [];
+
+        /// <summary>
+        /// Close order of the undo steps this run recorded, per tab group
+        /// (undo and redo side), so undo can tell whether a closed pin or the
+        /// group's last regular close came last. Steps saved by an earlier run
+        /// have no entry and count as older than any closed pin.
+        /// </summary>
+        private static readonly Dictionary<long, List<long>> _undoStepOrder = [];
+        private static readonly Dictionary<long, List<long>> _redoStepOrder = [];
+        private static long _closeOrder;
+
+        private static List<long> StepOrder(Dictionary<long, List<long>> map, long groupId)
+        {
+            if (!map.TryGetValue(groupId, out List<long>? list))
+            {
+                list = [];
+                map[groupId] = list;
+            }
+            return list;
+        }
+
+        /// <summary>
+        /// Notifies open windows (sender, profile ID, tab) that a tab was reset
+        /// to the Start Page by a preserve-tree close.
+        /// </summary>
+        private static event Action<MainWindowViewModel, long, BrowserTab>? SharedTabResetToStartPage;
+
+        /// <summary>
+        /// Raised for each of this window's tabs reset to the Start Page (here
+        /// or in another window). The View parks the tab's native view and
+        /// shows the Start Page if the tab is the active one.
+        /// </summary>
+        public event Action<BrowserTab>? TabResetToStartPage;
+
         /// <summary>
         /// Suppresses OnSharedSavedGroupsChanged during bulk loading.
         /// </summary>
@@ -77,7 +140,17 @@ namespace Orion
         /// <summary>
         /// Resets shared state between unit tests.
         /// </summary>
-        internal static void ResetSharedState() => _sharedSavedGroupsByProfile.Clear();
+        internal static void ResetSharedState()
+        {
+            _sharedSavedGroupsByProfile.Clear();
+            SharedPinnedTabDeleted = null;
+            SharedPinnedTabRestored = null;
+            _closedPinsByProfile.Clear();
+            _undoStepOrder.Clear();
+            _redoStepOrder.Clear();
+            SharedTabResetToStartPage = null;
+            BrowserTab.ResetUnpinnedSubscribers();
+        }
 
         /// <summary>
         /// Per-window BrowserTabViewModel wrappers, keyed by model.
@@ -215,15 +288,27 @@ namespace Orion
             OrionBackend.SetIntSetting(ActiveProfileId, "settings::appearance::sidebar_page", "settings::appearance",
                 "sidebar_page", (int)value, (int)SidebarPage.windows);
 
+        public bool IsPrivate { get; }
+
         public MainWindowViewModel(Profile profile,
-            List<OrionBackend.PersistedTabGroup>? persistedGroups = null)
+            List<OrionBackend.PersistedTabGroup>? persistedGroups = null,
+            bool isPrivate = false)
         {
             ActiveProfile = profile;
             _profileId = profile.Id;
+            IsPrivate = isPrivate;
             TabGroups = [];
             TabGroups.CollectionChanged += OnTabGroupViewModelsCollectionChanged;
 
-            if (persistedGroups != null && persistedGroups.Count > 0)
+            if (isPrivate)
+            {
+                // Private windows are strictly in-memory: never persist the
+                // window, its tabs, or its history, and never load saved groups
+                // or pinned tabs into it.
+                _ = CreateTabGroupFromDb(tabGroupId: 0, name: "Private");
+                _ = CreateNewTab(ResolveNewWindowUrl());
+            }
+            else if (persistedGroups != null && persistedGroups.Count > 0)
             {
                 RestoreTabGroups(persistedGroups);
             }
@@ -237,12 +322,149 @@ namespace Orion
                 _ = CreateNewTab(ResolveNewWindowUrl());
             }
 
-            // Saved tab groups are shared across all windows for a profile.
-            // Load any that weren't already included in the persisted set.
-            LoadSavedTabGroups();
+            if (!isPrivate)
+            {
+                // Saved tab groups are shared across all windows for a profile.
+                // Load any that weren't already included in the persisted set.
+                LoadSavedTabGroups();
 
-            // React when other windows add/remove shared saved groups.
-            SharedSavedGroupsForProfile.CollectionChanged += OnSharedSavedGroupsChanged;
+                // React when other windows add/remove shared saved groups or delete shared pins.
+                SharedSavedGroupsForProfile.CollectionChanged += OnSharedSavedGroupsChanged;
+                SharedPinnedTabDeleted += OnSharedPinnedTabDeleted;
+                SharedPinnedTabRestored += OnSharedPinnedTabRestored;
+                SharedTabResetToStartPage += OnSharedTabResetToStartPage;
+                BrowserTab.Unpinned += OnTabUnpinned;
+            }
+        }
+
+        /// <summary>
+        /// Resets a tab to the Start Page (preserve-tree close) and saves the
+        /// reset. Every window showing the tab follows: a saved group's tab is
+        /// one model shared by all windows, and a pinned tab has a copy with
+        /// the same ID in each of them. Each window owns its own native view,
+        /// which must leave the old page, or that page's title and URL
+        /// callbacks would overwrite the reset.
+        /// </summary>
+        /// <returns>False if the reset could not be saved; the tab is then left as it was.</returns>
+        public bool ResetTabToStartPage(BrowserTab target)
+        {
+            string url = BrowserTab.StartPageUrl;
+            string title = InternalPageTitle(url) ?? "New tab";
+            // The model URL is not saved on change; persist it (active or
+            // not) so the tab reopens on the Start Page after a restart. Save
+            // first: a reset that storage doesn't hold would come back as the
+            // old page on the next launch.
+            if (target.Id != 0 && !OrionBackend.UpdateTabUriAndName(target.Id, url, title))
+            {
+                LogError($"Saving the Start Page reset of tab {target.Id} failed; tab left as it was");
+                return false;
+            }
+
+            target.Url = url;
+            target.Title = title;
+            ApplyStartPageReset(target);
+            if (!IsPrivate)
+                SharedTabResetToStartPage?.Invoke(this, _profileId, target);
+            return true;
+        }
+
+        private void OnSharedTabResetToStartPage(MainWindowViewModel sender, long profileId, BrowserTab target)
+        {
+            if (sender != this && profileId == _profileId)
+                ApplyStartPageReset(target);
+        }
+
+        private void ApplyStartPageReset(BrowserTab target)
+        {
+            bool sharedPin = target.IsPinned && target.Id != 0;
+            BrowserTab[] matches = [.. TabGroups
+                .SelectMany(g => g.Model.FlattenedTabs)
+                .Where(t => t == target || (sharedPin && t.IsPinned && t.Id == target.Id))
+                .Distinct()];
+            foreach (BrowserTab tab in matches)
+            {
+                tab.Url = target.Url;
+                tab.Title = target.Title;
+                TabResetToStartPage?.Invoke(tab);
+            }
+        }
+
+        /// <summary>
+        /// A copy of a shared pinned tab was unpinned (in this or another
+        /// window): its saved row now belongs to that copy's group, so the
+        /// remaining pinned copies are stale. Removing them keeps a stale copy
+        /// from later deleting the row ("Close Pinned Tab") behind the back of
+        /// the window that unpinned it. The unpinned copy itself is unaffected:
+        /// reconciliation only touches copies that are still pinned. Unsaved
+        /// tabs (Id 0, e.g. in private windows) have no shared row.
+        /// </summary>
+        private void OnTabUnpinned(BrowserTab tab)
+        {
+            if (tab.Id != 0)
+                OnSharedPinnedTabDeleted(_profileId, tab.Id);
+        }
+
+        private void OnSharedPinnedTabDeleted(long profileId, long deletedTabId)
+        {
+            if (profileId != _profileId)
+                return;
+
+            bool returnToLastActive = OrionBackend.GetBoolSetting(_profileId,
+                "settings::tabs::return_to_last_active_tab_when_closing_current_tab", "settings::tabs",
+                "return_to_last_active_tab_when_closing_current_tab", true);
+
+            foreach (TabGroupViewModel groupVm in TabGroups.ToList())
+            {
+                BrowserTab[] matches = groupVm.Model.FlattenedTabs
+                    .Where(t => t.IsPinned && t.Id == deletedTabId)
+                    .ToArray();
+                foreach (BrowserTab copy in matches)
+                {
+                    if (copy.Children.Count > 0)
+                    {
+                        BrowserTab firstChild = copy.Children[0];
+                        groupVm.Model.RemoveTabConvertFirstChild(copy);
+                        if (groupVm.ActiveTab == copy)
+                            groupVm.ActiveTab = firstChild;
+                    }
+                    else
+                    {
+                        groupVm.RemoveTab(copy, returnToLastActive);
+                    }
+                    DisposeTabViewModel(copy);
+                }
+
+                // A saved group's model is shared by every window, so the
+                // initiating window may already have removed the tab from it:
+                // this window then finds no copy, but its own selection can
+                // still point at the removed tab.
+                bool staleSelection = groupVm.ActiveTab is { } selected
+                    && selected.IsPinned && selected.Id == deletedTabId
+                    && !groupVm.Model.TabExists(selected);
+                if (matches.Length == 0 && !staleSelection)
+                    continue;
+
+                // RemoveTab picks a replacement only when one exists, so the
+                // selection can still point at the removed copy.
+                if (groupVm.ActiveTab is not { } active || !groupVm.Model.TabExists(active))
+                    groupVm.ActiveTab = groupVm.Model.FlattenedTabs.FirstOrDefault();
+
+                // Never leave the shown space without tabs: the initiating
+                // window's last-tab policy (close the window) does not apply
+                // to a peer that lost a tab it did not close. The replacement
+                // is a new tab in an existing window, so it follows the
+                // new-tab page setting.
+                if (groupVm.ActiveTab == null && groupVm == ActiveGroup)
+                    _ = CreateNewTab(ResolveNewTabUrl());
+            }
+
+            // Likewise, this window's native views for a tab already gone from
+            // a shared model: dispose every one no group of this window holds.
+            BrowserTab[] orphaned = [.. _tabViewModels.Keys
+                .Where(t => t.IsPinned && t.Id == deletedTabId
+                    && !TabGroups.Any(g => g.Model.TabExists(t)))];
+            foreach (BrowserTab tab in orphaned)
+                DisposeTabViewModel(tab);
         }
 
         private void RestoreTabGroups(List<OrionBackend.PersistedTabGroup> groups)
@@ -487,9 +709,13 @@ namespace Orion
         public partial TabGroup? UnsavedTabGroup { get; private set; }
 
         /// <summary>
-        /// Saved tab groups shared across all windows.
+        /// Saved tab groups shared across all windows. A private window gets
+        /// its own empty list: switching to, or duplicating, a profile-wide
+        /// group from it would mix private tabs into regular windows.
         /// </summary>
-        public ObservableCollection<TabGroup> SavedTabGroups => SharedSavedGroupsForProfile;
+        public ObservableCollection<TabGroup> SavedTabGroups => IsPrivate ? _privateSavedGroups : SharedSavedGroupsForProfile;
+
+        private readonly ObservableCollection<TabGroup> _privateSavedGroups = [];
 
         /// <summary>
         /// Finds the ViewModel wrapper for a given TabGroup model.
@@ -513,6 +739,19 @@ namespace Orion
         /// Finds the per-window BrowserTabViewModel for a tab, if it exists.
         /// </summary>
         public BrowserTabViewModel? FindTabViewModel(BrowserTab tab) => _tabViewModels.GetValueOrDefault(tab);
+
+        /// <summary>
+        /// Disposes the tab's per-window native view but keeps its view model,
+        /// so the next load creates a fresh view.
+        /// </summary>
+        public void RetireTabView(BrowserTab tab)
+        {
+            if (_tabViewModels.TryGetValue(tab, out BrowserTabViewModel? vm) && vm.NativeWebView != null)
+            {
+                vm.NativeWebView.Dispose();
+                vm.NativeWebView = null;
+            }
+        }
 
         private void DisposeTabViewModel(BrowserTab tab)
         {
@@ -670,14 +909,36 @@ namespace Orion
             : SelectedSidebarPage.DisplayName();
 
 
+        /// <summary>Raised when persisting a group's custom color or emoji fails.</summary>
+        public event Action<string>? SpaceStylePersistenceFailed;
+
+        /// <summary>Raised when the database could not create a saved space.</summary>
+        public event Action<string>? GroupSaveFailed;
+
         /// <summary>
         /// Saves the unsaved tab group: creates a new saved group, moves all tabs
         /// into it, and leaves the unsaved group with a fresh new tab.
         /// </summary>
         /// <param name="name">Name for the new saved group.</param>
-        /// <returns>The ViewModel for the newly saved group.</returns>
-        public TabGroupViewModel SaveUnsavedGroup(string name)
+        /// <returns>
+        /// The ViewModel for the newly saved group, or null when the database
+        /// could not create it (the tabs stay in the unsaved group).
+        /// </returns>
+        public TabGroupViewModel? SaveUnsavedGroup(string name)
         {
+            // A private window's group stays in memory: saving would publish
+            // its live private tabs to every regular window of the profile.
+            if (IsPrivate)
+            {
+                TabGroupViewModel? privateVm = UnsavedTabGroup != null ? FindViewModel(UnsavedTabGroup) : ActiveGroup;
+                if (privateVm != null)
+                {
+                    privateVm.Model.Name = name;
+                    return privateVm;
+                }
+                return CreateTabGroup();
+            }
+
             if (UnsavedTabGroup == null)
                 return CreateTabGroup();
 
@@ -688,6 +949,13 @@ namespace Orion
             // Create a new saved group in DB
             long newId = OrionBackend.CreateTabGroupEntry(_profileId,
                 isTabGroup: false, hasUiWindow: true);
+            if (newId == 0)
+            {
+                // Nothing was saved: leave the tabs where they are.
+                OrionBackend.LogWarning("SaveUnsavedGroup: creating the saved group failed");
+                GroupSaveFailed?.Invoke("Your space could not be saved. Its tabs are still open.");
+                return null;
+            }
             OrionBackend.UpdateTabGroupName(newId, name);
 
             var savedGroup = new TabGroup
@@ -719,6 +987,9 @@ namespace Orion
             // Restore active tab on the saved group
             savedVm.ActiveTab = previousActive ?? savedGroup.FlattenedTabs.FirstOrDefault();
 
+            // Preserve any custom space color/emoji assigned while unsaved
+            bool stylesPersisted = SpaceColors.CopyOverrides(unsaved.Id, newId);
+
             // Add to TabGroups (triggers shared group sync)
             TabGroups.Add(savedVm);
 
@@ -729,6 +1000,15 @@ namespace Orion
             // Switch to the saved group
             ActiveGroup = savedVm;
 
+            // Report a failed style write only once the conversion is complete,
+            // so a subscriber that throws cannot leave the tabs half-moved.
+            if (!stylesPersisted)
+            {
+                OrionBackend.LogWarning($"SaveUnsavedGroup: could not persist custom style overrides for group {newId}");
+                SpaceStylePersistenceFailed?.Invoke(
+                    "Your space was saved, but its custom color or icon could not be written to disk.");
+            }
+
             return savedVm;
         }
 
@@ -737,8 +1017,15 @@ namespace Orion
         /// </summary>
         /// <param name="source">The group to duplicate.</param>
         /// <returns>The ViewModel for the new duplicated group.</returns>
-        public TabGroupViewModel DuplicateTabGroup(TabGroup source)
+        public TabGroupViewModel? DuplicateTabGroup(TabGroup source)
         {
+            // The copy is a persisted group shared with regular windows.
+            if (IsPrivate)
+            {
+                OrionBackend.LogDebug("DuplicateTabGroup: not available in a private window");
+                return null;
+            }
+
             string name = $"{source.Name} Copy";
             long newId = OrionBackend.CreateTabGroupEntry(_profileId,
                 isTabGroup: false, hasUiWindow: true);
@@ -793,6 +1080,15 @@ namespace Orion
         /// <returns>The newly created tab group.</returns>
         public TabGroupViewModel CreateTabGroup(bool forceEmpty = false)
         {
+            // New groups are saved groups shared with the profile's regular
+            // windows, so a private window never creates one: it keeps its
+            // single in-memory group.
+            if (IsPrivate)
+            {
+                OrionBackend.LogDebug("CreateTabGroup: not available in a private window");
+                return ActiveGroup ?? CreateTabGroupFromDb(tabGroupId: 0, name: "Private");
+            }
+
             string name = GenerateTabGroupName();
             long id = OrionBackend.CreateTabGroupEntry(_profileId,
                 isTabGroup: false, hasUiWindow: true);
@@ -862,7 +1158,9 @@ namespace Orion
             title ??= InternalPageTitle(url);
 
             TabGroup group = ActiveGroup.Model;
-            long dbId = OrionBackend.CreateTab(group.Id, url, title ?? "", isPinned: false);
+            long dbId = IsPrivate || group.Id == 0
+                ? 0
+                : OrionBackend.CreateTab(group.Id, url, title ?? "", isPinned: false);
             BrowserTab tab = new()
             {
                 Id = dbId,
@@ -925,65 +1223,120 @@ namespace Orion
         /// <param name="navigateToStartPage">Set to the tab when it should be navigated to
         /// the start page instead of closed (preserve-tab-tree behavior).</param>
         /// <returns>True if the last tab was closed and the window should close.</returns>
-        public bool CloseTab(BrowserTab tab, out BrowserTab? navigateToStartPage)
+        public bool CloseTab(BrowserTab tab, out BrowserTab? navigateToStartPage) =>
+            CloseTab(tab, out navigateToStartPage, force: false);
+
+        public bool CloseTab(BrowserTab tab, out BrowserTab? navigateToStartPage, bool force)
         {
             navigateToStartPage = null;
 
-            if (ActiveGroup == null
-                || (tab.IsPinned && OrionBackend.GetBoolSetting(_profileId,
-                    "settings::tabs::prevent_closing_pinned_tabs", "settings::tabs", "prevent_closing_pinned_tabs", true)))
+            bool preventPinnedClose = tab.IsPinned && !force && OrionBackend.GetBoolSetting(_profileId,
+                "settings::tabs::prevent_closing_pinned_tabs", "settings::tabs", "prevent_closing_pinned_tabs", true);
+            if (ActiveGroup == null || preventPinnedClose)
             {
                 return false;
             }
 
             TabGroup group = ActiveGroup.Model;
 
+            // A forced close deletes the shared pinned row by ID. A command
+            // captured before an unpin reconciled this copy away must not
+            // delete the row the remaining tab now owns.
+            if (force && tab.IsPinned && !group.FlattenedTabs.Contains(tab))
+                return false;
+
             bool returnToLastActive = OrionBackend.GetBoolSetting(_profileId,
                 "settings::tabs::return_to_last_active_tab_when_closing_current_tab", "settings::tabs",
                 "return_to_last_active_tab_when_closing_current_tab", true);
 
-            if (tab.Children.Count > 0)
-            {
-                int closingBehavior = OrionBackend.GetIntSetting(_profileId,
-                    "settings::tabs::closing_expanded_tab_behavior", "settings::tabs", "closing_expanded_tab_behavior", 0);
+            int closingBehavior = tab.Children.Count > 0
+                ? OrionBackend.GetIntSetting(_profileId,
+                    "settings::tabs::closing_expanded_tab_behavior", "settings::tabs", "closing_expanded_tab_behavior", 0)
+                : 0;
 
-                // Convert first child: first child takes parent's place, siblings nest under it
-                if (closingBehavior == 1)
-                {
-                    BrowserTab firstChild = tab.Children[0];
-                    group.RemoveTabConvertFirstChild(tab);
-                    if (ActiveGroup.ActiveTab == tab)
-                        ActiveGroup.ActiveTab = firstChild;
-                }
-                // Preserve tab tree: navigate parent to start page instead of closing
-                else if (closingBehavior == 2 && !BrowserTab.IsStartPageUrl(tab.Url))
-                {
-                    navigateToStartPage = tab;
-                    return false;
-                }
-                else
-                {
-                    ActiveGroup.RemoveTab(tab, returnToLastActive);
-                }
+            // Preserve tab tree: navigate parent to start page instead of closing
+            if (closingBehavior == 2 && !BrowserTab.IsStartPageUrl(tab.Url))
+            {
+                navigateToStartPage = tab;
+                return false;
+            }
+
+            // A forced close of a pinned tab deletes the row every window's
+            // copy shares. Delete it before touching the model and tell other
+            // windows only once the core confirms: if the delete fails the
+            // pin is still saved, so every copy, this one included, stays.
+            bool deleteSharedPin = tab.IsPinned && force && tab.Id != 0;
+            int pinIndex = deleteSharedPin ? group.Tabs.Where(t => t.IsPinned).ToList().IndexOf(tab) : -1;
+            if (deleteSharedPin && !OrionBackend.DeleteTabsAndWait([tab.Id]))
+            {
+                LogError($"Close Pinned Tab: deleting pinned tab {tab.Id} failed; the tab stays pinned");
+                return false;
+            }
+
+            // Convert first child: first child takes parent's place, siblings nest under it
+            if (closingBehavior == 1)
+            {
+                BrowserTab firstChild = tab.Children[0];
+                group.RemoveTabConvertFirstChild(tab);
+                if (ActiveGroup.ActiveTab == tab)
+                    ActiveGroup.ActiveTab = firstChild;
             }
             else
             {
                 ActiveGroup.RemoveTab(tab, returnToLastActive);
             }
 
-            if (tab.Id != 0 && !tab.IsPinned)
+            if (deleteSharedPin)
             {
-                OrionBackend.CreateUndoRedoTabStep(group.Id, [tab.Id]);
+                // The core's undo steps can't recreate a pin, so the pin is
+                // kept here and undo restores it (RestoreClosedPin).
+                if (!IsPrivate)
+                {
+                    if (!_closedPinsByProfile.TryGetValue(_profileId, out List<ClosedPin>? pins))
+                    {
+                        pins = [];
+                        _closedPinsByProfile[_profileId] = pins;
+                    }
+                    pins.Add(new ClosedPin(tab.Title, tab.Url,
+                        pinIndex < 0 ? int.MaxValue : pinIndex, ++_closeOrder));
+                }
+                SharedPinnedTabDeleted?.Invoke(_profileId, tab.Id);
+            }
+            else if (tab.Id != 0 && !tab.IsPinned)
+            {
+                // Only a step the core saved takes a place in the close order,
+                // or undo would compare a closed pin against a step that
+                // doesn't exist.
+                bool stepSaved = OrionBackend.CreateUndoRedoTabStep(group.Id, [tab.Id]);
                 OrionBackend.DeleteTabs([tab.Id]);
+                if (stepSaved)
+                {
+                    StepOrder(_undoStepOrder, group.Id).Add(++_closeOrder);
+                    StepOrder(_redoStepOrder, group.Id).Clear();
+                }
             }
 
-            if (!tab.IsPinned && !string.IsNullOrEmpty(tab.Url) && tab.Url != "about:blank")
+            // An explicit Close Pinned Tab deletes the saved pin, so it is
+            // recorded too: Recently Closed can then reopen its page, even
+            // after a relaunch, when undo no longer can.
+            if (!IsPrivate && (!tab.IsPinned || deleteSharedPin)
+                && !string.IsNullOrEmpty(tab.Url) && tab.Url != "about:blank")
                 OrionBackend.CreateRecentlyClosedTab(_profileId, tab.Title, tab.Url);
 
             DisposeTabViewModel(tab);
 
             bool onlyPinnedRemain = group.Tabs.Count > 0 && group.Tabs.All(t => t.IsPinned);
             bool noTabsRemain = group.Tabs.Count == 0;
+
+            // "Close Pinned Tab" removes the pin only: it must not delete the
+            // space or close the window as a last-tab close would. Keep the
+            // space usable with a fresh tab if the pin was all it had.
+            if (tab.IsPinned && force)
+            {
+                if (noTabsRemain)
+                    _ = CreateNewTab();
+                return false;
+            }
 
             if (noTabsRemain || onlyPinnedRemain)
             {
@@ -1076,7 +1429,10 @@ namespace Orion
             foreach (BrowserTab t in toClose)
             {
                 group.RemoveTab(t);
-                _ = _tabViewModels.Remove(t);
+                // Dispose, not just forget: an undisposed private view keeps
+                // the private session (cookies, storage) alive for the next
+                // private window.
+                DisposeTabViewModel(t);
             }
             if (dbIds.Length > 0)
                 OrionBackend.DeleteTabs(dbIds);
@@ -1102,13 +1458,19 @@ namespace Orion
 
             BrowserTab[] toClose = [.. flat.Skip(index + 1).Where(t => !(protectPinned && t.IsPinned))];
             long[] dbIds = [.. toClose.Where(t => t.Id != 0).Select(t => t.Id)];
+            BrowserTab? active = ActiveGroup.ActiveTab;
             foreach (BrowserTab t in toClose)
             {
                 ActiveGroup.Model.RemoveTab(t);
-                _ = _tabViewModels.Remove(t);
+                DisposeTabViewModel(t);
             }
             if (dbIds.Length > 0)
                 OrionBackend.DeleteTabs(dbIds);
+
+            // The selected tab's view was just disposed: select the tab the
+            // command was run on, which survives.
+            if (active != null && toClose.Contains(active))
+                ActiveGroup.ActiveTab = tab;
         }
 
         /// <summary>
@@ -1116,6 +1478,10 @@ namespace Orion
         /// </summary>
         public BrowserTab? ReopenClosedTab()
         {
+            // Recently closed tabs are the profile's regular tabs.
+            if (IsPrivate)
+                return null;
+
             List<OrionBackend.RecentlyClosedTab> closed = OrionBackend.GetRecentlyClosedTabs(_profileId);
             if (closed.Count == 0)
                 return null;
@@ -1130,18 +1496,48 @@ namespace Orion
         /// </summary>
         public BrowserTab? UndoCloseTab()
         {
-            if (ActiveGroup == null)
+            // A private group keeps no undo history, and falling back to the
+            // profile's recently closed tabs would open a regular tab here.
+            if (ActiveGroup == null || IsPrivate)
                 return null;
 
             TabGroup group = ActiveGroup.Model;
             (bool undoAvailable, _) = OrionBackend.IsUndoRedoTabStepAvailable(group.Id);
+
+            // A closed pin comes back first if it was closed after the
+            // group's last regular close.
+            List<long> undoOrder = StepOrder(_undoStepOrder, group.Id);
+            long lastRegularClose = undoAvailable && undoOrder.Count > 0 ? undoOrder[^1] : 0;
+            if (_closedPinsByProfile.TryGetValue(_profileId, out List<ClosedPin>? pins)
+                && pins.Count > 0 && pins[^1].Order > lastRegularClose)
+            {
+                // A pin that can't be saved right now stays pending, but must
+                // not hold up the group's own undo.
+                BrowserTab? restoredPin = RestoreClosedPin(pins);
+                if (restoredPin != null || !undoAvailable)
+                    return restoredPin;
+            }
+
             if (!undoAvailable)
                 return ReopenClosedTab();
 
             HashSet<long> existingIds = [.. group.FlattenedTabs
                 .Select(t => t.Id).Where(id => id != 0)];
+            // A row a failed pin restore left behind belongs to that pending
+            // pin: it must not come back here as a regular tab.
+            if (pins != null)
+                existingIds.UnionWith(pins.Where(p => p.PendingRowId != 0).Select(p => p.PendingRowId));
 
-            OrionBackend.ChangeUndoRedoTabStep(group.Id, isUndo: true);
+            // A failed undo leaves the step pending, so its place in the close
+            // order stays too: the next undo still restores it before any
+            // older closed pin.
+            if (!OrionBackend.ChangeUndoRedoTabStep(group.Id, isUndo: true))
+                return null;
+            if (undoOrder.Count > 0)
+            {
+                StepOrder(_redoStepOrder, group.Id).Add(undoOrder[^1]);
+                undoOrder.RemoveAt(undoOrder.Count - 1);
+            }
 
             List<OrionBackend.PersistedTab> dbTabs = OrionBackend.GetTabs(group.Id);
             BrowserTab? restored = null;
@@ -1186,11 +1582,119 @@ namespace Orion
         }
 
         /// <summary>
+        /// Restores the newest pin Close Pinned Tab deleted: saves it as a pin
+        /// again (the same way Pin Tab does), puts it back at its old place in
+        /// every window and selects it here.
+        /// </summary>
+        private BrowserTab? RestoreClosedPin(List<ClosedPin> pins)
+        {
+            if (ActiveGroup == null)
+                return null;
+
+            // The entry stays until the pin is saved again, so a failed
+            // restore can be retried with the next undo.
+            ClosedPin pin = pins[^1];
+
+            TabGroup group = ActiveGroup.Model;
+            long id = pin.PendingRowId != 0
+                ? pin.PendingRowId
+                : OrionBackend.CreateTab(group.Id, pin.Url, pin.Title, isPinned: false);
+            if (id == 0)
+            {
+                LogError("Undo Close Pinned Tab: saving the tab failed; it was not restored");
+                return null;
+            }
+            if (!OrionBackend.UpdateTabPinned(id, group.Id, true))
+            {
+                LogError($"Undo Close Pinned Tab: pinning tab {id} failed; it was not restored");
+                // Take back the unpinned row, or it would reopen as a stray
+                // regular tab on the next launch.
+                if (OrionBackend.DeleteTabsAndWait([id]))
+                {
+                    pin.PendingRowId = 0;
+                }
+                else
+                {
+                    pin.PendingRowId = id;
+                    LogError($"Undo Close Pinned Tab: removing unpinned tab {id} failed; the next undo retries it");
+                }
+                return null;
+            }
+            pins.RemoveAt(pins.Count - 1);
+
+            // Undo already reopened the page, so Recently Closed must not
+            // offer it a second time.
+            OrionBackend.RecentlyClosedTab? entry = OrionBackend.GetRecentlyClosedTabs(_profileId)
+                .FirstOrDefault(e => e.Uri == pin.Url && e.Name == pin.Title);
+            if (entry != null)
+                OrionBackend.DeleteRecentlyClosedTabs([entry.Id]);
+
+            SharedPinnedTabRestored?.Invoke(_profileId, new RestoredPin(id, pin.Title, pin.Url, pin.Index));
+
+            BrowserTab? restored = group.Tabs.FirstOrDefault(t => t.IsPinned && t.Id == id);
+            if (restored == null)
+                return null;
+
+            // Keep the saved order in step with the restored place, so the
+            // pin also comes back there on the next launch.
+            long pinnedWindowId = OrionBackend.GetSharedPinnedTabsWindowId(_profileId);
+            List<BrowserTab> pinned = [.. group.Tabs.Where(t => t.IsPinned)];
+            int at = pinned.IndexOf(restored);
+            long nextPinId = at >= 0 && at + 1 < pinned.Count ? pinned[at + 1].Id : 0;
+            if (pinnedWindowId != 0 && nextPinId != 0)
+                OrionBackend.MoveTab(id, pinnedWindowId, 0, nextPinId, false);
+
+            ActiveGroup.ActiveTab = restored;
+            return restored;
+        }
+
+        /// <summary>
+        /// Undo restored a pin (in this or another window): add a copy of it
+        /// to each of this window's groups, at the place it was closed from.
+        /// A saved group's model is shared by every window, so it may already
+        /// hold the copy another window added.
+        /// </summary>
+        private void OnSharedPinnedTabRestored(long profileId, RestoredPin pin)
+        {
+            if (profileId != _profileId)
+                return;
+
+            foreach (TabGroupViewModel groupVm in TabGroups)
+            {
+                TabGroup group = groupVm.Model;
+                if (group.Tabs.Any(t => t.IsPinned && t.Id == pin.Id))
+                    continue;
+
+                // IsPinned is set before GroupId so the copy doesn't save the
+                // pin a second time.
+                var tab = new BrowserTab
+                {
+                    Id = pin.Id,
+                    Title = pin.Title,
+                    Url = pin.Url,
+                    IsPinned = true,
+                    GroupId = group.Id,
+                    IsHibernated = true,
+                };
+                // Pinning doesn't move a tab, so pins can sit between regular
+                // tabs: place the copy by its rank among the pins, not by a
+                // leading run of them.
+                List<BrowserTab> pinned = [.. group.Tabs.Where(t => t.IsPinned)];
+                int insertAt = pin.Index < pinned.Count
+                    ? group.Tabs.IndexOf(pinned[pin.Index])
+                    : pinned.Count > 0 ? group.Tabs.IndexOf(pinned[^1]) + 1 : 0;
+                group.Tabs.Insert(insertAt, tab);
+                _ = LoadCachedFaviconAsync(tab);
+                group.NotifyTreeChanged();
+            }
+        }
+
+        /// <summary>
         /// Redoes the last undone tab close, removing the tab again.
         /// </summary>
         public void RedoCloseTab()
         {
-            if (ActiveGroup == null)
+            if (ActiveGroup == null || IsPrivate)
                 return;
 
             TabGroup group = ActiveGroup.Model;
@@ -1201,7 +1705,14 @@ namespace Orion
             HashSet<long> existingIds = [.. group.FlattenedTabs
                 .Select(t => t.Id).Where(id => id != 0)];
 
-            OrionBackend.ChangeUndoRedoTabStep(group.Id, isUndo: false);
+            if (!OrionBackend.ChangeUndoRedoTabStep(group.Id, isUndo: false))
+                return;
+            List<long> redoOrder = StepOrder(_redoStepOrder, group.Id);
+            if (redoOrder.Count > 0)
+            {
+                StepOrder(_undoStepOrder, group.Id).Add(redoOrder[^1]);
+                redoOrder.RemoveAt(redoOrder.Count - 1);
+            }
 
             HashSet<long> dbIds = [.. OrionBackend.GetTabs(group.Id).Select(t => t.Id)];
             BrowserTab[] toRemove = [.. group.FlattenedTabs
@@ -1275,6 +1786,10 @@ namespace Orion
         /// <returns>The persisted tab group record for the detached group, or null if not found.</returns>
         public OrionBackend.PersistedTabGroup? DetachTabGroup(TabGroup group)
         {
+            // A private group has no database row to hand to a new window.
+            if (IsPrivate)
+                return null;
+
             TabGroupViewModel? vm = FindViewModel(group);
             if (vm == null)
                 return null;
@@ -1327,6 +1842,9 @@ namespace Orion
             if (group.IsSaved)
                 OrionBackend.UpdateTabGroupIsTabGroup(group.Id, true);
             OrionBackend.DeleteTabGroup(group.Id);
+            // A private space has no saved style to forget, and must not write.
+            if (!IsPrivate && !SpaceColors.RemoveOverrides(group.Id))
+                OrionBackend.LogWarning($"DeleteTabGroup: could not remove style overrides for group {group.Id}");
             return true;
         }
 
@@ -1401,9 +1919,23 @@ namespace Orion
 
         internal string GetSearchUrlTemplate() => GetSearchEngine().UrlTemplate;
 
-        /// <summary>The profile's default search engine (see Models/SearchEngines.cs).</summary>
+        /// <summary>The profile's default search engine (or private search engine in a private window).</summary>
         internal SearchEngineInfo GetSearchEngine()
         {
+            if (IsPrivate)
+            {
+                bool alsoUseDefault = OrionBackend.GetBoolSetting(ActiveProfileId,
+                    "settings::search::also_use_search_engine_in_private_browsing", "settings::search",
+                    "also_use_search_engine_in_private_browsing", false);
+                if (!alsoUseDefault)
+                {
+                    var privateEngine = (SearchEngine)OrionBackend.GetIntSetting(ActiveProfileId,
+                        "settings::search::private_browsing_search_engine", "settings::search",
+                        "private_browsing_search_engine", (int)SearchEngine.none);
+                    if (privateEngine != SearchEngine.none)
+                        return SearchEngines.Get(privateEngine);
+                }
+            }
             var engine = (SearchEngine)OrionBackend.GetIntSetting(ActiveProfileId,
                 "settings::search::search_engine", "settings::search", "search_engine", (int)SearchEngine.kagi);
             return SearchEngines.Get(engine);
@@ -1506,6 +2038,11 @@ namespace Orion
 
         internal void RestoreFromSnapshot()
         {
+            // Restored tabs are persisted tabs; in a private window their
+            // navigation would be written back to the profile.
+            if (IsPrivate)
+                return;
+
             DestroyAllWebViews();
 
             // Clear UI state without touching the DB (restore already replaced it)
@@ -1513,7 +2050,12 @@ namespace Orion
             TabGroups.Clear();
             ActiveGroup = null;
             UnsavedTabGroup = null;
-            ResetSharedState();
+            // Not ResetSharedState(): that also drops every other window's
+            // pin subscriptions, which must survive this window's restore.
+            _sharedSavedGroupsByProfile.Clear();
+            // The snapshot decides which pins exist now: a pin closed before
+            // the restore must not come back on top of it.
+            _ = _closedPinsByProfile.Remove(_profileId);
 
             var groups = OrionBackend.GetTabGroups(_profileId)
                 .Where(g => g.HasUiWindow).ToList();
@@ -1521,10 +2063,18 @@ namespace Orion
 
             LoadSavedTabGroups();
             SharedSavedGroupsForProfile.CollectionChanged += OnSharedSavedGroupsChanged;
+            SharedPinnedTabDeleted += OnSharedPinnedTabDeleted;
+            SharedPinnedTabRestored += OnSharedPinnedTabRestored;
+            SharedTabResetToStartPage += OnSharedTabResetToStartPage;
+            BrowserTab.Unpinned += OnTabUnpinned;
         }
 
         internal void DestroyAllWebViews()
         {
+            SharedPinnedTabDeleted -= OnSharedPinnedTabDeleted;
+            SharedPinnedTabRestored -= OnSharedPinnedTabRestored;
+            SharedTabResetToStartPage -= OnSharedTabResetToStartPage;
+            BrowserTab.Unpinned -= OnTabUnpinned;
             foreach (BrowserTabViewModel vm in _tabViewModels.Values)
             {
                 vm.NativeWebView?.Dispose();

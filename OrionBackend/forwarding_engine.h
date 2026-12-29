@@ -18,6 +18,12 @@ public:
     {
         return ::createBrowserView(parentHwnd, callbacks, profileId, initialUrl);
     }
+    HWND createPrivateBrowserView(HWND parentHwnd, BrowserCallbacks callbacks, int64_t profileId, const char* initialUrl) override
+    {
+        return ::createPrivateBrowserView(parentHwnd, callbacks, profileId, initialUrl);
+    }
+    void setPrivateSessionOpen(bool open) override { ::setPrivateSessionOpen(open); }
+    void forgetMainWindow(HWND mainWindowHwnd) override { ::forgetMainWindow(mainWindowHwnd); }
     void destroyBrowserView(HWND hwnd) override { ::destroyBrowserView(hwnd); }
     void cleanBrowserEngine() override { ::cleanBrowserEngine(); }
     HRESULT loadURL(HWND hwnd, const std::string& url) override { return ::loadURL(hwnd, url); }
@@ -35,7 +41,7 @@ public:
     void setMinimumFontSize(int32_t size) override { ::setMinimumFontSize(size); }
     void setJavaScriptEnabled(bool enabled) override { ::setJavaScriptEnabled(enabled); }
     void setNativePopupBlocking(bool enabled) override { ::setNativePopupBlocking(enabled); }
-    void startDownload(const char* url) override { ::startDownload(url); }
+    bool startDownload(const char* url) override { return ::startDownload(url); }
     void requestExitElementFullscreen(HWND hwnd) override { ::requestExitElementFullscreen(hwnd); }
     void executeContextMenuCommand(HWND hwnd, WebContextMenuCommand command, const char* arg, int32_t x, int32_t y) override
     {

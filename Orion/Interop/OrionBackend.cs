@@ -333,7 +333,7 @@ namespace Orion
             int requestedWidth, int requestedHeight,
             int requestedX, int requestedY,
             sbyte wantLocationBar, sbyte wantResizable,
-            sbyte wantsPopup, sbyte userGesture,
+            sbyte wantsPopup, sbyte userGesture, sbyte isPrivate,
             Win32.HWND originatingHwnd,
             [MarshalAs(UnmanagedType.LPWStr)] string targetUrl);
 
@@ -341,7 +341,7 @@ namespace Orion
         // register it inside the PopupWindow's HwndHostPanel and make it
         // visible.
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-        public delegate void PopupReadyCallback(Win32.HWND parentHwnd, Win32.HWND webViewHwnd);
+        public delegate sbyte PopupReadyCallback(Win32.HWND parentHwnd, Win32.HWND webViewHwnd);
 
         // Where a navigation diverted out of the current view should open.
         // Values must stay in sync with OpenDisposition in browser_engine_types.h.
@@ -358,7 +358,7 @@ namespace Orion
         // resulting view is standalone (no opener link).
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         public delegate void OpenURLCallback(Win32.HWND originatingHwnd,
-            [MarshalAs(UnmanagedType.LPWStr)] string targetUrl, int disposition);
+            [MarshalAs(UnmanagedType.LPWStr)] string targetUrl, int disposition, sbyte isPrivate);
 
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
         private static extern bool SetDllDirectory(string lpPathName);
@@ -432,6 +432,18 @@ namespace Orion
 
             [DllImport(OrionDll)]
             public static extern Win32.HWND CreateOrionWindowWithUrl(Win32.HWND parentWindow, BrowserCallbacks browserCallbacks, long profileId, [MarshalAs(UnmanagedType.LPUTF8Str)] string url);
+
+            [DllImport(OrionDll)]
+            public static extern Win32.HWND CreatePrivateOrionWindow(Win32.HWND parentWindow, BrowserCallbacks browserCallbacks, long profileId);
+
+            [DllImport(OrionDll)]
+            public static extern Win32.HWND CreatePrivateOrionWindowWithUrl(Win32.HWND parentWindow, BrowserCallbacks browserCallbacks, long profileId, [MarshalAs(UnmanagedType.LPUTF8Str)] string url);
+
+            [DllImport(OrionDll)]
+            public static extern void SetPrivateSessionOpen([MarshalAs(UnmanagedType.U1)] bool open);
+
+            [DllImport(OrionDll)]
+            public static extern void ForgetMainWindow(Win32.HWND mainWindowHwnd);
 
             [DllImport(OrionDll)]
             public static extern void SetCreatePopupCallback(CreatePopupCallback cb);
@@ -747,7 +759,12 @@ namespace Orion
                 [MarshalAs(UnmanagedType.LPUTF8Str)] string name);
 
             [DllImport(OrionDll)]
-            public static extern void UpdateTabPinned(long tabId, long windowId, sbyte isPinned);
+            public static extern sbyte UpdateTabUriAndName(long tabId,
+                [MarshalAs(UnmanagedType.LPUTF8Str)] string uri,
+                [MarshalAs(UnmanagedType.LPUTF8Str)] string name);
+
+            [DllImport(OrionDll)]
+            public static extern sbyte UpdateTabPinned(long tabId, long windowId, sbyte isPinned);
 
             [DllImport(OrionDll)]
             public static extern void UpdateTabWindowId(long tabId, long windowId);
@@ -757,6 +774,10 @@ namespace Orion
 
             [DllImport(OrionDll)]
             public static extern void DeleteTabs(
+                [MarshalAs(UnmanagedType.LPArray)] long[] ids, int count);
+
+            [DllImport(OrionDll)]
+            public static extern sbyte DeleteTabsAndWait(
                 [MarshalAs(UnmanagedType.LPArray)] long[] ids, int count);
 
             // Recently Closed Tabs
@@ -778,11 +799,11 @@ namespace Orion
 
             // Undo/Redo Tabs
             [DllImport(OrionDll)]
-            public static extern void CreateUndoRedoTabStep(
+            public static extern sbyte CreateUndoRedoTabStep(
                 long windowId, [MarshalAs(UnmanagedType.LPArray)] long[] tabIds, int count);
 
             [DllImport(OrionDll)]
-            public static extern void ChangeUndoRedoTabStep(long windowId, sbyte isUndo);
+            public static extern sbyte ChangeUndoRedoTabStep(long windowId, sbyte isUndo);
 
             [DllImport(OrionDll)]
             public static extern void IsUndoRedoTabStepAvailable(
@@ -941,7 +962,8 @@ namespace Orion
             public static extern void CancelDownload(long downloadId);
 
             [DllImport(OrionDll)]
-            public static extern void RestartDownload(long downloadId);
+            [return: MarshalAs(UnmanagedType.U1)]
+            public static extern bool RestartDownload(long downloadId);
         }
 
         [DllImport(OrionDll)]
@@ -1126,6 +1148,30 @@ namespace Orion
         {
             return Dll.CreateOrionWindowWithUrl(parentWindow, browserCallbacks, profileId, url);
         }
+
+        public static Win32.HWND CreatePrivateOrionWindow(Win32.HWND parentWindow, BrowserCallbacks browserCallbacks, long profileId)
+        {
+            return Dll.CreatePrivateOrionWindow(parentWindow, browserCallbacks, profileId);
+        }
+
+        public static Win32.HWND CreatePrivateOrionWindowWithUrl(Win32.HWND parentWindow, BrowserCallbacks browserCallbacks, long profileId, string url)
+        {
+            return Dll.CreatePrivateOrionWindowWithUrl(parentWindow, browserCallbacks, profileId, url);
+        }
+
+        /// <summary>
+        /// Reports whether any private window is open: true when one opens,
+        /// false when the last one closes. The engine discards the private
+        /// session's cookies, storage and cache once no private window or
+        /// private view (including a popup) remains.
+        /// </summary>
+        public static void SetPrivateSessionOpen(bool open) => Dll.SetPrivateSessionOpen(open);
+
+        /// <summary>
+        /// Tells the engine a main window closed, so popups opened from it stop
+        /// routing to its handle (Windows can reuse it for another window).
+        /// </summary>
+        public static void ForgetMainWindow(Win32.HWND mainWindowHwnd) => Dll.ForgetMainWindow(mainWindowHwnd);
 
         // Holds strong references so the GC doesn't collect the delegates
         // while native code still holds their function pointers.
@@ -1758,9 +1804,20 @@ namespace Orion
 
         public static void UpdateTabName(long tabId, string name) => Dll.UpdateTabName(tabId, name);
 
-        public static void UpdateTabPinned(long tabId, long windowId, bool isPinned)
+        /// <summary>
+        /// Saves the tab's URL and title in one write. Blocks until the write
+        /// completes; false if it failed.
+        /// </summary>
+        public static bool UpdateTabUriAndName(long tabId, string uri, string name) =>
+            Dll.UpdateTabUriAndName(tabId, uri, name) != 0;
+
+        /// <summary>
+        /// Moves the tab's row into <paramref name="windowId"/> and sets its pin
+        /// state. Blocks until the write completes; false if it failed.
+        /// </summary>
+        public static bool UpdateTabPinned(long tabId, long windowId, bool isPinned)
         {
-            Dll.UpdateTabPinned(tabId, windowId, (sbyte)(isPinned ? 1 : 0));
+            return Dll.UpdateTabPinned(tabId, windowId, (sbyte)(isPinned ? 1 : 0)) != 0;
         }
 
         public static void UpdateTabGroupId(long tabId, long tabGroupId) => Dll.UpdateTabWindowId(tabId, tabGroupId);
@@ -1780,6 +1837,13 @@ namespace Orion
             if (ids.Length > 0)
                 Dll.DeleteTabs(ids, ids.Length);
         }
+
+        /// <summary>
+        /// Deletes the tabs' rows and blocks until the core is done; false if
+        /// the delete failed.
+        /// </summary>
+        public static bool DeleteTabsAndWait(long[] ids) =>
+            ids.Length > 0 && Dll.DeleteTabsAndWait(ids, ids.Length) != 0;
 
         // ---------------------------------------------------------------
         // Recently Closed Tabs
@@ -1860,16 +1924,13 @@ namespace Orion
         // Undo/Redo Tabs
         // ---------------------------------------------------------------
 
-        public static void CreateUndoRedoTabStep(long windowId, long[] tabIds)
-        {
-            if (tabIds.Length > 0)
-                Dll.CreateUndoRedoTabStep(windowId, tabIds, tabIds.Length);
-        }
+        /// <summary>Saves an undo step for the closed tabs; false if the core didn't save it.</summary>
+        public static bool CreateUndoRedoTabStep(long windowId, long[] tabIds) =>
+            tabIds.Length > 0 && Dll.CreateUndoRedoTabStep(windowId, tabIds, tabIds.Length) != 0;
 
-        public static void ChangeUndoRedoTabStep(long windowId, bool isUndo)
-        {
-            Dll.ChangeUndoRedoTabStep(windowId, (sbyte)(isUndo ? 1 : 0));
-        }
+        /// <summary>Applies the group's next undo or redo step; false if the core didn't apply it.</summary>
+        public static bool ChangeUndoRedoTabStep(long windowId, bool isUndo) =>
+            Dll.ChangeUndoRedoTabStep(windowId, (sbyte)(isUndo ? 1 : 0)) != 0;
 
         public static (bool UndoAvailable, bool RedoAvailable) IsUndoRedoTabStepAvailable(long windowId)
         {
@@ -2118,10 +2179,12 @@ namespace Orion
             Dll.CancelDownload(downloadId);
         }
 
-        public static void RestartDownload(long downloadId)
-        {
-            Dll.RestartDownload(downloadId);
-        }
+        /// <summary>
+        /// Restarts a download. Returns false when no regular browser could
+        /// start it (e.g. only private windows are open); the record is then
+        /// left unchanged.
+        /// </summary>
+        public static bool RestartDownload(long downloadId) => Dll.RestartDownload(downloadId);
 
     }
 

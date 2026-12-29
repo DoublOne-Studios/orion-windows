@@ -138,14 +138,26 @@ namespace Orion
 
         // Prevent GC of the delegates passed to native code
 
-        public NativeWebView(Win32.HWND parentHwnd, long profileId, string? initialUrl = null)
+        public bool IsPrivate { get; }
+
+        public NativeWebView(Win32.HWND parentHwnd, long profileId, string? initialUrl = null, bool isPrivate = false)
         {
+            IsPrivate = isPrivate;
             Callbacks = BuildCallbacks();
 
-            LogDebug($"NativeWebView: Creating with parent HWND = {parentHwnd}");
-            Hwnd = string.IsNullOrEmpty(initialUrl)
-                ? OrionBackend.CreateOrionWindow(parentHwnd, Callbacks, profileId)
-                : OrionBackend.CreateOrionWindowWithUrl(parentHwnd, Callbacks, profileId, initialUrl);
+            LogDebug($"NativeWebView: Creating with parent HWND = {parentHwnd}, isPrivate = {isPrivate}");
+            if (isPrivate)
+            {
+                Hwnd = string.IsNullOrEmpty(initialUrl)
+                    ? OrionBackend.CreatePrivateOrionWindow(parentHwnd, Callbacks, profileId)
+                    : OrionBackend.CreatePrivateOrionWindowWithUrl(parentHwnd, Callbacks, profileId, initialUrl);
+            }
+            else
+            {
+                Hwnd = string.IsNullOrEmpty(initialUrl)
+                    ? OrionBackend.CreateOrionWindow(parentHwnd, Callbacks, profileId)
+                    : OrionBackend.CreateOrionWindowWithUrl(parentHwnd, Callbacks, profileId, initialUrl);
+            }
             LogDebug($"NativeWebView: Created HWND = {Hwnd}");
             if (Hwnd == Win32.HWND.Zero)
                 throw new InvalidOperationException("Failed to create native browser window.");
@@ -159,10 +171,11 @@ namespace Orion
         /// to hold the callback delegates (keeping them alive) and to expose
         /// navigation commands once AttachHwnd has been called.
         /// </summary>
-        public static NativeWebView CreateDetached() => new();
+        public static NativeWebView CreateDetached(bool isPrivate) => new(isPrivate);
 
-        private NativeWebView()
+        private NativeWebView(bool isPrivate)
         {
+            IsPrivate = isPrivate;
             // Build callbacks that forward to THIS instance's events.  The
             // caller passes them to native via the popup creation callback;
             // events start firing once AttachHwnd wires up the HWND.

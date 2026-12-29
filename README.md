@@ -1,20 +1,41 @@
 <div align="center">
 
-<img src="Orion/Assets/orion-logo.png" alt="Orion logo" width="112" height="112">
+<img src="Orion/Assets/orion-logo.png" alt="DoublOne Orion logo" width="128" height="128">
 
-# Orion for Windows
+# DoublOne Orion for Windows
+
+*(formerly Orion for Windows by Kagi)*
 
 A dual-engine web browser for Windows, built on WebKit and Chromium.<br>
-Maintained by DoublOne Studios.
+*Fast, calm, keyboard-first browsing — maintained by DoublOne Studios.*
 
-[![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
-[![Platform: Windows 10 and 11, x64](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011%20x64-0078D4)](#requirements)
-[![Status: beta](https://img.shields.io/badge/status-beta-orange)](#status)
+</div>
+<br>
 
-[Releases](https://github.com/DoublOne-Studios/orion-windows/releases) ·
-[Report an issue](https://github.com/DoublOne-Studios/orion-windows/issues) ·
-[Contributing](CONTRIBUTING.md) ·
-[Security](SECURITY.md)
+<div align="center">
+
+[![License: Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-B84A62?style=flat&labelColor=5E192A)](LICENSE)
+[![Platform: Windows 10 and 11, x64](https://img.shields.io/badge/Platform-Windows%2010%20%7C%2011%20x64-B84A62?style=flat&labelColor=5E192A&logo=windows&logoColor=white)](#requirements)
+[![Release](https://img.shields.io/github/v/release/DoublOne-Studios/orion-windows?include_prereleases&label=Release&color=B84A62&labelColor=5E192A&style=flat&logo=github)](https://github.com/DoublOne-Studios/orion-windows/releases)
+[![Downloads](https://img.shields.io/github/downloads/DoublOne-Studios/orion-windows/total?label=Downloads&color=B84A62&labelColor=5E192A&style=flat&logo=github)](https://github.com/DoublOne-Studios/orion-windows/releases)
+[![GitHub Stars](https://img.shields.io/github/stars/DoublOne-Studios/orion-windows?label=Stars&color=B84A62&labelColor=5E192A&style=flat&logo=github)](https://github.com/DoublOne-Studios/orion-windows/stargazers)
+
+[![.NET 10](https://img.shields.io/badge/.NET%2010-512BD4?style=flat&logo=dotnet&logoColor=white)](https://dotnet.microsoft.com/)
+[![WinUI 3](https://img.shields.io/badge/WinUI%203-0078D4?style=flat&logo=windows&logoColor=white)](https://learn.microsoft.com/windows/apps/winui/winui3/)
+[![C++](https://img.shields.io/badge/C%2B%2B-00599C?style=flat&logo=cplusplus&logoColor=white)](https://isocpp.org/)
+[![Chromium CEF](https://img.shields.io/badge/Chromium%20(CEF)-4285F4?style=flat&logo=googlechrome&logoColor=white)](https://bitbucket.org/chromiumembedded/cef)
+[![WebKit](https://img.shields.io/badge/WebKit-0066CC?style=flat&logo=safari&logoColor=white)](https://webkit.org/)
+[![CodeRabbit](https://img.shields.io/badge/CodeRabbit-FF570A?style=flat&logo=coderabbit&logoColor=white)](https://coderabbit.ai/)
+
+</div>
+
+<div align="center">
+
+[**Releases**](https://github.com/DoublOne-Studios/orion-windows/releases) ·
+[**Discussions**](https://github.com/DoublOne-Studios/orion-windows/discussions) ·
+[**Report an issue**](https://github.com/DoublOne-Studios/orion-windows/issues) ·
+[**Contributing**](CONTRIBUTING.md) ·
+[**Security**](SECURITY.md)
 
 </div>
 
@@ -24,10 +45,12 @@ Maintained by DoublOne Studios.
 
 > [!NOTE]
 > This is the official Orion for Windows, maintained by DoublOne Studios.
-> It is **pre-release software**: many core browsing features work, and
-> several features expected of a production browser are missing or partial.
-> There are no public release builds yet. They will be published on
+> It is **beta / pre-release software** (`0.6.0-beta.1` and newer): core
+> browsing features work, and several features expected of a production browser
+> are still missing or in progress. Release builds are published on
 > [GitHub Releases](https://github.com/DoublOne-Studios/orion-windows/releases).
+> Share feedback and roadmap ideas on
+> [GitHub Discussions](https://github.com/DoublOne-Studios/orion-windows/discussions).
 
 ## Contents
 
@@ -122,15 +145,16 @@ Most features work on both engines. These are the differences.
 
 | Area | Highlights |
 |---|---|
-| Tabs and windows | Multiple windows, tab tree and tab groups, pinned tabs, previews, tab overview, recently closed, fullscreen |
+| Tabs and windows | Sidebar layout (default), Spaces with color tinting, 4×2 favorite tiles, pinned tabs, tab tree and groups, previews, tab overview, recently closed, fullscreen |
+| Command Bar | `Ctrl+T` / `Ctrl+K` quick launcher searching open tabs, history, bookmarks, and browser actions |
 | Profiles | Separate data per profile, launch shortcuts, snapshots, one process per profile |
-| Navigation | Configurable search engine (default Kagi), per-site user agent, custom error pages, PDF viewing |
+| Navigation | Two-tone address pill, configurable search engine (default Kagi), Start Page (`orion://newtab`), per-site user agent, custom error pages, PDF viewing |
 | History and bookmarks | History library with search, bookmark tree and bar, folders |
 | Reading list | Add, mark read, library and sidebar |
 | Downloads | Download manager with progress, cancel, restart and history |
 | Passwords | Password manager, save prompts, autofill, CSV import, encrypted with Windows DPAPI |
 | Web platform | Find in page, authentication prompts, popup blocking, context menus |
-| Appearance | Light, dark and system themes, customizable toolbar, per-site settings |
+| Appearance | Light, dark, system and High Contrast themes, bundled Phosphor icons, rounded page frame, layout picker (Sidebar / Top tabs / Compact rail), Settings search |
 | Privacy | Cookie and tracking-prevention settings, per-site permissions, profile data export and import |
 | Updates | Installs made with the installer update in the background from GitHub Releases |
 

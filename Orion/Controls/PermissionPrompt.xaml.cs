@@ -63,9 +63,10 @@ namespace Orion
             HeaderText.Text = website.Length > 0 ? $"{website} wants to" : "This page wants to";
             BuildRequestRows(types);
 
-            // Without a website to key on there is nothing to persist —
-            // offer only the one-time choices.
-            bool canPersist = website.Length > 0;
+            // Without a website to key on there is nothing to persist, and a
+            // private view must not record the site in the profile — offer
+            // only the one-time choices.
+            bool canPersist = website.Length > 0 && !webView.IsPrivate;
             AllowAlwaysButton.Visibility = canPersist ? Visibility.Visible : Visibility.Collapsed;
             NeverAllowButton.Visibility = canPersist ? Visibility.Visible : Visibility.Collapsed;
             DenyOnceButton.Visibility = canPersist ? Visibility.Collapsed : Visibility.Visible;

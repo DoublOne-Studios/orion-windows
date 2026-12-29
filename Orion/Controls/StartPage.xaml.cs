@@ -89,6 +89,15 @@ namespace Orion
 
         public event EventHandler<string>? NavigateRequested;
 
+        public bool IsPrivate { get; set; }
+
+        /// <summary>
+        /// The search URL template for the hosting window (its view model
+        /// resolves the private-window engine override). Null falls back to the
+        /// profile's default engine.
+        /// </summary>
+        public Func<string>? SearchUrlTemplateProvider { get; set; }
+
         /// <summary>
         /// Re-reads favourites, recent pages and the reading list if the page is
         /// on screen (e.g. after history was cleared); a no-op otherwise, since
@@ -121,6 +130,32 @@ namespace Orion
         private void Refresh()
         {
             _refreshGeneration++;
+
+            if (IsPrivate)
+            {
+                if (AccessibilityInfo.HighContrast)
+                {
+                    StartPageRoot.Background = ThemeBrush("StartPageSurfaceBrush");
+                }
+                else
+                {
+                    bool light = ActualTheme == ElementTheme.Light;
+                    StartPageRoot.Background = new SolidColorBrush(
+                        light ? Color.FromArgb(255, 0xF3, 0xF0, 0xFA)
+                              : Color.FromArgb(255, 0x16, 0x12, 0x22));
+                }
+                PrivateHeader.Visibility = Visibility.Visible;
+                FavoritesGrid.Visibility = Visibility.Collapsed;
+                ListsGrid.Visibility = Visibility.Collapsed;
+                PlayEntrance();
+                return;
+            }
+
+            StartPageRoot.Background = ThemeBrush("StartPageSurfaceBrush");
+            PrivateHeader.Visibility = Visibility.Collapsed;
+            FavoritesGrid.Visibility = Visibility.Visible;
+            ListsGrid.Visibility = Visibility.Visible;
+
             long profileId = OrionBackend.GetCurrentProfileId();
 
             List<HistoryEntry> history = [];
@@ -485,10 +520,19 @@ namespace Orion
                 return;
             e.Handled = true;
 
-            long profileId = OrionBackend.GetCurrentProfileId();
-            var engine = (SearchEngine)OrionBackend.GetIntSetting(profileId,
-                "settings::search::search_engine", "settings::search", "search_engine", (int)SearchEngine.kagi);
-            string url = MainWindowViewModel.NormalizeUrl(SearchTextBox.Text.Trim(), SearchEngines.Get(engine).UrlTemplate);
+            string template;
+            if (SearchUrlTemplateProvider != null)
+            {
+                template = SearchUrlTemplateProvider();
+            }
+            else
+            {
+                long profileId = OrionBackend.GetCurrentProfileId();
+                var engine = (SearchEngine)OrionBackend.GetIntSetting(profileId,
+                    "settings::search::search_engine", "settings::search", "search_engine", (int)SearchEngine.kagi);
+                template = SearchEngines.Get(engine).UrlTemplate;
+            }
+            string url = MainWindowViewModel.NormalizeUrl(SearchTextBox.Text.Trim(), template);
             SearchTextBox.Text = "";
             NavigateRequested?.Invoke(this, url);
         }

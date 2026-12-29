@@ -53,23 +53,29 @@ namespace Orion
             ShortcutEntry entry = Shortcuts[name];
             if (entry.Key == VirtualKey.None)
                 return "";
-            var sb = new StringBuilder();
-
-            if (entry.Modifiers.HasFlag(VirtualKeyModifiers.Control))
-                _ = sb.Append("Ctrl+");
-
-            if (entry.Modifiers.HasFlag(VirtualKeyModifiers.Menu))
-                _ = sb.Append("Alt+");
-
-            if (entry.Modifiers.HasFlag(VirtualKeyModifiers.Shift))
-                _ = sb.Append("Shift+");
-
-            // we can't reliably use the Windows key as a modifier, but include it in the text for consistency if it's set
-            if (entry.Modifiers.HasFlag(VirtualKeyModifiers.Windows))
-                _ = sb.Append("Win+");
-
-            _ = sb.Append(entry.KeyName ?? entry.Key.ToString());
-            return sb.ToString();
+            // A colliding stored override is left inactive: its chord runs
+            // another shortcut, so don't advertise it for this one.
+            if (entry.Action != null
+                && ShortcutsByKeyCombo.TryGetValue((entry.Key, entry.Modifiers), out ShortcutEntry? owner)
+                && owner != entry)
+                return "";
+            var effective = new KeyCombo(entry.Key, entry.Modifiers);
+            // KeyName spells the default key; a rebound key formats itself.
+            BuiltinShortcutInfo? info = ShortcutOverrides.Registry.FirstOrDefault(i => i.Id == name);
+            if (entry.KeyName != null && (info == null || info.DefaultCombo.Key == entry.Key))
+            {
+                var sb = new StringBuilder();
+                if (entry.Modifiers.HasFlag(VirtualKeyModifiers.Control))
+                    _ = sb.Append("Ctrl+");
+                if (entry.Modifiers.HasFlag(VirtualKeyModifiers.Menu))
+                    _ = sb.Append("Alt+");
+                if (entry.Modifiers.HasFlag(VirtualKeyModifiers.Shift))
+                    _ = sb.Append("Shift+");
+                if (entry.Modifiers.HasFlag(VirtualKeyModifiers.Windows))
+                    _ = sb.Append("Win+");
+                return sb.Append(entry.KeyName).ToString();
+            }
+            return effective.ToDisplayString();
         }
 
         private void RegisterKeyboardAccelerators()
@@ -84,11 +90,13 @@ namespace Orion
             Shortcuts["MarkTabDone"] = new() { Key = VirtualKey.D, Modifiers = VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift, DisplayName = "Mark Tab as Done", IsReserved = true, Action = () => { BrowserTab? tab = ViewModel.ActiveTab; if (tab != null) MarkTabDone(tab); } };
             Shortcuts["AddBookmark"] = new() { Key = VirtualKey.D, Modifiers = VirtualKeyModifiers.Control, DisplayName = "Add Bookmark", Action = () => _ = ShowAddBookmarkDialog() };
             Shortcuts["NewWindow"] = new() { Key = VirtualKey.N, Modifiers = VirtualKeyModifiers.Control, DisplayName = "New Window", IsReserved = true, Action = () => MainWindow.OpenForProfile(ViewModel.ActiveProfile) };
+            Shortcuts["NewPrivateWindow"] = new() { Key = VirtualKey.N, Modifiers = VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift, DisplayName = "New Private Window", IsReserved = true, IsEnabled = () => OrionBackend.IsBlinkEngine, Action = () => _ = MainWindow.OpenPrivateForProfile(ViewModel.ActiveProfile) };
             Shortcuts["ShowHistory"] = new() { Key = VirtualKey.Y, Modifiers = VirtualKeyModifiers.Control, DisplayName = "Show History", Action = () => LibraryWindow.ShowHistory(profileId: ViewModel.ActiveProfileId) };
             Shortcuts["Settings"] = new() { Key = VK_OEM_COMMA, Modifiers = VirtualKeyModifiers.Control, DisplayName = "Settings", KeyName = ",", Action = () => OpenSettingsTab() };
             Shortcuts["SavePage"] = new() { Key = VirtualKey.S, Modifiers = VirtualKeyModifiers.Control, DisplayName = "Save Page", Action = () => _ = ShowSavePageDialog() };
             // ShowSidebar in Gtk: Ctrl+Super+S. Ctrl+B is more or less "standard" for sidebars on Windows
             Shortcuts["ShowSidebar"] = new() { Key = VirtualKey.B, Modifiers = VirtualKeyModifiers.Control, DisplayName = "Toggle Sidebar", Action = () => ViewModel.ShowSidebar = !ViewModel.ShowSidebar };
+            Shortcuts["FocusMode"] = new() { Key = VirtualKey.F, Modifiers = VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift, DisplayName = "Focus Mode", IsReserved = true, Action = ToggleFocusMode };
             Shortcuts["FocusAddressBar"] = new() { Key = VirtualKey.L, Modifiers = VirtualKeyModifiers.Control, DisplayName = "Open Location", Action = () => _ = FocusAddressBar() };
             // Page-first like Chromium and Firefox (web apps may bind Ctrl+R);
             // F5, Ctrl+F5 and Shift+F5 are the Windows-native equivalents.
@@ -175,15 +183,14 @@ namespace Orion
             // Ctrl+F4       — Close tab (Chrome, alternative binding)
 
             // Build dispatch index and register XAML KeyboardAccelerators.
-            foreach (ShortcutEntry entry in Shortcuts.Values)
+            foreach ((string id, ShortcutEntry entry) in Shortcuts)
             {
                 if (entry.Action == null)
                     continue;
 
-                ShortcutsByKeyCombo[(entry.Key, entry.Modifiers)] = entry;
-                // Feed the recorder conflict check; identical across windows.
-                EntityShortcuts.RegisterBuiltin(new KeyCombo(entry.Key, entry.Modifiers), entry.DisplayName);
+                ShortcutOverrides.RegisterDefault(id, entry.DisplayName, new KeyCombo(entry.Key, entry.Modifiers));
 
+                // Key and modifiers are set from the effective bindings below.
                 var accel = new KeyboardAccelerator { Key = entry.Key, Modifiers = entry.Modifiers };
                 accel.Invoked += (s, e) =>
                 {
@@ -199,6 +206,10 @@ namespace Orion
                 entry.Accelerator = accel;
             }
 
+            ApplyEffectiveShortcutBindings();
+
+            ShortcutOverrides.WatchForExternalChanges();
+            ShortcutOverrides.Changed += ApplyShortcutOverrides;
             EntityShortcuts.Changed += RebuildEntityAccelerators;
             ViewModel.TabGroups.CollectionChanged += OnTabGroupsChangedForShortcuts;
             RebuildEntityAccelerators();
@@ -214,38 +225,117 @@ namespace Orion
                 _ = DispatcherQueue.TryEnqueue(EntityShortcuts.Refresh);
         }
 
+        private void ApplyShortcutOverrides()
+        {
+            ApplyEffectiveShortcutBindings();
+            RebuildEntityAccelerators();
+            BuildMainMenu();
+        }
+
+        /// <summary>
+        /// Rebuilds the dispatch index, the accelerators and the recorder
+        /// conflict index from the effective bindings. Each chord gets one
+        /// owner: shortcuts still on their default claim first, then rebound
+        /// ones. A stored override that collides (written by an older build or
+        /// another process) is left inactive rather than silently shadowing,
+        /// or displacing, a reserved shortcut.
+        /// </summary>
+        private void ApplyEffectiveShortcutBindings()
+        {
+            ShortcutsByKeyCombo.Clear();
+            EntityShortcuts.ClearBuiltins();
+
+            var rebound = new List<(ShortcutEntry Entry, KeyCombo Combo)>();
+            foreach (BuiltinShortcutInfo info in ShortcutOverrides.Registry)
+            {
+                if (!Shortcuts.TryGetValue(info.Id, out ShortcutEntry? entry) || entry.Action == null)
+                    continue;
+                KeyCombo effective = ShortcutOverrides.GetEffective(info.Id, info.DefaultCombo);
+                if (effective == info.DefaultCombo)
+                    ClaimShortcutCombo(entry, effective);
+                else
+                    rebound.Add((entry, effective));
+            }
+            // Reserved rebound shortcuts claim before the others (the sort is
+            // stable), so two colliding overrides never leave a reserved one inactive.
+            foreach ((ShortcutEntry entry, KeyCombo combo) in rebound.OrderByDescending(r => r.Entry.IsReserved))
+                ClaimShortcutCombo(entry, combo);
+        }
+
+        private void ClaimShortcutCombo(ShortcutEntry entry, KeyCombo combo)
+        {
+            entry.Key = combo.Key;
+            entry.Modifiers = combo.Modifiers;
+            bool free = !ShortcutsByKeyCombo.ContainsKey((combo.Key, combo.Modifiers));
+            if (free)
+            {
+                ShortcutsByKeyCombo[(combo.Key, combo.Modifiers)] = entry;
+                // Feed the recorder conflict check; identical across windows.
+                EntityShortcuts.RegisterBuiltin(combo, entry.DisplayName);
+            }
+            else
+            {
+                OrionBackend.LogWarning($"Shortcut {combo.ToDisplayString()} for \"{entry.DisplayName}\" is already taken; ignoring it");
+            }
+            if (entry.Accelerator != null)
+            {
+                entry.Accelerator.Key = combo.Key;
+                entry.Accelerator.Modifiers = combo.Modifiers;
+                entry.Accelerator.IsEnabled = free;
+            }
+        }
+
         // Chrome-focus accelerators for entity shortcuts (tab groups /
         // profiles); web-view focus reaches them through OnEngineUnhandledKey
         // → DispatchShortcut instead. Rebuilt whenever an entity shortcut
         // changes; combos taken by built-in shortcuts are skipped (built-ins win).
         private readonly List<KeyboardAccelerator> _entityAccelerators = [];
 
-        private static readonly KeyCombo MarkTabDoneCombo =
+        private static readonly KeyCombo MarkTabDoneDefault =
             new(VirtualKey.D, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift);
 
+        /// <summary>
+        /// Mark as Done arrived after tab groups could already use its chord:
+        /// a group shortcut on the same chord (default or rebound) keeps it,
+        /// and Mark as Done stays unbound until that group lets go.
+        /// </summary>
         private void SyncMarkTabDoneBinding()
         {
             if (!Shortcuts.TryGetValue("MarkTabDone", out ShortcutEntry? entry))
                 return;
 
-            bool takenByEntity = EntityShortcuts.CandidateCombos(ViewModel).Contains(MarkTabDoneCombo);
+            KeyCombo combo = ShortcutOverrides.GetEffective("MarkTabDone", MarkTabDoneDefault);
+            (VirtualKey, VirtualKeyModifiers) key = (combo.Key, combo.Modifiers);
+            bool takenByEntity = EntityShortcuts.CandidateCombos(ViewModel).Contains(combo);
             bool wasDeferred = entry.Key == VirtualKey.None;
 
             if (takenByEntity)
             {
                 entry.Key = VirtualKey.None;
                 entry.Modifiers = VirtualKeyModifiers.None;
-                _ = ShortcutsByKeyCombo.Remove((MarkTabDoneCombo.Key, MarkTabDoneCombo.Modifiers));
+                if (ShortcutsByKeyCombo.TryGetValue(key, out ShortcutEntry? owner) && owner == entry)
+                    _ = ShortcutsByKeyCombo.Remove(key);
                 entry.Accelerator?.IsEnabled = false;
-                EntityShortcuts.UnregisterBuiltin(MarkTabDoneCombo, entry.DisplayName);
+                EntityShortcuts.UnregisterBuiltin(combo, entry.DisplayName);
             }
             else
             {
-                entry.Key = MarkTabDoneCombo.Key;
-                entry.Modifiers = MarkTabDoneCombo.Modifiers;
-                ShortcutsByKeyCombo[(MarkTabDoneCombo.Key, MarkTabDoneCombo.Modifiers)] = entry;
-                entry.Accelerator?.IsEnabled = true;
-                EntityShortcuts.RegisterBuiltin(MarkTabDoneCombo, entry.DisplayName);
+                entry.Key = combo.Key;
+                entry.Modifiers = combo.Modifiers;
+                // Another built-in may hold the chord (a colliding override);
+                // then it stays inactive, as ApplyEffectiveShortcutBindings left it.
+                bool free = !ShortcutsByKeyCombo.TryGetValue(key, out ShortcutEntry? owner) || owner == entry;
+                if (free)
+                {
+                    ShortcutsByKeyCombo[key] = entry;
+                    EntityShortcuts.RegisterBuiltin(combo, entry.DisplayName);
+                }
+                if (entry.Accelerator != null)
+                {
+                    entry.Accelerator.Key = combo.Key;
+                    entry.Accelerator.Modifiers = combo.Modifiers;
+                    entry.Accelerator.IsEnabled = free;
+                }
             }
 
             if (wasDeferred != takenByEntity && MenuButton.Flyout != null)

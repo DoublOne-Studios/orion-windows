@@ -19,6 +19,11 @@ namespace Orion
     public sealed partial class MainWindowContent
     {
         private bool _isFullscreen;
+        private bool _isFocusMode;
+        private bool _sidebarVisibleBeforeFocus;
+        // Focus Mode began in F11 with the sidebar on screen (the user had
+        // overridden fullscreen auto-hide): leaving Focus Mode shows it again.
+        private bool _sidebarShownInFullscreenBeforeFocus;
         private bool _wasMaximizedBeforeFullscreen;
         private bool _sidebarHiddenForFullscreen;
         private bool _inFullscreenSidebarChange;
@@ -53,14 +58,19 @@ namespace Orion
 
         private void InitializeFullscreen()
         {
-            // A user sidebar toggle during fullscreen takes precedence over our
-            // auto-hide: stop tracking so exit doesn't fight the user's choice.
+            // A user sidebar toggle takes precedence over our automatic
+            // hiding: drop any pending fullscreen restore so it can't fight the
+            // user's choice later; in Focus Mode, the user's latest choice is
+            // what Focus Mode exit restores.
             ViewModel.PropertyChanged += (s, e) =>
             {
-                if (e.PropertyName == nameof(MainWindowViewModel.ShowSidebar)
-                    && _isFullscreen && !_inFullscreenSidebarChange)
+                if (e.PropertyName != nameof(MainWindowViewModel.ShowSidebar) || _inFullscreenSidebarChange)
+                    return;
+                _sidebarHiddenForFullscreen = false;
+                if (_isFocusMode)
                 {
-                    _sidebarHiddenForFullscreen = false;
+                    _sidebarVisibleBeforeFocus = ViewModel.ShowSidebar;
+                    _sidebarShownInFullscreenBeforeFocus = _isFullscreen && ViewModel.ShowSidebar;
                 }
             };
 
@@ -99,6 +109,9 @@ namespace Orion
                 return;
             if (value)
             {
+                // Turning auto-hide on replaces any earlier override, so
+                // Focus Mode exit mustn't bring the sidebar back.
+                _sidebarShownInFullscreenBeforeFocus = false;
                 if (ViewModel.ShowSidebar)
                 {
                     _sidebarHiddenForFullscreen = true;
@@ -107,11 +120,19 @@ namespace Orion
             }
             else
             {
+                // Focus Mode keeps the sidebar hidden: leave the marker for
+                // its exit, which restores the sidebar under the policy then
+                // in force.
+                if (_isFocusMode)
+                    return;
                 // Not during element fullscreen — that hides the sidebar
                 // regardless of this setting.
                 if (_sidebarHiddenForFullscreen && !ViewModel.ShowSidebar && _elementFullscreenWebView == null)
                     SetSidebarTransientGuarded(true);
-                _sidebarHiddenForFullscreen = false;
+                // Element fullscreen keeps the sidebar hidden: leave the marker
+                // for its exit, which restores the sidebar under this policy.
+                if (_elementFullscreenWebView == null)
+                    _sidebarHiddenForFullscreen = false;
             }
         }
 
@@ -185,7 +206,22 @@ namespace Orion
 
                 if (!_wasWindowFullscreenBeforeElement)
                 {
-                    ExitFullscreen();
+                    if (_isFullscreen)
+                    {
+                        ExitFullscreen();
+                        return;
+                    }
+                    // The window never went fullscreen (presenter entry failed),
+                    // so ExitFullscreen has nothing to undo: give back the chrome
+                    // and sidebar the element hid. In Focus Mode they stay hidden
+                    // and leaving Focus Mode restores them.
+                    if (!_isFocusMode)
+                    {
+                        ViewModel.IsChromeHiddenForFullscreen = false;
+                        if (_sidebarHiddenForFullscreen && !ViewModel.ShowSidebar)
+                            SetSidebarTransientGuarded(true);
+                        _sidebarHiddenForFullscreen = false;
+                    }
                     return;
                 }
 
@@ -193,7 +229,9 @@ namespace Orion
                 // and re-show the sidebar only if the F11 rules would not have
                 // hidden it themselves.
                 ApplyFullscreenChromePolicy();
-                if (_sidebarHiddenForFullscreen && !GetAutoShowSidebarInFullscreen() && !ViewModel.ShowSidebar)
+                // In Focus Mode the marker is kept: leaving Focus Mode restores
+                // the sidebar under the then-current fullscreen policy.
+                if (_sidebarHiddenForFullscreen && !_isFocusMode && !GetAutoShowSidebarInFullscreen() && !ViewModel.ShowSidebar)
                 {
                     SetSidebarTransientGuarded(true);
                     _sidebarHiddenForFullscreen = false;
@@ -249,11 +287,26 @@ namespace Orion
                 return;
 
             StopHoverTimer();
-            ViewModel.IsChromeHiddenForFullscreen = false;
-
-            if (_sidebarHiddenForFullscreen && !ViewModel.ShowSidebar)
-                SetSidebarTransientGuarded(true);
+            bool restoreSidebar = _sidebarHiddenForFullscreen && !ViewModel.ShowSidebar;
             _sidebarHiddenForFullscreen = false;
+
+            if (_isFocusMode)
+            {
+                // Preserve Focus Mode chrome & sidebar hiding when leaving F11.
+                // A sidebar fullscreen was holding back becomes Focus Mode's
+                // to restore when it ends.
+                ViewModel.IsChromeHiddenForFullscreen = true;
+                if (restoreSidebar)
+                    _sidebarVisibleBeforeFocus = true;
+                // A later F11 session applies its own auto-hide policy.
+                _sidebarShownInFullscreenBeforeFocus = false;
+            }
+            else
+            {
+                ViewModel.IsChromeHiddenForFullscreen = false;
+                if (restoreSidebar)
+                    SetSidebarTransientGuarded(true);
+            }
 
             try
             {
@@ -286,6 +339,12 @@ namespace Orion
         {
             if (!_isFullscreen)
                 return;
+            if (_isFocusMode)
+            {
+                ViewModel.IsChromeHiddenForFullscreen = true;
+                StopHoverTimer();
+                return;
+            }
             bool hideChrome = _elementFullscreenWebView != null || !alwaysShowToolbar;
             ViewModel.IsChromeHiddenForFullscreen = hideChrome;
             if (hideChrome && _elementFullscreenWebView == null)
@@ -320,7 +379,67 @@ namespace Orion
                 "settings::browsing::prevent_escape_from_exiting_fullscreen", "settings::browsing",
                 "prevent_escape_from_exiting_fullscreen", false);
 
-        private void ShowFullscreenToast()
+        private void ToggleFocusMode()
+        {
+            if (_isFocusMode)
+            {
+                _isFocusMode = false;
+                if (_isFullscreen)
+                {
+                    ApplyFullscreenChromePolicy();
+                    bool fullscreenHidesSidebar = _elementFullscreenWebView != null || GetAutoShowSidebarInFullscreen();
+                    bool wantSidebar = _sidebarVisibleBeforeFocus || _sidebarHiddenForFullscreen;
+                    if (fullscreenHidesSidebar && _sidebarShownInFullscreenBeforeFocus && _elementFullscreenWebView == null)
+                    {
+                        // The user had the sidebar open in this F11 session:
+                        // that override stands.
+                        _sidebarHiddenForFullscreen = false;
+                        if (!ViewModel.ShowSidebar)
+                            SetSidebarTransientGuarded(true);
+                    }
+                    else if (fullscreenHidesSidebar)
+                    {
+                        if (wantSidebar)
+                            _sidebarHiddenForFullscreen = true;
+                    }
+                    else
+                    {
+                        // The policy shows the sidebar now, including one hidden
+                        // for an element fullscreen that ended during Focus Mode.
+                        _sidebarHiddenForFullscreen = false;
+                        if (wantSidebar && !ViewModel.ShowSidebar)
+                            SetSidebarTransientGuarded(true);
+                    }
+                }
+                else
+                {
+                    ViewModel.IsChromeHiddenForFullscreen = _elementFullscreenWebView != null;
+                    if (_elementFullscreenWebView == null)
+                        SetSidebarTransientGuarded(_sidebarVisibleBeforeFocus);
+                    else if (_sidebarVisibleBeforeFocus)
+                        _sidebarHiddenForFullscreen = true;
+                }
+                _sidebarShownInFullscreenBeforeFocus = false;
+                UpdatePageFrame();
+                return;
+            }
+
+            _isFocusMode = true;
+            _sidebarVisibleBeforeFocus = _sidebarHiddenForFullscreen || ViewModel.ShowSidebar;
+            _sidebarShownInFullscreenBeforeFocus = _isFullscreen && ViewModel.ShowSidebar;
+            SetSidebarTransientGuarded(false);
+            ViewModel.IsChromeHiddenForFullscreen = true;
+            StopHoverTimer();
+            UpdatePageFrame();
+            ShowTransientToast($"Focus mode \u00b7 Press {ShortcutText("FocusMode")} to exit");
+        }
+
+        private void ShowFullscreenToast() => ShowTransientToast(
+            GetPreventEscapeFromExitingFullscreen()
+                ? "Press F11 to exit full screen"
+                : "Press Esc to exit full screen");
+
+        private void ShowTransientToast(string message)
         {
             if (XamlRoot == null)
                 return;
@@ -356,9 +475,7 @@ namespace Orion
                 };
             }
 
-            _fullscreenToastText!.Text = GetPreventEscapeFromExitingFullscreen()
-                ? "Press F11 to exit full screen"
-                : "Press Esc to exit full screen";
+            _fullscreenToastText!.Text = message;
 
             _fullscreenToast.XamlRoot = XamlRoot;
             _fullscreenToast.IsOpen = true;
@@ -415,7 +532,7 @@ namespace Orion
 
         private void OnFullscreenHoverTick(DispatcherQueueTimer sender, object args)
         {
-            if (!_isFullscreen || ParentWindow == null || XamlRoot == null)
+            if (!_isFullscreen || _isFocusMode || ParentWindow == null || XamlRoot == null)
             {
                 sender.Stop();
                 return;
