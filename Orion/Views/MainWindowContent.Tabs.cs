@@ -346,6 +346,28 @@ namespace Orion
                 NavigateCurrentTabToBookmark(bookmark.Url, bookmark.Title);
         }
 
+        private void MarkTabDone(BrowserTab tab)
+        {
+            // Like SigmaOS's "Done" workflow: archive the unpinned tab into
+            // recently closed (undoable via Ctrl+Shift+T). Pinned tabs stay put.
+            if (tab.IsPinned)
+                return;
+
+            string archivedTitle = tab.Title;
+            string archivedUrl = tab.Url;
+            CloseTab(tab, force: false, onParentPreserved: () =>
+            {
+                // As in a regular close: a private tab leaves no record.
+                if (!ViewModel.IsPrivate
+                    && !string.IsNullOrEmpty(archivedUrl)
+                    && archivedUrl != "about:blank"
+                    && !BrowserTab.IsStartPageUrl(archivedUrl))
+                {
+                    OrionBackend.CreateRecentlyClosedTab(ViewModel.ActiveProfileId, archivedTitle, archivedUrl);
+                }
+            });
+        }
+
         /// <summary>
         /// Closes a tab. If the last tab was closed, closes the window.
         /// Pinned tabs are locked against accidental close (Ctrl+W, close button,
@@ -353,15 +375,19 @@ namespace Orion
         /// </summary>
         private void CloseTab(BrowserTab tab) => CloseTab(tab, force: false);
 
-        private void CloseTab(BrowserTab tab, bool force)
+        private void CloseTab(BrowserTab tab, bool force, Action? onParentPreserved = null)
         {
             _suppressTabStripSelection = true;
             try
             {
                 if (ViewModel.CloseTab(tab, out BrowserTab? navigateToStartPage, force))
                     ParentWindow?.Close();
-                else if (navigateToStartPage != null)
-                    NavigateTabToStartPage(navigateToStartPage);
+                else if (navigateToStartPage != null && ViewModel.ResetTabToStartPage(navigateToStartPage))
+                {
+                    // Only once the reset is saved: if it failed, the page is
+                    // still open and must not show up as closed.
+                    onParentPreserved?.Invoke();
+                }
             }
             finally
             {
@@ -369,8 +395,6 @@ namespace Orion
             }
             SyncTabStripSelection();
         }
-
-        private void NavigateTabToStartPage(BrowserTab target) => _ = ViewModel.ResetTabToStartPage(target);
 
         /// <summary>
         /// A tab of this window was reset to the Start Page, here or in another
@@ -480,6 +504,13 @@ namespace Orion
             flyout.Items.Add(suspendOthers);
 
             flyout.Items.Add(new MenuFlyoutSeparator());
+
+            if (!tab.IsPinned)
+            {
+                var markDone = new MenuFlyoutItem { Text = "Mark as Done", KeyboardAcceleratorTextOverride = ShortcutText("MarkTabDone") };
+                markDone.Click += (s, e) => MarkTabDone(tab);
+                flyout.Items.Add(markDone);
+            }
 
             var close = new MenuFlyoutItem { Text = tab.IsPinned ? "Close Pinned Tab" : "Close Tab" };
             close.Click += (s, e) => CloseTab(tab, force: true);

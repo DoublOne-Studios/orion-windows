@@ -40,8 +40,7 @@ namespace Orion
         }
 
         private static string StorePathForProfile(long profileId) =>
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "Orion", $"space_styles_{profileId}.json");
+            AppDataFolder.StylePath($"space_styles_{profileId}.json");
 
         /// <summary>The current profile's styles, for display; defaults while the file can't be read.</summary>
         private static SpaceStyleStore LoadStore()
