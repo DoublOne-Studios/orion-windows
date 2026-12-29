@@ -23,11 +23,23 @@ namespace Orion
         internal const string WebStoreUrl = "https://chromewebstore.google.com/";
 
         // Read by OrionEngineB when it creates a browser (cef.cpp,
-        // browserRuntimeStyle); CEF's child processes inherit it harmlessly.
+        // browserRuntimeStyle). "1" is a developer forcing the mode for every
+        // profile. The app writes its own value: the processes Orion starts
+        // for other profiles inherit this environment, and each must follow
+        // its own profile's setting.
         private const string ChromeStyleEnvVar = "ORION_CEF_CHROME_STYLE";
+        private const string ForcedByDeveloper = "1";
+        private const string SetByProfile = "profile";
 
         /// <summary>True when this process runs Blink with Chrome extensions.</summary>
         public static bool IsActive { get; private set; }
+
+        /// <summary>
+        /// Whether a window can open the Web Store and chrome://extensions.
+        /// Chromium refuses installs in private browsing, and moves
+        /// chrome://extensions out of it into a window of its own.
+        /// </summary>
+        public static bool CanManageIn(MainWindowViewModel window) => IsActive && !window.IsPrivate;
 
         public static bool IsEnabledInSettings(long profileId) =>
             OrionBackend.GetBoolSetting(profileId, SettingKey, SettingRealm, SettingKeyName, false);
@@ -40,11 +52,10 @@ namespace Orion
         {
             if (engine != "blink")
                 return;
-            // A developer may already have set the switch by hand.
-            bool alreadySet = Environment.GetEnvironmentVariable(ChromeStyleEnvVar) == "1";
-            IsActive = alreadySet || IsEnabledInSettings(profileId);
-            if (IsActive && !alreadySet)
-                Environment.SetEnvironmentVariable(ChromeStyleEnvVar, "1");
+            bool forced = Environment.GetEnvironmentVariable(ChromeStyleEnvVar) == ForcedByDeveloper;
+            IsActive = forced || IsEnabledInSettings(profileId);
+            if (!forced)
+                Environment.SetEnvironmentVariable(ChromeStyleEnvVar, IsActive ? SetByProfile : null);
             MainWindowViewModel.UseEngineDefaultUserAgent = IsActive;
         }
     }

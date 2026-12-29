@@ -49,12 +49,13 @@ static HANDLE g_cef_wakeup_event = nullptr;
 // Chrome-style browsers; Alloy style has no extension system, so Chromium's
 // own (chrome://extensions, Web Store installs, content scripts) comes with
 // Chrome style. Two switches, read from the process environment:
-//  - ORION_CEF_CHROME_STYLE=1   creates tab and popup browsers in Chrome
-//                               style (toolbar-less children of the tab host).
-//                               The app sets it before loading this plugin
-//                               when the profile turns Chrome extensions on
-//                               (ChromeExtensions.cs); latched at the first
-//                               browser, so a change applies on relaunch.
+//  - ORION_CEF_CHROME_STYLE     any value creates tab and popup browsers in
+//                               Chrome style (toolbar-less children of the tab
+//                               host). The app sets or clears it before loading
+//                               this plugin, from the profile's Chrome
+//                               extensions setting (ChromeExtensions.cs); a
+//                               developer can force it with "1". Latched at the
+//                               first browser, so a change applies on relaunch.
 //  - ORION_CEF_LOAD_EXTENSION   ';'-separated unpacked extension folders,
 //                               passed to Chromium's --load-extension. A
 //                               developer switch; nothing in the app sets it.
@@ -74,8 +75,8 @@ static std::wstring readEnvVar(const wchar_t* name)
 static cef_runtime_style_t browserRuntimeStyle()
 {
     static const cef_runtime_style_t style =
-        readEnvVar(L"ORION_CEF_CHROME_STYLE") == L"1" ? CEF_RUNTIME_STYLE_CHROME
-                                                      : CEF_RUNTIME_STYLE_ALLOY;
+        readEnvVar(L"ORION_CEF_CHROME_STYLE").empty() ? CEF_RUNTIME_STYLE_ALLOY
+                                                      : CEF_RUNTIME_STYLE_CHROME;
     return style;
 }
 
