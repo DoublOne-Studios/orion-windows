@@ -72,9 +72,14 @@ namespace Orion
         {
             if (IsSidebarLayout)
                 return;
-            double shared = TopTabsHost.ActualWidth + TopFavoritesScroller.ActualWidth;
+            // The line after them goes when no tile fits. Its room counts either
+            // way, or the two would take turns.
+            double line = TopFavoritesDivider.Width + TopFavoritesDivider.Margin.Left + TopFavoritesDivider.Margin.Right;
+            double shared = TopTabsHost.ActualWidth + TopFavoritesScroller.ActualWidth
+                - (TopFavoritesDivider.Visibility == Visibility.Visible ? 0 : line);
             double room = Math.Min(AppTitleBar.ActualWidth * 0.35, shared - TopTabsMinRoom);
             double tiles = Math.Floor((room + TopFavoritesPanel.Spacing) / (TopFavoriteWidth + TopFavoritesPanel.Spacing));
+            TopFavoritesDivider.Visibility = tiles < 1 ? Visibility.Collapsed : Visibility.Visible;
             TopFavoritesScroller.MaxWidth = tiles < 1
                 ? 0 : (tiles * (TopFavoriteWidth + TopFavoritesPanel.Spacing)) - TopFavoritesPanel.Spacing;
         }
