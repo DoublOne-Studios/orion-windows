@@ -133,10 +133,10 @@ namespace Orion
             }
         }
 
-        // Matches the visibility LoadExtensionsSettings sets.
+        // Matches the visibility LoadExtensionsSettings and LoadAdvancedSettings set.
         private static bool IsOtherEngineOnly(string name) => OrionBackend.IsBlinkEngine
-            ? name is "ExtensionCatalogCard" or "WebKitInstalledHeader" or "WebKitInstalledCard"
-            : name is "ChromeExtensionsCard";
+            ? name is "ExtensionCatalogCard" or "WebKitInstalledHeader" or "WebKitInstalledCard" or "AllowFirefoxExtensionsRow"
+            : name is "ChromeExtensionsCard" or "ChromeExtensionsPrivateNote";
 
         // Skips blanks and long prose (help paragraphs) that would flood results.
         private static bool IsSearchableLabel(string? text) =>

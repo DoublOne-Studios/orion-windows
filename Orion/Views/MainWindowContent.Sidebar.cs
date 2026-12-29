@@ -344,6 +344,10 @@ namespace Orion
         internal void RefreshExtensionToolbarItems()
         {
             ExtensionToolbarItems.Children.Clear();
+            // These come from the WebKit extension runtime; their popups can't
+            // load on Blink.
+            if (OrionBackend.IsBlinkEngine)
+                return;
             List<ExtensionToolbarItem> actions = OrionBackend.GetExtensionToolbarItems(ViewModel.ActiveProfileId);
             foreach (ExtensionToolbarItem action in actions)
             {

@@ -27,8 +27,10 @@ namespace Orion
                 ChromeExtensionsCheckBox.IsChecked = ChromeExtensions.IsEnabledInSettings(ProfileId);
                 // Both need this launch to run in Chrome style; until the
                 // restart the store can't install and the page doesn't exist.
-                ChromeExtensionsStoreRow.IsEnabled = ChromeExtensions.IsActive;
-                ChromeExtensionsManageRow.IsEnabled = ChromeExtensions.IsActive;
+                bool canManage = ChromeExtensions.CanManageIn(MainViewModel!);
+                ChromeExtensionsStoreRow.IsEnabled = canManage;
+                ChromeExtensionsManageRow.IsEnabled = canManage;
+                ChromeExtensionsPrivateNote.Visibility = MainViewModel!.IsPrivate ? Visibility.Visible : Visibility.Collapsed;
                 _isLoadingSettings = false;
                 return;
             }

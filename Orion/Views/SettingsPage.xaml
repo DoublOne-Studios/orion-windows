@@ -2058,8 +2058,9 @@
                                         Style="{StaticResource SwitchCheckBoxStyle}"
                                         Unchecked="AllowChromeExtensions_Changed" />
                                 </models:SettingsRow>
-                                <Border Style="{StaticResource SettingsDividerStyle}" />
+                                <Border x:Name="AllowFirefoxExtensionsDivider" Style="{StaticResource SettingsDividerStyle}" />
                                 <models:SettingsRow
+                                    x:Name="AllowFirefoxExtensionsRow"
                                     Description="Permit installing extensions from Firefox Add-ons"
                                     Glyph="&#xE596;"
                                     Header="Allow 3rd-party Firefox extensions">
@@ -2119,6 +2120,13 @@
                                 </models:SettingsRow>
                             </StackPanel>
                         </Border>
+
+                        <TextBlock
+                            x:Name="ChromeExtensionsPrivateNote"
+                            Foreground="{ThemeResource SettingsDescriptionBrush}"
+                            Text="To add or manage extensions, open Settings in a regular window. They can't be installed in a private one."
+                            TextWrapping="Wrap"
+                            Visibility="Collapsed" />
 
                         <Border x:Name="ExtensionCatalogCard" Style="{StaticResource SettingsCardStyle}">
                             <models:SettingsRow

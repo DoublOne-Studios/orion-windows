@@ -474,11 +474,21 @@ namespace Orion
             // Dynamic extension list inserted here on menu open
             int extDynamicStart = extensions.Items.Count;
             extensions.Items.Add(new MenuFlyoutSeparator());
-            extensions.Items.Add(Disabled(new MenuFlyoutItem { Text = "Install from Firefox Store" }));
-            extensions.Items.Add(Disabled(new MenuFlyoutItem { Text = "Install from Chrome Store" }));
-            extensions.Items.Add(Disabled(new MenuFlyoutItem { Text = "Install from Disk..." }));
-            if (!OrionBackend.IsBlinkEngine)
+            if (OrionBackend.IsBlinkEngine)
             {
+                // Chrome extensions only, and none of the WebKit runtime's.
+                extensions.Items.Add(new MenuFlyoutItem
+                {
+                    Text = "Install from Chrome Store",
+                    IsEnabled = ChromeExtensions.CanManageIn(ViewModel),
+                });
+                ((MenuFlyoutItem)extensions.Items[^1]).Click += (_, _) => _ = ViewModel.CreateNewTab(ChromeExtensions.WebStoreUrl);
+            }
+            else
+            {
+                extensions.Items.Add(Disabled(new MenuFlyoutItem { Text = "Install from Firefox Store" }));
+                extensions.Items.Add(Disabled(new MenuFlyoutItem { Text = "Install from Chrome Store" }));
+                extensions.Items.Add(Disabled(new MenuFlyoutItem { Text = "Install from Disk..." }));
                 extensions.Items.Add(new MenuFlyoutSeparator());
                 extensions.Items.Add(new MenuFlyoutItem { Text = "Popular Extensions" });
                 ((MenuFlyoutItem)extensions.Items[^1]).Click += PopularExtensions_Click;
@@ -489,6 +499,8 @@ namespace Orion
                 for (int i = 0; i < extDynamicCount; i++)
                     extensions.Items.RemoveAt(extDynamicStart);
                 extDynamicCount = 0;
+                if (OrionBackend.IsBlinkEngine)
+                    return;
 
                 List<ExtensionEntry> installed = OrionBackend.GetInstalledExtensions(ViewModel.ActiveProfileId);
                 foreach (ExtensionEntry ext in installed)

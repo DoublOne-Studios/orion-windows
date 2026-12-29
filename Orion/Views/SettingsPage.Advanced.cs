@@ -23,6 +23,11 @@ namespace Orion
                 "settings::advanced::allow_installation_of_3rd_party_firefox_extensions", "settings::advanced",
                 "allow_installation_of_3rd_party_firefox_extensions", false);
 
+            // Blink runs Chrome extensions only.
+            Visibility firefox = OrionBackend.IsBlinkEngine ? Visibility.Collapsed : Visibility.Visible;
+            AllowFirefoxExtensionsDivider.Visibility = firefox;
+            AllowFirefoxExtensionsRow.Visibility = firefox;
+
             _isLoadingSettings = false;
         }
 
