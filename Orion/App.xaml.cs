@@ -253,6 +253,9 @@ namespace Orion
             OrionBackend.SetPopupReadyCallback(OnPopupReady);
             OrionBackend.SetOpenURLCallback(OnOpenURL);
 
+            if (OrionBackend.IsNewProfile())
+                MainWindowContent.MarkSearchChoicePending(currentProfile.Id);
+
             // Startup behavior is an app-wide setting (common orion.db).
             var appOpensWith = (AppOpensWith)int.Parse(OrionBackend.GetAppSetting(
                 "settings::general::app_opens_with",
@@ -276,6 +279,8 @@ namespace Orion
             // Always ensure at least one window exists
             _window ??= new MainWindow(currentProfile);
             _window.Activate();
+            if (_window is MainWindow firstWindow)
+                _ = firstWindow.MainWindowContent.AskSearchEngineIfPendingAsync();
 
             // Reopen the other profiles that were open at the last Quit Orion
             // (recorded by the quit broadcast, consumed by Program.Main). Each

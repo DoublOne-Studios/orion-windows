@@ -560,6 +560,9 @@ namespace Orion
             public static extern long GetCurrentProfileId();
 
             [DllImport(OrionDll)]
+            public static extern int IsNewProfile();
+
+            [DllImport(OrionDll)]
             public static extern long ResolveStartupProfile(long requestedId);
 
             [DllImport(OrionDll)]
@@ -1484,6 +1487,9 @@ namespace Orion
 
         /// <summary>Registry id of the profile this process hosts (0 before InitOrionCore).</summary>
         public static long GetCurrentProfileId() => Dll.GetCurrentProfileId();
+
+        /// <summary>True on this profile's very first launch (after InitOrionCore).</summary>
+        public static bool IsNewProfile() => Dll.IsNewProfile() != 0;
 
         /// <summary>
         /// Resolves which profile this process should host (0 = default),
