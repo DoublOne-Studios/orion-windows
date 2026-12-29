@@ -113,6 +113,53 @@ namespace Orion
         }
 
         [Fact]
+        public void RemoveTab_WithChildren_PutsThemInItsPlace()
+        {
+            TabGroup group = MakeGroup(3);
+            BrowserTab[] roots = [.. group.Tabs];
+            var a = new BrowserTab { Id = 101 };
+            var b = new BrowserTab { Id = 102 };
+            group.AddChildTab(roots[1], a);
+            group.AddChildTab(roots[1], b);
+
+            group.RemoveTab(roots[1]);
+
+            Assert.Equal([roots[0], a, b, roots[2]], group.Tabs);
+        }
+
+        [Fact]
+        public void LiftPinnedTab_MovesItToTheRoot_AndItsChildrenUp()
+        {
+            TabGroup group = MakeGroup(2);
+            BrowserTab root = group.Tabs[0];
+            var nested = new BrowserTab { Id = 101 };
+            var deepest = new BrowserTab { Id = 102 };
+            group.AddChildTab(root, nested);
+            group.AddChildTab(nested, deepest);
+
+            group.LiftPinnedTab(nested);
+
+            Assert.Equal([nested, root, group.Tabs[2]], group.Tabs);
+            Assert.Empty(nested.Children);
+            Assert.Equal([deepest], root.Children);
+        }
+
+        [Fact]
+        public void NextSavedTabId_SkipsNestedPinnedAndUnsavedTabs()
+        {
+            var group = new TabGroup();
+            var tab = new BrowserTab { Id = 1 };
+            group.AddTab(tab);
+            group.AddChildTab(tab, new BrowserTab { Id = 2 });
+            group.AddTab(new BrowserTab { Id = 3, IsPinned = true });
+            group.AddTab(new BrowserTab());
+            Assert.Equal(0, group.NextSavedTabId(tab));
+
+            group.AddTab(new BrowserTab { Id = 4 });
+            Assert.Equal(4, group.NextSavedTabId(tab));
+        }
+
+        [Fact]
         public void RemoveActiveTab_SetsNewActiveTab()
         {
             TabGroup group = MakeGroup(3);

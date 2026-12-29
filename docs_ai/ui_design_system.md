@@ -70,6 +70,30 @@ This note covers where that lives and the rules for extending it.
   window region (`SetWindowRgn`); `IsContentCornerRadiusSuppressed` squares it
   for element (video) fullscreen.
 
+## Nested tabs ("flows")
+
+Users see the name "flows" (Settings, README); code says nested tabs. The
+setting key is still `settings::tabs::show_nested_vertical_tabs`.
+
+- **When a tab nests:** only in the sidebar layout with the setting on, and only
+  when a page opened it (`CreateNewTab(..., opener:)`). Ctrl+T, bookmarks,
+  favourites and history pass no opener. Pinned tabs and favourites' tabs never
+  have nested tabs.
+- **Rows:** `NestedTabRows.Build` turns the tree into a flat list of visible
+  rows with an indent (`IndentStep`, at most `MaxIndentLevel` levels) and a
+  count. `SyncSidebarTodayTabs` puts it in `VerticalTabStrip`, always with
+  `FlatVerticalTabTemplate`; the classic layouts keep the real tree.
+- **Lines:** drawn on the `NestedTabLines` canvas over the list, because
+  TreeViewItem clips its content and a line inside a row can't reach the next
+  one. All rows must have the same height: `DrawNestedTabLines` divides the
+  list's height by the number of rows. If the row template's height or padding
+  changes, check the lines.
+- **Saving:** a new row is created flat, then `MoveTab` sets its parent and
+  place. The core's create with a parent would put it first, not last. Folding
+  is saved by `SetTabCollapsed`. Deleting a tab moves its children up in its
+  place, both in `TabGroup.RemoveTab` and in the core, and the core's undo does
+  not put them back: `UndoCloseTab` does.
+
 ## Motion
 
 - Animations stay under ~250 ms, never block input, and are skipped when
