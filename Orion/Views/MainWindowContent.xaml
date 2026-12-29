@@ -745,6 +745,10 @@
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
             <Border x:Name="TopNavHost" VerticalAlignment="Center" />
             <Border x:Name="TopAddressHost" Grid.Column="1">
                 <Border
@@ -949,6 +953,34 @@
                 x:Name="TopActionsHost"
                 Grid.Column="3"
                 VerticalAlignment="Center" />
+
+            <!--  Bookmarks bar: a Settings option (MainWindowContent.BookmarksBar.cs)  -->
+            <Grid
+                Grid.Row="1"
+                Grid.ColumnSpan="4"
+                Margin="0,6,0,-2"
+                Visibility="{x:Bind ViewModel.BookmarksBarVisibility, Mode=OneWay}">
+                <ScrollViewer
+                    HorizontalScrollBarVisibility="Hidden"
+                    HorizontalScrollMode="Enabled"
+                    VerticalScrollBarVisibility="Disabled"
+                    VerticalScrollMode="Disabled"
+                    ZoomMode="Disabled">
+                    <StackPanel
+                        x:Name="BookmarksBarPanel"
+                        MinHeight="28"
+                        Orientation="Horizontal"
+                        Spacing="2" />
+                </ScrollViewer>
+                <TextBlock
+                    x:Name="BookmarksBarHint"
+                    Margin="8,0"
+                    VerticalAlignment="Center"
+                    FontSize="12"
+                    Foreground="{ThemeResource OrionTextTertiaryBrush}"
+                    Text="Bookmarks in the Bookmarks Bar folder show here."
+                    Visibility="Collapsed" />
+            </Grid>
         </Grid>
 
         <SplitView

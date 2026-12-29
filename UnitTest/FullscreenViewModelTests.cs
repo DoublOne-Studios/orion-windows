@@ -113,6 +113,19 @@ namespace Orion
         }
 
         [Fact]
+        public void BookmarksBar_IsOffUntilTurnedOn_AndSavesApartFromTheFavourites()
+        {
+            var vm = new MainWindowViewModel(TestProfile);
+            Assert.Equal(Visibility.Collapsed, vm.BookmarksBarVisibility);
+
+            vm.ShowBookmarksBar = true;
+
+            Assert.Equal(Visibility.Visible, vm.BookmarksBarVisibility);
+            Assert.Contains(_boolWrites, w => w.Key == "settings::appearance::show_bookmarks_bar" && w.Value);
+            Assert.DoesNotContain(_boolWrites, w => w.Key == "settings::appearance::show_top_tabs_favorites");
+        }
+
+        [Fact]
         public void IsChromeHiddenForFullscreen_RaisesVisibilityChangeNotifications()
         {
             var vm = new MainWindowViewModel(TestProfile);

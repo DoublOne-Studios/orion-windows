@@ -100,8 +100,10 @@ namespace Orion
 
             // Initialize profile-dependent settings
             long pid = ViewModel.ActiveProfileId;
-            ViewModel.ShowBookmarkBar = OrionBackend.GetBoolSetting(pid,
-                "settings::appearance::show_bookmarks_bar", "settings::appearance", "show_bookmarks_bar", true);
+            ViewModel.ShowTopFavorites = OrionBackend.GetBoolSetting(pid,
+                "settings::appearance::show_top_tabs_favorites", "settings::appearance", "show_top_tabs_favorites", true);
+            ViewModel.ShowBookmarksBar = OrionBackend.GetBoolSetting(pid,
+                "settings::appearance::show_bookmarks_bar", "settings::appearance", "show_bookmarks_bar", false);
             ViewModel.TabLayout = MainWindowViewModel.TabLayoutFromSetting(OrionBackend.GetIntSetting(pid,
                 "settings::tabs::tab_layout", "settings::tabs", "tab_layout", (int)TabLayout.vertical));
             MigrateToSidebarLayoutOnce(pid);
@@ -166,6 +168,7 @@ namespace Orion
         {
             InvalidateCommandPaletteLibrary();
             RefreshFavorites();
+            RefreshBookmarksBar();
             if (ViewModel.SelectedSidebarPage == SidebarPage.bookmarks)
                 InitializeBookmarks();
         }
@@ -206,7 +209,7 @@ namespace Orion
             }
         }
 
-        /// <summary>Bookmarks Bar folder contents in display order (favourites, Ctrl+1..9).</summary>
+        /// <summary>Bookmarks Bar folder contents in display order (favourites, bookmarks bar, Ctrl+1..9).</summary>
         private List<BookmarkTreeNode> GetBookmarkBarNodes()
         {
             var allEntries = new List<BookmarkEntry>(OrionBackend.GetBookmarkFolders(ViewModel.ActiveProfileId));

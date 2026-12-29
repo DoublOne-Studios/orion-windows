@@ -200,6 +200,7 @@ Most features work on both engines. These are the differences.
 **Bookmarks**
 - Bookmark tree with folders (create, rename, move, delete)
 - Bookmarks bar sites as favourites, in the sidebar or next to Top tabs (toggle)
+- Bookmarks bar under the Top tabs address bar (toggle, off by default)
 - Add bookmark and folder from the current page
 - Recently bookmarked menu
 

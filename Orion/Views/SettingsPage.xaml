@@ -857,6 +857,17 @@
                                     Glyph="&#xE46A;"
                                     Header="Show favourites next to Top tabs">
                                     <CheckBox
+                                        x:Name="ShowTopFavoritesCheckBox"
+                                        Checked="ShowTopFavorites_Changed"
+                                        Style="{StaticResource SwitchCheckBoxStyle}"
+                                        Unchecked="ShowTopFavorites_Changed" />
+                                </models:SettingsRow>
+                                <Border Style="{StaticResource SettingsDividerStyle}" />
+                                <models:SettingsRow
+                                    Description="A row for your bookmarks and folders under the address bar"
+                                    Glyph="&#xE0EC;"
+                                    Header="Show bookmarks bar with Top tabs">
+                                    <CheckBox
                                         x:Name="ShowBookmarksBarCheckBox"
                                         Checked="ShowBookmarksBar_Changed"
                                         Style="{StaticResource SwitchCheckBoxStyle}"

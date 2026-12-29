@@ -189,6 +189,7 @@ namespace Orion
                 }
             }
             RefreshFavorites();
+            RefreshBookmarksBar();
         }
 
         private void BookmarksAddFolder_Click(object sender, RoutedEventArgs e) => _ = ShowAddBookmarkFolderDialog();

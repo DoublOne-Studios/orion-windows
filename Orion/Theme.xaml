@@ -247,4 +247,16 @@
         </Setter>
     </Style>
 
+    <!--  A site or folder in the bookmarks bar: icon and title  -->
+    <Style
+        x:Key="OrionBookmarksBarButtonStyle"
+        BasedOn="{StaticResource OrionChromeIconButtonStyle}"
+        TargetType="Button">
+        <Setter Property="Width" Value="Auto" />
+        <Setter Property="Height" Value="28" />
+        <Setter Property="Padding" Value="8,0" />
+        <Setter Property="FontFamily" Value="{ThemeResource ContentControlThemeFontFamily}" />
+        <Setter Property="FontSize" Value="12.5" />
+    </Style>
+
 </ResourceDictionary>
