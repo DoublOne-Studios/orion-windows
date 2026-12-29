@@ -256,8 +256,26 @@ static cef::logging::ScopedEarlySupport::Config g_cef_log_config = {
 };
 static cef::logging::ScopedEarlySupport g_cef_early_logging(g_cef_log_config);
 
+// Undoes the COM setup .NET did on this thread before Main. Chromium's child
+// processes choose the threading model themselves: the one that hands a
+// finished download to Windows' security check needs the opposite of .NET's,
+// and crashed on it.
+static void leaveComApartment()
+{
+    for (int i = 0; i < 8; ++i) {
+        APTTYPE type;
+        APTTYPEQUALIFIER qualifier;
+        // Not initialized; "implicit" means that only other threads are.
+        if (FAILED(CoGetApartmentType(&type, &qualifier))
+            || qualifier == APTTYPEQUALIFIER_IMPLICIT_MTA)
+            return;
+        CoUninitialize();
+    }
+}
+
 int checkBrowserSubprocess()
 {
+    leaveComApartment();
     CefMainArgs main_args(GetModuleHandle(nullptr));
     if (!g_cef_app) g_cef_app = new OrionCefApp();
     int exit_code = CefExecuteProcess(main_args, g_cef_app, nullptr);
