@@ -191,6 +191,8 @@ namespace Orion
                 return;
 
             OrionBackend.SetupDownloadCallbacks();
+            if (ChromeExtensions.IsActive)
+                OrionBackend.SetChromeExtensionsChangedCallback(ExtensionsChanged.Notify);
             NotificationService.Initialize(DispatcherQueue.GetForCurrentThread(), currentProfile.Id);
             ErrorPageProvider.Initialize();
             ThemeService.Initialize(currentProfile.Id);

@@ -220,6 +220,9 @@ namespace OpenDisposition {
     constexpr int32_t NewWindow        = 2;
 }
 
+// Called when an extension was installed, removed, updated, enabled or disabled.
+typedef void (__cdecl *ChromeExtensionsChangedCallback)();
+
 // Called when a navigation should open outside the current view: a
 // modifier-clicked link (Ctrl/Shift/middle, both engines) or a featureless
 // window.open / target=_blank that CEF routes to a tab. C# opens a tab or

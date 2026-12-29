@@ -130,6 +130,9 @@ namespace Orion
         public static extern bool ScreenToClient(HWND hWnd, ref POINT lpPoint);
 
         [DllImport("User32.dll")]
+        public static extern bool ClientToScreen(HWND hWnd, ref POINT lpPoint);
+
+        [DllImport("User32.dll")]
         public static extern IntPtr SetFocus(HWND hWnd);
 
         [DllImport("User32.dll")]

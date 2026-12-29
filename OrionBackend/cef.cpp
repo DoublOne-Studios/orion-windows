@@ -30,7 +30,9 @@
 
 #include <algorithm>
 #include <cmath>
+#include <commctrl.h>
 #include <dwmapi.h>
+#include <filesystem>
 #include <memory>
 #include <set>
 #include <shlobj.h>
@@ -1613,8 +1615,10 @@ public:
         return true;
     }
 
-private:
+protected:
     std::shared_ptr<BrowserEntry> m_entry;
+
+private:
     std::unordered_map<uint32_t, int64_t> m_cefDownloadMap;
     std::set<uint32_t> m_webStorePackages;  // downloads left to Chromium's installer
 
@@ -1622,6 +1626,273 @@ private:
 };
 
 // ---------------------------------------------------------------------------
+// ---------------------------------------------------------------------------
+// Chrome extensions in Orion's toolbar. CEF has no API for them, so the list
+// comes from the profile preference Chromium keeps it in, and a popup page is
+// shown in a small window of our own. That window is an Alloy-style browser on
+// purpose: Chromium doesn't count those as windows, so when the popup asks for
+// "the current tab" it gets the page the user is on, not itself.
+// ---------------------------------------------------------------------------
+
+static CefRefPtr<CefBrowser> g_extension_popup;
+static std::string g_extension_popup_url;
+static ULONGLONG g_extension_popup_closed_at = 0;
+
+static void closeExtensionPopup()
+{
+    CefRefPtr<CefBrowser> popup = g_extension_popup;
+    if (!popup)
+        return;
+    g_extension_popup = nullptr;
+    g_extension_popup_closed_at = GetTickCount64();
+    HWND hwnd = popup->GetHost()->GetWindowHandle();
+    popup->GetHost()->CloseBrowser(true);
+    if (hwnd && IsWindow(hwnd))
+        DestroyWindow(hwnd);
+}
+
+class ExtensionPopupClient : public OrionCefClient
+{
+public:
+    ExtensionPopupClient(std::shared_ptr<BrowserEntry> entry, POINT anchor)
+        : OrionCefClient(std::move(entry)), m_anchor(anchor)
+    {}
+
+    void OnAfterCreated(CefRefPtr<CefBrowser> browser) override
+    {
+        OrionCefClient::OnAfterCreated(browser);
+        if (g_shutting_down) return;
+        g_extension_popup = browser;
+        HWND hwnd = browser->GetHost()->GetWindowHandle();
+        SetWindowSubclass(hwnd, &ExtensionPopupClient::windowProc, 0, 0);
+        DWM_WINDOW_CORNER_PREFERENCE corners = DWMWCP_ROUND;
+        DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, &corners, sizeof(corners));
+        // Chrome's own limits for an extension popup.
+        browser->GetHost()->SetAutoResizeEnabled(true, CefSize(25, 25), CefSize(800, 600));
+    }
+
+    bool OnAutoResize(CefRefPtr<CefBrowser> browser, const CefSize& size) override
+    {
+        HWND hwnd = browser->GetHost()->GetWindowHandle();
+        if (g_shutting_down || !hwnd) return true;
+
+        int dpi = static_cast<int>(GetDpiForWindow(hwnd));
+        int width = MulDiv(size.width, dpi, 96);
+        int height = MulDiv(size.height, dpi, 96);
+        // Right edge under the button's, kept on the button's monitor.
+        MONITORINFO monitor = { sizeof(monitor) };
+        GetMonitorInfoW(MonitorFromPoint(m_anchor, MONITOR_DEFAULTTONEAREST), &monitor);
+        const RECT& area = monitor.rcWork;
+        int x = (std::max)(area.left, (std::min)(m_anchor.x, area.right) - width);
+        int y = (std::max)(area.top, (std::min)(m_anchor.y, area.bottom - height));
+        SetWindowPos(hwnd, nullptr, x, y, width, height, SWP_NOZORDER | SWP_NOACTIVATE);
+        return true;
+    }
+
+    void OnLoadEnd(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, int status) override
+    {
+        OrionCefClient::OnLoadEnd(browser, frame, status);
+        if (g_shutting_down || !frame->IsMain() || m_shown) return;
+        m_shown = true;
+        // A layered window stays invisible until its opacity is set, so the
+        // empty window never flashes while the page loads.
+        HWND hwnd = browser->GetHost()->GetWindowHandle();
+        SetLayeredWindowAttributes(hwnd, 0, 255, LWA_ALPHA);
+        SetForegroundWindow(hwnd);
+        browser->GetHost()->SetFocus(true);
+    }
+
+    // Links and new windows go to tabs in the main window.
+    bool OnBeforePopup(CefRefPtr<CefBrowser> /*browser*/,
+                       CefRefPtr<CefFrame> /*frame*/,
+                       int /*popup_id*/,
+                       const CefString& target_url,
+                       const CefString& /*target_frame_name*/,
+                       CefLifeSpanHandler::WindowOpenDisposition target_disposition,
+                       bool /*user_gesture*/,
+                       const CefPopupFeatures& /*popupFeatures*/,
+                       CefWindowInfo& /*windowInfo*/,
+                       CefRefPtr<CefClient>& /*client*/,
+                       CefBrowserSettings& /*settings*/,
+                       CefRefPtr<CefDictionaryValue>& /*extra_info*/,
+                       bool* /*no_javascript_access*/) override
+    {
+        if (g_shutting_down) return true;
+        if (auto cb = getOpenURLCallback()) {
+            int32_t disposition = OpenDisposition::NewForegroundTab;
+            toOpenDisposition(target_disposition, disposition);
+            cb(m_entry->mainWindowHwnd, target_url.ToWString().c_str(), disposition, 0);
+        }
+        return true;
+    }
+
+    bool OnKeyEvent(CefRefPtr<CefBrowser> /*browser*/,
+                    const CefKeyEvent& event,
+                    CefEventHandle /*os_event*/) override
+    {
+        if (event.type != KEYEVENT_RAWKEYDOWN || event.windows_key_code != VK_ESCAPE)
+            return false;
+        CefPostTask(TID_UI, base::BindOnce(&closeExtensionPopup));
+        return true;
+    }
+
+    // The page closed itself: let CEF destroy the window.
+    bool DoClose(CefRefPtr<CefBrowser> /*browser*/) override { return false; }
+
+    void OnBeforeClose(CefRefPtr<CefBrowser> browser) override
+    {
+        if (g_extension_popup && g_extension_popup->IsSame(browser)) {
+            g_extension_popup = nullptr;
+            g_extension_popup_closed_at = GetTickCount64();
+        }
+        OrionCefClient::OnBeforeClose(browser);
+    }
+
+private:
+    static LRESULT CALLBACK windowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam,
+                                       UINT_PTR id, DWORD_PTR /*data*/)
+    {
+        if (msg == WM_ACTIVATE && LOWORD(wParam) == WA_INACTIVE) {
+            // Stay open for a dialog the popup itself opened.
+            HWND next = reinterpret_cast<HWND>(lParam);
+            while (next && next != hwnd)
+                next = GetWindow(next, GW_OWNER);
+            if (!next) {
+                CefPostTask(TID_UI, base::BindOnce([](HWND h) {
+                    if (g_extension_popup && g_extension_popup->GetHost()->GetWindowHandle() == h)
+                        closeExtensionPopup();
+                }, hwnd));
+            }
+        } else if (msg == WM_NCDESTROY) {
+            RemoveWindowSubclass(hwnd, &ExtensionPopupClient::windowProc, id);
+        }
+        return DefSubclassProc(hwnd, msg, wParam, lParam);
+    }
+
+    const POINT m_anchor;
+    bool m_shown = false;
+};
+
+void showExtensionPopup(HWND mainWindowHwnd, const char* url, int32_t right, int32_t bottom)
+{
+    if (!g_cef_initialized || g_shutting_down || !url || browserRuntimeStyle() != CEF_RUNTIME_STYLE_CHROME)
+        return;
+    // Pressing the button of an open popup took its focus and closed it: the
+    // click that follows must not open it again.
+    if (g_extension_popup_url == url && GetTickCount64() - g_extension_popup_closed_at < 400)
+        return;
+    closeExtensionPopup();
+    g_extension_popup_url = url;
+
+    auto entry = std::make_shared<BrowserEntry>();
+    entry->mainWindowHwnd = mainWindowHwnd;
+    entry->profileId = g_cef_profile_id;
+
+    CefWindowInfo windowInfo;
+    windowInfo.SetAsPopup(mainWindowHwnd, CefString());
+    windowInfo.style = WS_POPUP | WS_CLIPCHILDREN | WS_CLIPSIBLINGS | WS_VISIBLE;
+    windowInfo.ex_style = WS_EX_TOOLWINDOW | WS_EX_LAYERED;
+    windowInfo.bounds = CefRect(right - 320, bottom, 320, 200);
+    windowInfo.runtime_style = CEF_RUNTIME_STYLE_ALLOY;
+    if (!CefBrowserHost::CreateBrowser(windowInfo, new ExtensionPopupClient(entry, POINT{ right, bottom }),
+            url, CefBrowserSettings(), nullptr, nullptr))
+        orion::log_error("CEF: could not open the extension popup");
+}
+
+static constexpr const char* kExtensionsPreference = "extensions.settings";
+static ChromeExtensionsChangedCallback g_chromeExtensionsChanged = nullptr;
+static CefRefPtr<CefRegistration> g_extensions_observer;
+
+std::string getChromeExtensions()
+{
+    if (!g_cef_initialized || browserRuntimeStyle() != CEF_RUNTIME_STYLE_CHROME)
+        return "[]";
+    CefRefPtr<CefValue> preference =
+        CefRequestContext::GetGlobalContext()->GetPreference(kExtensionsPreference);
+    if (!preference || preference->GetType() != VTYPE_DICTIONARY)
+        return "[]";
+
+    // Paths are relative to the profile's extension folder; an unpacked
+    // extension has an absolute one.
+    const std::filesystem::path root =
+        getProfileDataPath(g_cef_profile_id, EngineId::Blink) / "Default" / "Extensions";
+    CefRefPtr<CefListValue> result = CefListValue::Create();
+    CefRefPtr<CefDictionaryValue> extensions = preference->GetDictionary();
+    CefDictionaryValue::KeyList ids;
+    extensions->GetKeys(ids);
+    for (const CefString& id : ids) {
+        if (extensions->GetType(id) != VTYPE_DICTIONARY)
+            continue;
+        CefRefPtr<CefDictionaryValue> extension = extensions->GetDictionary(id);
+        // extensions::mojom::ManifestLocation: the ones built into Chromium.
+        constexpr int kComponent = 5, kExternalComponent = 10;
+        int location = extension->GetInt("location");
+        if (location <= 0 || location == kComponent || location == kExternalComponent
+            || extension->GetType("path") != VTYPE_STRING)
+            continue;
+
+        CefRefPtr<CefListValue> disableReasons = extension->GetType("disable_reasons") == VTYPE_LIST
+            ? extension->GetList("disable_reasons") : nullptr;
+        CefRefPtr<CefDictionaryValue> item = CefDictionaryValue::Create();
+        item->SetString("id", id);
+        // Appending an absolute path replaces the root.
+        item->SetString("path", (root / extension->GetString("path").ToWString()).wstring());
+        item->SetBool("enabled", !disableReasons || disableReasons->GetSize() == 0);
+        result->SetDictionary(result->GetSize(), item);
+    }
+    CefRefPtr<CefValue> value = CefValue::Create();
+    value->SetList(result);
+    return CefWriteJSON(value, JSON_WRITER_DEFAULT).ToString();
+}
+
+void setChromeExtensionsChangedCallback(ChromeExtensionsChangedCallback cb)
+{
+    g_chromeExtensionsChanged = cb;
+}
+
+// Chromium writes this preference often (update pings, permissions), and
+// several times during an install: report only a different list, once settled.
+class ExtensionsObserver : public CefPreferenceObserver
+{
+public:
+    void OnPreferenceChanged(const CefString& /*name*/) override { scheduleCheck(); }
+
+    void scheduleCheck()
+    {
+        if (m_checkPending) return;
+        m_checkPending = true;
+        CefPostDelayedTask(TID_UI, base::BindOnce(
+            [](CefRefPtr<ExtensionsObserver> self) { self->check(); }, CefRefPtr<ExtensionsObserver>(this)), 500);
+    }
+
+private:
+    void check()
+    {
+        m_checkPending = false;
+        if (g_shutting_down) return;
+        std::string extensions = getChromeExtensions();
+        if (extensions == m_last) return;
+        m_last = std::move(extensions);
+        if (g_chromeExtensionsChanged)
+            g_chromeExtensionsChanged();
+    }
+
+    std::string m_last = "[]";
+    bool m_checkPending = false;
+
+    IMPLEMENT_REFCOUNTING(ExtensionsObserver);
+};
+
+static void observeChromeExtensions()
+{
+    if (browserRuntimeStyle() != CEF_RUNTIME_STYLE_CHROME)
+        return;
+    CefRefPtr<ExtensionsObserver> observer = new ExtensionsObserver();
+    g_extensions_observer =
+        CefRequestContext::GetGlobalContext()->AddPreferenceObserver(kExtensionsPreference, observer);
+    observer->scheduleCheck();
+}
+
 // DevTools frontend browser client. CEF forces can_dock off for its
 // browsers, so the frontend runs undocked-style — no dock or close controls
 // of its own — inside a child HWND that C# hosts in its DevTools pane beside
@@ -1756,6 +2027,7 @@ static void ensureCefInitialized(int64_t profileId)
     // Kick-start the message pump — process any work queued during initialization.
     if (g_cef_initialized) {
         applyEnginePreferences();
+        observeChromeExtensions();
         CefDoMessageLoopWork();
     }
 }
@@ -1973,6 +2245,8 @@ void cleanBrowserEngine()
         }
     }
 
+    g_extensions_observer = nullptr;
+    closeExtensionPopup();
     // Closing one removes it from the list.
     for (const auto& browser : std::vector(g_engine_browsers))
         browser->GetHost()->CloseBrowser(true);

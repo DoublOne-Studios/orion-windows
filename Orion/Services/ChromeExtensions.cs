@@ -1,4 +1,7 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.Json;
 
 namespace Orion
 {
@@ -43,6 +46,25 @@ namespace Orion
 
         public static bool IsEnabledInSettings(long profileId) =>
             OrionBackend.GetBoolSetting(profileId, SettingKey, SettingRealm, SettingKeyName, false);
+
+        /// <summary>Chromium's page about one extension.</summary>
+        internal static string DetailsUrl(string id) => $"{ManageUrl}/?id={id}";
+
+        /// <summary>
+        /// The enabled extensions, by name. Empty until the first page starts
+        /// the engine; <see cref="ExtensionsChanged"/> reports it then.
+        /// </summary>
+        internal static List<ExtensionToolbarItem> GetEnabled()
+        {
+            if (!IsActive)
+                return [];
+            using JsonDocument installed = JsonDocument.Parse(OrionBackend.GetChromeExtensions());
+            return [.. installed.RootElement.EnumerateArray()
+                .Where(e => e.GetProperty("enabled").GetBoolean())
+                .Select(e => ChromeExtensionManifest.Read(e.GetProperty("id").GetString() ?? "", e.GetProperty("path").GetString() ?? ""))
+                .OfType<ExtensionToolbarItem>()
+                .OrderBy(e => e.Title, StringComparer.CurrentCultureIgnoreCase)];
+        }
 
         /// <summary>
         /// Call right before LoadBrowserEngine. <paramref name="engine"/> is

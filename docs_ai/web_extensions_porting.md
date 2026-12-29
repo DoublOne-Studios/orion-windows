@@ -30,9 +30,31 @@ and popup browser Chrome-style. A change applies on the next launch.
   itself Safari. A UA the user picked still applies.
 - **UI.** Settings > Extensions shows the Chrome extensions card under Blink and
   hides the WebKit catalog and installed list; `IsOtherEngineOnly` in
-  `SettingsPage.Find.cs` keeps "Find a setting" in step. Tools > Extensions
-  opens the store. The core runtime's toolbar buttons and menu entries are
-  WebKit-only.
+  `SettingsPage.Find.cs` keeps "Find a setting" in step. The core runtime's
+  toolbar buttons and menu entries are WebKit-only.
+- **Toolbar buttons and popups** (`MainWindowContent.ChromeExtensions.cs`). CEF
+  has no API for extension actions, so the list comes from the live profile
+  preference `extensions.settings` (`getChromeExtensions` in `cef.cpp`, with a
+  preference observer for changes), and name, icon and popup page from the
+  extension's manifest on disk (`Utilities/ChromeExtensionManifest.cs`). The
+  popup page opens in a small window of its own (`ExtensionPopupClient`). It is
+  Alloy-style on purpose: Chromium doesn't count such a browser as a window, so
+  the popup's query for the current tab is meant to find the user's page.
+- **Windows Chromium opens by itself.** Orion's tabs are popup-type browsers to
+  Chromium, so `chrome.tabs.create` from a background page and the confirmation
+  after a Web Store install each create a normal Chromium window.
+  `EngineWindowClient` (from `CefBrowserProcessHandler::GetDefaultClient`) keeps
+  it cloaked, opens its page in an Orion tab and closes it 5 seconds later. Not
+  at once, because the install confirmation holds a raw pointer to the window.
+  `chrome.windows.create` popups stay windows.
+- **Web Store packages** are left to Chromium's own download handling
+  (`isWebStorePackage`): no location prompt, no entry in Orion's downloads.
+- **Other programs' extensions** (Acrobat, Google Drive: Windows registry,
+  `HKCU\Software\Google\Chrome\Extensions`) are blocked with the profile
+  preference `extensions.block_external_extensions`. Chromium reads it while it
+  loads the profile, so it takes effect on the second launch.
+- **Off means off:** with the setting off the engine starts with
+  `--disable-extensions`, so installed ones don't run in the background.
 - **Private windows** can't open the store or chrome://extensions from Orion's
   UI: Chromium refuses installs there and moves chrome://extensions to a regular
   window. Extensions stay off in private windows unless the user allows them.
@@ -41,16 +63,11 @@ and popup browser Chrome-style. A change applies on the next launch.
 
 Still missing:
 
-- Toolbar icons and action popups (CEF has no API for them with native-parent
-  browsers).
-- Pages an extension opens itself (`chrome.tabs.create`, options pages), and the
-  confirmation after a Web Store install, need a normal Chromium browser window.
-  Orion's tabs are popup-type ones, so Chromium opens a window of its own.
-  `CefBrowserProcessHandler::GetDefaultClient` is the hook for taking those over.
-- Blocking Chrome's Windows-registry external extensions
-  (`HKCU\Software\Google\Chrome\Extensions`), which Chromium lists, disabled.
-  Chromium skips them when the profile pref `extensions.block_external_extensions`
-  is true at startup.
+- Badges, and icons or popups an extension sets at run time.
+- A real "clicked the button" event: `activeTab` access is not granted, and
+  `action.onClicked` never fires for extensions without a popup.
+- The tab id `chrome.tabs.create` returns belongs to the hidden window's tab, so
+  an extension can't follow the page after Orion takes it over.
 
 ## 1. Architecture in One Page
 

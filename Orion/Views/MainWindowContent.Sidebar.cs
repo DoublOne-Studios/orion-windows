@@ -339,15 +339,14 @@ namespace Orion
             }
         }
 
-        private void ExtensionsButton_Click(object sender, RoutedEventArgs e) => OpenSettingsTab("Extensions");
-
         internal void RefreshExtensionToolbarItems()
         {
             ExtensionToolbarItems.Children.Clear();
-            // These come from the WebKit extension runtime; their popups can't
-            // load on Blink.
             if (OrionBackend.IsBlinkEngine)
+            {
+                RefreshChromeExtensionButtons();
                 return;
+            }
             List<ExtensionToolbarItem> actions = OrionBackend.GetExtensionToolbarItems(ViewModel.ActiveProfileId);
             foreach (ExtensionToolbarItem action in actions)
             {
