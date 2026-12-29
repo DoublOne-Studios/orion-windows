@@ -210,10 +210,12 @@ namespace Orion
             }
         }
 
-        private void ClearAll_Click(object sender, RoutedEventArgs e)
+        private async void ClearAll_Click(object sender, RoutedEventArgs e)
         {
-            _allEntries.Clear();
-            RebuildTree();
+            if (!await MainWindowContent.ConfirmAndClearHistoryAsync(this, ProfileId))
+                return;
+            InitializeHistoryData();
+            RebuildTree(SearchBox.Text);
         }
 
         // --- Bookmarks ---
