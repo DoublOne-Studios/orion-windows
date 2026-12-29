@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        ref: [feat/mark-done, fix/start-maximized]
+        ref: [fix/start-maximized]
     runs-on: windows-2025-vs2026
     timeout-minutes: 240
     env:
