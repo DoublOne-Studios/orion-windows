@@ -492,7 +492,19 @@ namespace Orion
                 _ = ViewModel.CreateNewTab("orion://settings");
 
             if (category != null)
+            {
                 SettingsPageContent.SelectCategory(category);
+            }
+            else
+            {
+                // Once the tab shows; also when it already did, so that typing
+                // after Ctrl+, never lands in one of the page's own fields.
+                _ = DispatcherQueue.TryEnqueue(() =>
+                {
+                    if (ViewModel.ActiveTab?.Url == "orion://settings")
+                        SettingsPageContent.StartFind();
+                });
+            }
         }
 
         /// <summary>

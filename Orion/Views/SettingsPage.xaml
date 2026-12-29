@@ -1018,26 +1018,24 @@
                                         </Grid.RowDefinitions>
                                         <StackPanel Orientation="Horizontal" Spacing="5">
                                             <Border
-                                                Width="36"
+                                                Width="28"
                                                 Height="7"
                                                 Background="{ThemeResource SettingsThumbBarStrongBrush}"
                                                 CornerRadius="2.5" />
                                             <Border
-                                                Width="32"
+                                                Width="24"
                                                 Height="7"
                                                 Background="{ThemeResource SettingsThumbBarBrush}"
                                                 CornerRadius="2.5" />
                                             <Border
-                                                Width="32"
+                                                Width="24"
                                                 Height="7"
                                                 Background="{ThemeResource SettingsThumbBarBrush}"
                                                 CornerRadius="2.5" />
                                         </StackPanel>
                                         <Border
                                             Grid.Row="1"
-                                            Width="128"
                                             Height="6"
-                                            HorizontalAlignment="Left"
                                             Background="{ThemeResource SettingsThumbBarBrush}"
                                             CornerRadius="2.5" />
                                         <Border

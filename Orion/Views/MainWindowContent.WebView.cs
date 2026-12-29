@@ -95,9 +95,17 @@ namespace Orion
                         OrionBackend.UpdateTabName(tab.Id, title);
                 }
             };
+            bool hasLeftBlank = false;
             webView.ActiveURLChanged += url =>
             {
                 if (tab.IsCrashed) return;
+                // A new view starts on about:blank, and may say so only after
+                // it was told to load the tab's page. A page that then fails to
+                // load never reports its own address, so the tab would lose it.
+                if (url != "about:blank")
+                    hasLeftBlank = true;
+                else if (!hasLeftBlank && !string.IsNullOrEmpty(tab.Url))
+                    return;
                 // A tab showing an internal page (orion://) parks its native
                 // view on about:blank; that load must not replace the tab's
                 // URL, or the tab would reopen on a blank page.

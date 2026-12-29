@@ -68,7 +68,29 @@ namespace Orion
             }
         }
 
-        public PopupDialog() => InitializeComponent();
+        /// <summary>
+        /// Moves the keyboard focus to the close button, so that Escape closes
+        /// the dialog. For dialogs the user asked for: others can open while
+        /// they are typing in a page.
+        /// </summary>
+        public bool TakesFocus { get; init; }
+
+        public PopupDialog()
+        {
+            InitializeComponent();
+            OverlayGrid.KeyDown += (_, e) =>
+            {
+                if (!TakesFocus || e.Key != Windows.System.VirtualKey.Escape)
+                    return;
+                e.Handled = true;
+                CloseWithResult(PopupDialogResult.Close);
+            };
+            CloseButton.Loaded += (_, _) =>
+            {
+                if (TakesFocus)
+                    _ = CloseButton.Focus(FocusState.Programmatic);
+            };
+        }
 
         /// <summary>
         /// Shows the dialog as a modal popup over the specified parent element.
