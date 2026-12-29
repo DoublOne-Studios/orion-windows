@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        ref: [feat/shortcut-editor]
+        ref: [fix/profile-provisioning]
     runs-on: windows-2025-vs2026
     timeout-minutes: 240
     env:
