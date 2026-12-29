@@ -1058,6 +1058,26 @@ extern "C" __declspec(dllexport) void StopFindInPage(HWND hwnd, int32_t clearSel
         engine->stopFindInPage(hwnd, clearSelection != 0);
 }
 
+// Page zoom as a percentage (100 = actual size).
+extern "C" __declspec(dllexport) void SetPageZoom(HWND hwnd, int32_t percent)
+{
+    if (BrowserEngine* engine = orionLoadedEngine())
+        engine->setPageZoom(hwnd, percent);
+}
+
+extern "C" __declspec(dllexport) int32_t GetPageZoom(HWND hwnd)
+{
+    BrowserEngine* engine = orionLoadedEngine();
+    return engine ? engine->getPageZoom(hwnd) : 100;
+}
+
+// Opens the print dialog for the view's page.
+extern "C" __declspec(dllexport) void PrintPage(HWND hwnd)
+{
+    if (BrowserEngine* engine = orionLoadedEngine())
+        engine->printPage(hwnd);
+}
+
 // Requests an async snapshot of the view's visible viewport (JPEG, at most
 // maxPixelWidth wide; 0 = native size). The result arrives via the view's
 // snapshotTaken callback; nullptr/0 on failure. Only reliable while the

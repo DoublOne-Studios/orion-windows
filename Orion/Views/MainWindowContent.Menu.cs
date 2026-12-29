@@ -146,7 +146,8 @@ namespace Orion
             file.Items.Add(exportSub);
             file.Items.Add(new MenuFlyoutSeparator());
             file.Items.Add(Disabled(new MenuFlyoutItem { Text = "Page Setup...", KeyboardAcceleratorTextOverride = "Ctrl+Shift+P" }));
-            file.Items.Add(Disabled(new MenuFlyoutItem { Text = "Print...", KeyboardAcceleratorTextOverride = "Ctrl+P" }));
+            file.Items.Add(new MenuFlyoutItem { Text = "Print...", KeyboardAcceleratorTextOverride = ShortcutText("Print") });
+            ((MenuFlyoutItem)file.Items[^1]).Click += (s, e) => PrintActivePage();
             menu.Items.Add(file);
 
             // --- Edit ---
@@ -283,9 +284,12 @@ namespace Orion
             view.Items.Add(new MenuFlyoutSeparator());
             view.Items.Add(Disabled(new MenuFlyoutItem { Text = "Show Picture in Picture Video", KeyboardAcceleratorTextOverride = "Shift+Super+P" }));
             view.Items.Add(new MenuFlyoutSeparator());
-            view.Items.Add(Disabled(new MenuFlyoutItem { Text = "Actual Size", KeyboardAcceleratorTextOverride = "Ctrl+0" }));
-            view.Items.Add(Disabled(new MenuFlyoutItem { Text = "Zoom In", KeyboardAcceleratorTextOverride = "Ctrl++" }));
-            view.Items.Add(Disabled(new MenuFlyoutItem { Text = "Zoom Out", KeyboardAcceleratorTextOverride = "Ctrl+-" }));
+            view.Items.Add(new MenuFlyoutItem { Text = "Actual Size", KeyboardAcceleratorTextOverride = ShortcutText("ActualSize") });
+            ((MenuFlyoutItem)view.Items[^1]).Click += (s, e) => ResetPageZoom();
+            view.Items.Add(new MenuFlyoutItem { Text = "Zoom In", KeyboardAcceleratorTextOverride = ShortcutText("ZoomIn") });
+            ((MenuFlyoutItem)view.Items[^1]).Click += (s, e) => StepPageZoom(zoomIn: true);
+            view.Items.Add(new MenuFlyoutItem { Text = "Zoom Out", KeyboardAcceleratorTextOverride = ShortcutText("ZoomOut") });
+            ((MenuFlyoutItem)view.Items[^1]).Click += (s, e) => StepPageZoom(zoomIn: false);
             view.Items.Add(new MenuFlyoutSeparator());
             var fullScreenItem = new MenuFlyoutItem { Text = "Enter Full Screen", KeyboardAcceleratorTextOverride = ShortcutText("ToggleFullscreen") };
             fullScreenItem.Click += (s, e) => ToggleFullscreen();

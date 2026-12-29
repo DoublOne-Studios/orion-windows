@@ -54,6 +54,9 @@ public:
         ::findInPage(hwnd, text, forward, findNext);
     }
     void stopFindInPage(HWND hwnd, bool clearSelection) override { ::stopFindInPage(hwnd, clearSelection); }
+    void setPageZoom(HWND hwnd, int32_t percent) override { ::setPageZoom(hwnd, percent); }
+    int32_t getPageZoom(HWND hwnd) override { return ::getPageZoom(hwnd); }
+    void printPage(HWND hwnd) override { ::printPage(hwnd); }
     void requestTabSnapshot(HWND hwnd, int32_t maxPixelWidth) override { ::requestTabSnapshot(hwnd, maxPixelWidth); }
     void setUseDarkAppearance(bool useDarkAppearance) override { ::setUseDarkAppearance(useDarkAppearance); }
     void respondToMediaAccessPermission(int64_t requestId, bool allow) override

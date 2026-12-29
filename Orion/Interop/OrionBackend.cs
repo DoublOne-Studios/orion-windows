@@ -1052,6 +1052,17 @@ namespace Orion
         public static extern void StopFindInPage(Win32.HWND hwnd,
             [MarshalAs(UnmanagedType.Bool)] bool clearSelection);
 
+        // Page zoom as a percentage (100 = actual size).
+        [DllImport(OrionDll)]
+        public static extern void SetPageZoom(Win32.HWND hwnd, int percent);
+
+        [DllImport(OrionDll)]
+        public static extern int GetPageZoom(Win32.HWND hwnd);
+
+        // Opens the print dialog for the view's page.
+        [DllImport(OrionDll)]
+        public static extern void PrintPage(Win32.HWND hwnd);
+
         // Requests an async snapshot of the view's visible viewport (JPEG,
         // at most maxPixelWidth wide; 0 = native size). The result arrives
         // via BrowserCallbacks.SnapshotTaken. Only reliable while the view

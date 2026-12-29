@@ -261,12 +261,50 @@ namespace Orion
 
         private void PageZoom_Click(object sender, RoutedEventArgs e)
         {
-            if (sender is RadioMenuFlyoutItem item && item.Tag is string zoomLevel)
+            if (sender is RadioMenuFlyoutItem item && item.Tag is string zoomLevel
+                && int.TryParse(zoomLevel, out int percent) && ActivePageView is NativeWebView view)
             {
-                _ = int.Parse(zoomLevel);
-                // TODO: Apply zoom level to current page
+                view.PageZoom = percent;
             }
         }
+
+        // Ticks the Page Zoom entry matching the page; none when the zoom
+        // came from Ctrl+/- and sits between the listed levels.
+        private void WebsiteSettingsFlyout_Opening(object sender, object e)
+        {
+            int current = ActivePageView?.PageZoom ?? 100;
+            PageZoomMenu.IsEnabled = ActivePageView != null;
+            foreach (MenuFlyoutItemBase entry in PageZoomMenu.Items)
+            {
+                if (entry is RadioMenuFlyoutItem radio)
+                    radio.IsChecked = radio.Tag is string tag && tag == current.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            }
+        }
+
+        // Chromium's zoom levels, for Ctrl+/- stepping.
+        private static readonly int[] s_zoomSteps = [25, 33, 50, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200, 250, 300, 400, 500];
+
+        /// <summary>The active tab's web view; null on internal pages (Settings, Start Page).</summary>
+        private NativeWebView? ActivePageView => ViewModel.ActiveTabViewModel?.NativeWebView;
+
+        private void StepPageZoom(bool zoomIn)
+        {
+            if (ActivePageView is not NativeWebView view)
+                return;
+            int current = view.PageZoom;
+            int next = zoomIn
+                ? s_zoomSteps.FirstOrDefault(step => step > current, s_zoomSteps[^1])
+                : s_zoomSteps.LastOrDefault(step => step < current, s_zoomSteps[0]);
+            view.PageZoom = next;
+        }
+
+        private void ResetPageZoom()
+        {
+            if (ActivePageView is NativeWebView view)
+                view.PageZoom = 100;
+        }
+
+        private void PrintActivePage() => ActivePageView?.Print();
 
         private void AddressBarTextBox_KeyDown(object sender, KeyRoutedEventArgs e)
         {
