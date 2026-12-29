@@ -679,4 +679,20 @@ void CommonDb::remove_preseed_row(
     sqlite3_close(db);
 }
 
+bool CommonDb::has_profile_row(
+    const std::filesystem::path& profile_db, int64_t id)
+{
+    sqlite3* db = openSqlite(profile_db);
+    if (!db)
+        return true;
+    bool found = true;
+    {
+        Stmt stmt(db, "SELECT COUNT(*) FROM profiles WHERE id = ?1");
+        if (stmt.valid() && (stmt.bind(1, id), stmt.step_row()))
+            found = stmt.column_int64(0) > 0;
+    }
+    sqlite3_close(db);
+    return found;
+}
+
 } // namespace orion

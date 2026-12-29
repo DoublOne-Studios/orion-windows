@@ -90,6 +90,11 @@ public:
     // Removes the throwaway row (id = target_id-1, is_test = 1) if present.
     static void remove_preseed_row(const std::filesystem::path& profile_db,
         int64_t target_id);
+    // Whether the profile DB holds the real (non-throwaway) row for `id`.
+    // True when the DB can't be read, so callers never re-provision a DB
+    // they couldn't inspect.
+    static bool has_profile_row(const std::filesystem::path& profile_db,
+        int64_t id);
 
     // Registry ids never collide with core's internal profile (id 1 in every
     // per-profile DB); the first real profile id is 2.

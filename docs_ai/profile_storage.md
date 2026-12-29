@@ -140,6 +140,13 @@ so core's own `create_profile` allocates exactly the registry id N together
 with all its default rows (bookmark folders, shared-pinned-tabs window,
 default settings, toolbar items); the throwaway row is then removed.
 
+Provisioning also runs when `profile.db` exists but has no row for the
+profile (`CommonDb::has_profile_row`). A first launch that dies between the
+migration and `create_profile` leaves exactly that file, and the next launch
+would otherwise skip provisioning for good. In that state every window insert
+fails its `profile_id` foreign key, so `CreateOrionWindowEntry` returns 0 and
+every space gets id 0, and tabs, history and settings are not saved either.
+
 ## Caveats / follow-ups
 
 - Profiles deleted before the deleted-row design have no registry row, so

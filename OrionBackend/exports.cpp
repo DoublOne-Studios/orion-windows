@@ -293,7 +293,18 @@ extern "C" __declspec(dllexport) const char* InitOrionCore(int64_t profile_id)
     // registry id: pre-seed sqlite's rowid assignment (max+1) so core's
     // create_profile allocates exactly profile->id along with all its default
     // rows (bookmark folders, shared-pinned-tabs window, settings, toolbar).
-    if (fresh_profile_db) {
+    //
+    // Also when the file exists but has no row for this profile: a first
+    // launch that died between migrating and create_profile leaves exactly
+    // that, and without the row every window, tab, history and settings
+    // write for this profile fails its foreign key.
+    bool provision = fresh_profile_db;
+    if (!provision && !orion::CommonDb::has_profile_row(db_path, profile->id)) {
+        orion::log_warning("InitOrionCore: profile %lld has no row in its database; provisioning it",
+            (long long)profile->id);
+        provision = true;
+    }
+    if (provision) {
         if (!orion::CommonDb::preseed_profile_rowid(db_path, profile->id))
             return ReturnString("Error: cannot provision the profile database");
         orion::CreateProfileQuery q;
