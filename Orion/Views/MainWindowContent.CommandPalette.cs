@@ -110,7 +110,7 @@ namespace Orion
                 ViewModel.ActiveTab, initialText ?? "", opensInNewTab: !replaceCurrentTab,
                 history: cachedHistory, bookmarks: cachedBookmarks);
 
-            _commandPalette.Accent = CommandPaletteAccent();
+            _commandPalette.Accent = SpaceAccent();
             _commandPalette.Open(XamlRoot, initialText ?? "");
 
             if (fresh)
@@ -149,7 +149,7 @@ namespace Orion
         }
 
         /// <summary>The active space colour, falling back to the profile colour or default violet.</summary>
-        private Windows.UI.Color CommandPaletteAccent()
+        private Windows.UI.Color SpaceAccent()
         {
             if (ViewModel.IsPrivate)
                 return Windows.UI.Color.FromArgb(255, 0x8B, 0x7C, 0xFF);
@@ -223,6 +223,9 @@ namespace Orion
                 action(CommandPaletteAction.AddBookmark, "Bookmark this page", PhosphorIcons.Star, "add star favorite save", "AddBookmark"),
                 action(CommandPaletteAction.FindInPage, "Find in page", PhosphorIcons.MagnifyingGlass, "search text", "Find"),
                 action(CommandPaletteAction.NewWindow, "New window", PhosphorIcons.AppWindow, "open", "NewWindow"),
+#if !PACKAGED
+                action(CommandPaletteAction.CheckForUpdates, "Check for updates", PhosphorIcons.ArrowsClockwise, "upgrade new version release", null),
+#endif
             };
 
             if (OrionBackend.IsBlinkEngine)
@@ -411,6 +414,11 @@ namespace Orion
                 case CommandPaletteAction.FindInPage:
                     OpenFindBar();
                     break;
+#if !PACKAGED
+                case CommandPaletteAction.CheckForUpdates:
+                    _ = CheckForUpdatesAsync();
+                    break;
+#endif
                 default:
                     RestoreFocusAfterCommandPalette();
                     break;

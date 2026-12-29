@@ -31,7 +31,10 @@ namespace Orion
                 orion.Items.Add(new MenuFlyoutItem { Text = "Popular Extensions..." });
                 ((MenuFlyoutItem)orion.Items[^1]).Click += PopularExtensions_Click;
             }
-            orion.Items.Add(Disabled(new MenuFlyoutItem { Text = "Check for Updates..." }));
+#if !PACKAGED
+            orion.Items.Add(new MenuFlyoutItem { Text = "Check for Updates..." });
+            ((MenuFlyoutItem)orion.Items[^1]).Click += CheckForUpdates_Click;
+#endif
             orion.Items.Add(new MenuFlyoutSeparator());
             orion.Items.Add(new MenuFlyoutItem { Text = "Settings...", KeyboardAcceleratorTextOverride = ShortcutText("Settings") });
             ((MenuFlyoutItem)orion.Items[^1]).Click += Settings_Click;

@@ -11,6 +11,12 @@
     mc:Ignorable="d">
 
     <UserControl.Resources>
+        <!--
+            Selected text in every text field of this window. Follows the active
+            space's colour (UpdateTextHighlight); high contrast ignores it.
+        -->
+        <SolidColorBrush x:Key="TextControlSelectionHighlightColor" Color="#FF7566D9" />
+
         <!--  Profile Color/Emoji Picker Style (menu item with horizontal color circles)  -->
         <Style x:Key="ProfileColorPickerStyle" TargetType="MenuFlyoutItem">
             <Setter Property="Template">

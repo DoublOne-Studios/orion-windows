@@ -38,6 +38,11 @@ This note covers where that lives and the rules for extending it.
   `AccessibilitySettings.HighContrast`.
 - Window colour: an opaque mix of the space colour into the base
   (`SpaceColors.Mix`, 14% dark / 10% light), set on `SpaceTintLayer`.
+- Selected text in Orion's own text fields: `TextControlSelectionHighlightColor`
+  in `MainWindowContent.xaml`, set to the space colour by `UpdateTextHighlight`.
+  WinUI draws selected text white and ignores alpha, so
+  `SpaceColors.TextHighlight` darkens the lighter colours to 4.5:1. Popups
+  outside the window's tree need it handed over (`CommandPalette`, `PopupDialog`).
 
 ## Icons
 

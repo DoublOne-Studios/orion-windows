@@ -32,6 +32,7 @@ namespace Orion
         TabOverview,
         AddBookmark,
         FindInPage,
+        CheckForUpdates,
     }
 
     /// <summary>

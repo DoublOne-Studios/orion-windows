@@ -1,5 +1,6 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
 using System.Threading.Tasks;
 
 namespace Orion
@@ -81,11 +82,29 @@ namespace Orion
             UpdateOverlaySize();
             parent.SizeChanged += OnParentSizeChanged;
 
+            // The popup isn't in the parent's tree, so text fields in here
+            // don't find the window's highlight colour by themselves.
+            if (FindTextHighlight(parent) is { } highlight)
+                OverlayGrid.Resources[TextHighlightKey] = highlight;
+
             // Show popup
             DialogPopup.XamlRoot = parent.XamlRoot;
             DialogPopup.IsOpen = true;
 
             return _tcs.Task;
+        }
+
+        /// <summary>The WinUI resource text fields take their selection highlight from.</summary>
+        internal const string TextHighlightKey = "TextControlSelectionHighlightColor";
+
+        private static object? FindTextHighlight(DependencyObject? element)
+        {
+            for (; element != null; element = VisualTreeHelper.GetParent(element))
+            {
+                if (element is FrameworkElement { Resources: { } resources } && resources.ContainsKey(TextHighlightKey))
+                    return resources[TextHighlightKey];
+            }
+            return null;
         }
 
         private void UpdateOverlaySize()

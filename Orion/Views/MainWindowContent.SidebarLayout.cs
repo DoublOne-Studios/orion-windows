@@ -450,9 +450,17 @@ namespace Orion
             }
         }
 
+        /// <summary>Gives selected text in this window's text fields the active space's colour.</summary>
+        private void UpdateTextHighlight()
+        {
+            if (Resources[PopupDialog.TextHighlightKey] is SolidColorBrush brush)
+                brush.Color = SpaceColors.TextHighlight(SpaceAccent());
+        }
+
         /// <summary>Washes the window in the active space's colour.</summary>
         private void UpdateSpaceTint()
         {
+            UpdateTextHighlight();
             if (!IsSidebarLayout || ViewModel.ActiveGroup is not { } group || s_accessibility.HighContrast)
             {
                 SpaceTintLayer.Background = null;

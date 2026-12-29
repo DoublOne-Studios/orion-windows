@@ -418,6 +418,7 @@ namespace Orion
             SetBrush("PaletteSelectionBrush", WithAlpha(Accent, light ? (byte)0x26 : (byte)0x3D));
             SetBrush("PaletteSelectionStrokeBrush", WithAlpha(Accent, light ? (byte)0x40 : (byte)0x66));
             SetBrush("PaletteAccentBrush", Accent);
+            SetBrush("PaletteTextHighlightBrush", SpaceColors.TextHighlight(Accent));
         }
 
         private void SetBrush(string key, Color color)

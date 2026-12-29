@@ -16,6 +16,7 @@
         <SolidColorBrush x:Key="PaletteChipBrush" Color="#0FFFFFFF" />
         <SolidColorBrush x:Key="PaletteChipStrokeBrush" Color="#22FFFFFF" />
         <SolidColorBrush x:Key="PaletteAccentBrush" Color="#FF8B7CFF" />
+        <SolidColorBrush x:Key="PaletteTextHighlightBrush" Color="#FF7566D9" />
     </UserControl.Resources>
 
     <!--
@@ -104,6 +105,7 @@
                         IsTextPredictionEnabled="False"
                         Loaded="SearchBox_Loaded"
                         PlaceholderText="Search or enter address"
+                        SelectionHighlightColor="{StaticResource PaletteTextHighlightBrush}"
                         TextChanged="SearchBox_TextChanged">
                         <TextBox.Resources>
                             <SolidColorBrush x:Key="TextControlBackground" Color="Transparent" />
