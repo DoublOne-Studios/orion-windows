@@ -73,7 +73,7 @@ namespace Orion
         /// the dialog. For dialogs the user asked for: others can open while
         /// they are typing in a page.
         /// </summary>
-        public bool TakesFocus { get; init; }
+        public bool TakesFocus { get; set; }
 
         public PopupDialog()
         {
