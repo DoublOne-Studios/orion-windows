@@ -128,13 +128,6 @@
                 <Setter Property="Background" Value="{ThemeResource SettingsDividerBrush}" />
             </Style>
 
-            <!--  A category's content column  -->
-            <Style x:Key="SettingsColumnStyle" TargetType="StackPanel">
-                <Setter Property="MaxWidth" Value="780" />
-                <Setter Property="HorizontalAlignment" Value="Stretch" />
-                <Setter Property="Margin" Value="0,0,24,36" />
-            </Style>
-
             <!--  Settings row: Phosphor icon, title + description, control on the right  -->
             <Style TargetType="models:SettingsRow">
                 <Setter Property="HorizontalContentAlignment" Value="Right" />
@@ -153,6 +146,10 @@
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="*" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
                                 <FontIcon
                                     x:Name="PART_Icon"
                                     VerticalAlignment="Center"
@@ -176,7 +173,9 @@
                                         Text="{TemplateBinding Description}"
                                         TextWrapping="Wrap" />
                                 </StackPanel>
+                                <!--  Moves under the text when the row is narrow (SettingsRow)  -->
                                 <ContentPresenter
+                                    x:Name="PART_Content"
                                     Grid.Column="2"
                                     HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
                                     VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
@@ -556,7 +555,7 @@
 
                 <!--  Shortcuts Content  -->
                 <ScrollViewer x:Name="ShortcutsContent" Visibility="Collapsed">
-                    <StackPanel Style="{StaticResource SettingsColumnStyle}">
+                    <models:SettingsColumn>
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
@@ -583,12 +582,12 @@
                         <Border Style="{StaticResource SettingsCardStyle}">
                             <StackPanel x:Name="ShortcutsListPanel" />
                         </Border>
-                    </StackPanel>
+                    </models:SettingsColumn>
                 </ScrollViewer>
 
                 <!--  General Content  -->
                 <ScrollViewer x:Name="GeneralContent" Visibility="Collapsed">
-                    <StackPanel Style="{StaticResource SettingsColumnStyle}">
+                    <models:SettingsColumn>
                         <TextBlock Style="{StaticResource SettingsPageTitleStyle}" Text="General" />
 
                         <TextBlock Style="{StaticResource SettingsSectionHeaderStyle}" Text="Startup &amp; new pages" />
@@ -797,12 +796,12 @@
                                 </models:SettingsRow>
                             </StackPanel>
                         </Border>
-                    </StackPanel>
+                    </models:SettingsColumn>
                 </ScrollViewer>
 
                 <!--  Appearance Content  -->
                 <ScrollViewer x:Name="AppearanceContent" Visibility="Collapsed">
-                    <StackPanel Style="{StaticResource SettingsColumnStyle}">
+                    <models:SettingsColumn>
                         <TextBlock Style="{StaticResource SettingsPageTitleStyle}" Text="Appearance" />
 
                         <TextBlock Style="{StaticResource SettingsSectionHeaderStyle}" Text="Look &amp; theme" />
@@ -951,12 +950,12 @@
                             </StackPanel>
                         </Border>
 
-                    </StackPanel>
+                    </models:SettingsColumn>
                 </ScrollViewer>
 
                 <!--  Tabs & layout Content  -->
                 <ScrollViewer x:Name="TabsContent" Visibility="Collapsed">
-                    <StackPanel Style="{StaticResource SettingsColumnStyle}">
+                    <models:SettingsColumn>
                         <TextBlock Style="{StaticResource SettingsPageTitleStyle}" Text="Tabs &amp; layout" />
 
                         <!--  Layout thumbnail picker (Prototype #3)  -->
@@ -1315,12 +1314,12 @@
                             Checked="UseMiniToolbar_Changed"
                             Unchecked="UseMiniToolbar_Changed"
                             Visibility="Collapsed" />
-                    </StackPanel>
+                    </models:SettingsColumn>
                 </ScrollViewer>
 
                 <!--  Browsing Content  -->
                 <ScrollViewer x:Name="BrowsingContent" Visibility="Collapsed">
-                    <StackPanel Style="{StaticResource SettingsColumnStyle}">
+                    <models:SettingsColumn>
                         <TextBlock Style="{StaticResource SettingsPageTitleStyle}" Text="Browsing" />
 
                         <TextBlock Style="{StaticResource SettingsSectionHeaderStyle}" Text="Security &amp; addresses" />
@@ -1483,12 +1482,12 @@
                                 </models:SettingsRow>
                             </StackPanel>
                         </Border>
-                    </StackPanel>
+                    </models:SettingsColumn>
                 </ScrollViewer>
 
                 <!--  Sync & data Content  -->
                 <ScrollViewer x:Name="SyncContent" Visibility="Collapsed">
-                    <StackPanel Style="{StaticResource SettingsColumnStyle}">
+                    <models:SettingsColumn>
                         <TextBlock Style="{StaticResource SettingsPageTitleStyle}" Text="Sync &amp; data" />
 
                         <TextBlock Style="{StaticResource SettingsSectionHeaderStyle}" Text="Sync" />
@@ -1545,12 +1544,12 @@
                                 </StackPanel>
                             </StackPanel>
                         </Border>
-                    </StackPanel>
+                    </models:SettingsColumn>
                 </ScrollViewer>
 
                 <!--  Passwords Content  -->
                 <ScrollViewer x:Name="PasswordsContent" Visibility="Collapsed">
-                    <StackPanel Style="{StaticResource SettingsColumnStyle}">
+                    <models:SettingsColumn>
                         <TextBlock Style="{StaticResource SettingsPageTitleStyle}" Text="Passwords" />
 
                         <TextBlock Style="{StaticResource SettingsSectionHeaderStyle}" Text="Autofill &amp; keychain" />
@@ -1615,12 +1614,12 @@
                                 </models:SettingsRow>
                             </StackPanel>
                         </Border>
-                    </StackPanel>
+                    </models:SettingsColumn>
                 </ScrollViewer>
 
                 <!--  Privacy Content  -->
                 <ScrollViewer x:Name="PrivacyContent" Visibility="Collapsed">
-                    <StackPanel Style="{StaticResource SettingsColumnStyle}">
+                    <models:SettingsColumn>
                         <TextBlock Style="{StaticResource SettingsPageTitleStyle}" Text="Privacy" />
 
                         <TextBlock Style="{StaticResource SettingsSectionHeaderStyle}" Text="Tracking &amp; data retention" />
@@ -1754,12 +1753,12 @@
                                 </models:SettingsRow>
                             </StackPanel>
                         </Border>
-                    </StackPanel>
+                    </models:SettingsColumn>
                 </ScrollViewer>
 
                 <!--  Search Content  -->
                 <ScrollViewer x:Name="SearchContent" Visibility="Collapsed">
-                    <StackPanel Style="{StaticResource SettingsColumnStyle}">
+                    <models:SettingsColumn>
                         <TextBlock Style="{StaticResource SettingsPageTitleStyle}" Text="Search" />
 
                         <TextBlock Style="{StaticResource SettingsSectionHeaderStyle}" Text="Search engine" />
@@ -1876,7 +1875,7 @@
                                 </models:SettingsRow>
                             </StackPanel>
                         </Border>
-                    </StackPanel>
+                    </models:SettingsColumn>
                 </ScrollViewer>
 
                 <!--  Websites Content  -->
@@ -2031,7 +2030,7 @@
 
                 <!--  Advanced Content  -->
                 <ScrollViewer x:Name="AdvancedContent" Visibility="Collapsed">
-                    <StackPanel Style="{StaticResource SettingsColumnStyle}">
+                    <models:SettingsColumn>
                         <TextBlock Style="{StaticResource SettingsPageTitleStyle}" Text="Advanced" />
 
                         <TextBlock Style="{StaticResource SettingsSectionHeaderStyle}" Text="Developer &amp; extensions" />
@@ -2071,12 +2070,12 @@
                                 </models:SettingsRow>
                             </StackPanel>
                         </Border>
-                    </StackPanel>
+                    </models:SettingsColumn>
                 </ScrollViewer>
 
                 <!--  Extensions Content  -->
                 <ScrollViewer x:Name="ExtensionsContent" Visibility="Collapsed">
-                    <StackPanel Style="{StaticResource SettingsColumnStyle}">
+                    <models:SettingsColumn>
                         <TextBlock Style="{StaticResource SettingsPageTitleStyle}" Text="Extensions" />
 
                         <Border x:Name="ExtensionCatalogCard" Style="{StaticResource SettingsCardStyle}">
@@ -2143,20 +2142,20 @@
                                 </ListView>
                             </StackPanel>
                         </Border>
-                    </StackPanel>
+                    </models:SettingsColumn>
                 </ScrollViewer>
 
                 <!--  Plus Content (retained for code-behind compatibility)  -->
                 <ScrollViewer x:Name="PlusContent" Visibility="Collapsed">
-                    <StackPanel Style="{StaticResource SettingsColumnStyle}">
+                    <models:SettingsColumn>
                         <TextBlock Style="{StaticResource SettingsPageTitleStyle}" Text="Orion+" />
                         <TextBlock x:Name="PlusStatusText" Text="Not subscribed" />
-                    </StackPanel>
+                    </models:SettingsColumn>
                 </ScrollViewer>
 
                 <!--  About Content  -->
                 <ScrollViewer x:Name="AboutContent" Visibility="Collapsed">
-                    <StackPanel Style="{StaticResource SettingsColumnStyle}">
+                    <models:SettingsColumn>
                         <TextBlock Style="{StaticResource SettingsPageTitleStyle}" Text="About" />
 
                         <Border Padding="24" Style="{StaticResource SettingsCardStyle}">
@@ -2188,7 +2187,7 @@
                                 </StackPanel>
                             </StackPanel>
                         </Border>
-                    </StackPanel>
+                    </models:SettingsColumn>
                 </ScrollViewer>
 
                 <!--  Spaces & Profiles Content  -->

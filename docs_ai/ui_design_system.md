@@ -74,3 +74,13 @@ This note covers where that lives and the rules for extending it.
 
 - Animations stay under ~250 ms, never block input, and are skipped when
   `UISettings.AnimationsEnabled` is false.
+
+## Settings page columns
+
+Each Settings category is a `ScrollViewer` holding a `Controls/SettingsColumn`,
+which centers its children in one column of at most 780 px. Don't put an
+element with `MaxWidth` and stretch alignment straight inside a `ScrollViewer`:
+the `ScrollViewer` uses its desired width as the scroll width and centers it a
+second time, which can push the right side out of view. In narrow windows the
+category list shrinks to icons (`SettingsPage.UpdatePaneForWidth`) and wide
+controls move under their text (`SettingsRow.UpdateContentPosition`).
