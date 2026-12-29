@@ -262,15 +262,20 @@ namespace Orion
             view.Items.Add(customizeToolbar);
             view.Items.Add(new MenuFlyoutSeparator());
             view.Items.Add(Disabled(new ToggleMenuFlyoutItem { Text = "Always Show Tab Bar" }));
-            var showBookmarkBar = new ToggleMenuFlyoutItem { Text = "Show Favourites Next to Top Tabs" };
-            showBookmarkBar.Click += (s, e) => ViewModel.ShowBookmarkBar = showBookmarkBar.IsChecked;
+            var showBookmarksBar = new ToggleMenuFlyoutItem { Text = "Show Bookmarks Bar Under Top Tabs" };
+            showBookmarksBar.Click += (s, e) => ViewModel.ShowBookmarksBar = showBookmarksBar.IsChecked;
+            view.Items.Add(showBookmarksBar);
+            var showTopFavorites = new ToggleMenuFlyoutItem { Text = "Show Favourites Next to Top Tabs" };
+            showTopFavorites.Click += (s, e) => ViewModel.ShowTopFavorites = showTopFavorites.IsChecked;
+            view.Items.Add(showTopFavorites);
             menu.Opening += (s, e) =>
             {
-                showBookmarkBar.IsChecked = ViewModel.ShowBookmarkBar;
-                // The sidebar always has them.
-                showBookmarkBar.IsEnabled = !IsSidebarLayout;
+                showBookmarksBar.IsChecked = ViewModel.ShowBookmarksBar;
+                showTopFavorites.IsChecked = ViewModel.ShowTopFavorites;
+                // The sidebar has a place of its own for both.
+                showBookmarksBar.IsEnabled = !IsSidebarLayout;
+                showTopFavorites.IsEnabled = !IsSidebarLayout;
             };
-            view.Items.Add(showBookmarkBar);
             view.Items.Add(Disabled(new ToggleMenuFlyoutItem { Text = "Show Status Bar" }));
             view.Items.Add(new MenuFlyoutSeparator());
             // TODO: the shortcuts with Super in them are straight from OrionGtk, which I assume copied them from macOS.
@@ -475,7 +480,7 @@ namespace Orion
                     if (node.IsFolder)
                     {
                         var folderSub = new MenuFlyoutSubItem { Text = node.Title };
-                        PopulateBookmarkFolderMenu(folderSub, node);
+                        PopulateBookmarkFolderMenu(folderSub.Items, node);
                         bookmarks.Items.Add(folderSub);
                     }
                     else
@@ -802,11 +807,11 @@ namespace Orion
                 _ = vm.CloseTab(blankTab);
         }
 
-        private void PopulateBookmarkFolderMenu(MenuFlyoutSubItem parent, BookmarkTreeNode folder)
+        private void PopulateBookmarkFolderMenu(IList<MenuFlyoutItemBase> items, BookmarkTreeNode folder)
         {
             if (folder.Children.Count == 0)
             {
-                parent.Items.Add(Disabled(new MenuFlyoutItem { Text = "(Empty)" }));
+                items.Add(Disabled(new MenuFlyoutItem { Text = "(Empty)" }));
                 return;
             }
             foreach (BookmarkTreeNode child in folder.Children)
@@ -814,8 +819,8 @@ namespace Orion
                 if (child.IsFolder)
                 {
                     var sub = new MenuFlyoutSubItem { Text = child.Title };
-                    PopulateBookmarkFolderMenu(sub, child);
-                    parent.Items.Add(sub);
+                    PopulateBookmarkFolderMenu(sub.Items, child);
+                    items.Add(sub);
                 }
                 else
                 {
@@ -823,7 +828,7 @@ namespace Orion
                     string url = child.Url;
                     string title = child.Title;
                     item.Click += (s, e) => OpenBookmark(url, title);
-                    parent.Items.Add(item);
+                    items.Add(item);
                     _ = LoadMenuFlyoutFaviconAsync(child, item);
                 }
             }

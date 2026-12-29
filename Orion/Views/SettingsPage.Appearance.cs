@@ -36,9 +36,13 @@ namespace Orion
             AlwaysShowToolbarCheckBox.IsChecked = OrionBackend.GetBoolSetting(ProfileId,
                 "settings::appearance::always_show_toolbar_in_fullscreen", "settings::appearance", "always_show_toolbar_in_fullscreen", true);
 
-            // settings::appearance::show_bookmarks_bar — bool, default: true
+            // settings::appearance::show_top_tabs_favorites — bool, default: true
+            ShowTopFavoritesCheckBox.IsChecked = OrionBackend.GetBoolSetting(ProfileId,
+                "settings::appearance::show_top_tabs_favorites", "settings::appearance", "show_top_tabs_favorites", true);
+
+            // settings::appearance::show_bookmarks_bar — bool, default: false (the core says true)
             ShowBookmarksBarCheckBox.IsChecked = OrionBackend.GetBoolSetting(ProfileId,
-                "settings::appearance::show_bookmarks_bar", "settings::appearance", "show_bookmarks_bar", true);
+                "settings::appearance::show_bookmarks_bar", "settings::appearance", "show_bookmarks_bar", false);
 
             // settings::appearance::display_rss_feeds_indicator — bool, default: true
             DisplayRssFeedsCheckBox.IsChecked = OrionBackend.GetBoolSetting(ProfileId,
@@ -94,10 +98,16 @@ namespace Orion
                 "always_show_toolbar_in_fullscreen", AlwaysShowToolbarCheckBox.IsChecked == true, true);
         }
 
+        private void ShowTopFavorites_Changed(object _sender, RoutedEventArgs _e)
+        {
+            if (!_isLoadingSettings && MainViewModel != null)
+                MainViewModel.ShowTopFavorites = ShowTopFavoritesCheckBox.IsChecked == true;
+        }
+
         private void ShowBookmarksBar_Changed(object _sender, RoutedEventArgs _e)
         {
             if (!_isLoadingSettings && MainViewModel != null)
-                MainViewModel.ShowBookmarkBar = ShowBookmarksBarCheckBox.IsChecked == true;
+                MainViewModel.ShowBookmarksBar = ShowBookmarksBarCheckBox.IsChecked == true;
         }
 
         private void DisplayRssFeeds_Changed(object _sender, RoutedEventArgs _e)

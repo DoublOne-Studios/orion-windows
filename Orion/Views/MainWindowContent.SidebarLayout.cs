@@ -109,9 +109,12 @@ namespace Orion
                 case nameof(MainWindowViewModel.ShowNestedVerticalTabs):
                     SyncTabLists();
                     break;
-                case nameof(MainWindowViewModel.ShowBookmarkBar):
+                case nameof(MainWindowViewModel.ShowTopFavorites):
                     if (!IsSidebarLayout)
                         RefreshFavorites();
+                    break;
+                case nameof(MainWindowViewModel.ShowBookmarksBar):
+                    RefreshBookmarksBar();
                     break;
                 case nameof(MainWindowViewModel.ShowWebsiteTitlesInTabs):
                     UpdateTopTabWidths();
@@ -416,6 +419,7 @@ namespace Orion
             else
                 _sidebarTodayTabs.Clear();
             RefreshFavorites();
+            RefreshBookmarksBar();
             RefreshPinnedTabs();
             RefreshSpaceDots();
             UpdateSidebarAddressDisplay();
@@ -622,7 +626,7 @@ namespace Orion
 
             TopFavoritesPanel.Children.Clear();
 
-            if (!ViewModel.IsPrivate && (IsSidebarLayout || ViewModel.ShowBookmarkBar))
+            if (!ViewModel.IsPrivate && (IsSidebarLayout || ViewModel.ShowTopFavorites))
             {
                 List<(string Url, string Title)> sites = LoadFavoriteSites();
                 if (IsSidebarLayout)
