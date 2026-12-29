@@ -1,5 +1,6 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -149,7 +150,7 @@ namespace Orion
         {
             SettingsFindBox.Text = "";
             SettingsFindBox.ItemsSource = null;
-            _ = SettingsFindBox.Focus(FocusState.Programmatic);
+            _ = (FocusManager.FindFirstFocusableElement(SettingsFindBox) as Control)?.Focus(FocusState.Programmatic);
         }
 
         private void SettingsFind_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)

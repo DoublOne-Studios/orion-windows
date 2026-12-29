@@ -2207,10 +2207,11 @@
                                         FontSize="13"
                                         Foreground="{ThemeResource SettingsDescriptionBrush}"
                                         Text="Icon" />
-                                    <StackPanel
-                                        VerticalAlignment="Top"
-                                        Orientation="Horizontal"
-                                        Spacing="4">
+                                    <Grid VerticalAlignment="Top" ColumnSpacing="4">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" MaxWidth="400" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
                                         <GridView
                                             x:Name="ProfileColorGridView"
                                             Padding="0"
@@ -2224,6 +2225,7 @@
                                             </GridView.ItemsPanel>
                                         </GridView>
                                         <Button
+                                            Grid.Column="1"
                                             Padding="6"
                                             VerticalAlignment="Center"
                                             Click="OpenEmojiPicker_Click"
@@ -2236,6 +2238,7 @@
                                         </Button>
                                         <TextBox
                                             x:Name="EmojiCaptureTextBox"
+                                            Grid.Column="1"
                                             Width="0"
                                             Height="0"
                                             MinWidth="0"
@@ -2244,7 +2247,7 @@
                                             GotFocus="EmojiCaptureTextBox_GotFocus"
                                             Opacity="0"
                                             TextChanged="EmojiCapture_TextChanged" />
-                                    </StackPanel>
+                                    </Grid>
                                 </StackPanel>
 
                                 <ToggleSwitch

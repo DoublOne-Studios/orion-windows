@@ -9,7 +9,13 @@ namespace Orion
     {
         private bool _isUpdateDialogOpen;
 
-        private void CheckForUpdates_Click(object sender, RoutedEventArgs e) => _ = CheckForUpdatesAsync();
+        private async void CheckForUpdates_Click(object sender, RoutedEventArgs e)
+        {
+            await CheckForUpdatesAsync();
+            // The menu took the focus from the page.
+            if (!_isUpdateDialogOpen && !IsCommandPaletteOpen)
+                FocusActivePageSoon();
+        }
 
         /// <summary>
         /// Checks for a new version and shows how it goes. Closing the dialog

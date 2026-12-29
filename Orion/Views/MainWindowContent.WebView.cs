@@ -77,6 +77,8 @@ namespace Orion
         /// </summary>
         private void WireWebViewEvents(NativeWebView webView, BrowserTab tab)
         {
+            // Set while the view shows our error page for an address that failed.
+            bool showsErrorPage = false;
             webView.TitleChanged += title =>
             {
                 if (tab.IsCrashed) return;
@@ -89,7 +91,7 @@ namespace Orion
                 tab.Title = title;
                 if (!string.IsNullOrEmpty(tab.Url) && !string.IsNullOrEmpty(title))
                 {
-                    if (!_historyDisabled && !ViewModel.IsPrivate)
+                    if (!_historyDisabled && !ViewModel.IsPrivate && !showsErrorPage)
                         OrionBackend.AddHistoryEntry(ViewModel.ActiveProfileId, tab.Url, title);
                     if (tab.Id != 0)
                         OrionBackend.UpdateTabName(tab.Id, title);
@@ -98,6 +100,7 @@ namespace Orion
             bool hasLeftBlank = false;
             webView.ActiveURLChanged += url =>
             {
+                showsErrorPage = false;
                 if (tab.IsCrashed) return;
                 // A new view starts on about:blank, and may say so only after
                 // it was told to load the tab's page. A page that then fails to
@@ -132,6 +135,7 @@ namespace Orion
                 _ = DownloadAndStoreFaviconAsync(tab, pageUrl, iconUrls.Split('\n'));
             webView.NavigationError += (category, rawCode, failingUrl, description) =>
             {
+                showsErrorPage = true;
                 ErrorPageType type = Enum.IsDefined(typeof(ErrorPageType), category)
                     ? (ErrorPageType)category : ErrorPageType.Unknown;
                 return ErrorPageProvider.GetErrorPage(type, failingUrl, description);

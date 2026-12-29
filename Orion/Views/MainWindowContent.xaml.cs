@@ -69,6 +69,7 @@ namespace Orion
             InitializeTabTracking();
             InitializeTabGroupContextMenus();
             RegisterKeyboardAccelerators();
+            PreviewKeyDown += OnTextFieldPreviewKeyDown;
             InitializeFullscreen();
             InitializeTabHoverPreview();
             InitializeHistoryRecording();
