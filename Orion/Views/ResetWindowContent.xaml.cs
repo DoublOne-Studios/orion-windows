@@ -93,7 +93,9 @@ namespace Orion
                 // the user picked, so ask again like a new profile does.
                 if ((items & ~failed & ResetItems.Settings) != 0)
                     MainWindowContent.MarkSearchChoicePending(profileId);
-                MainWindow.Restart();
+                // Once this click is over: quitting closes this window, and WinUI
+                // can crash when a window goes away under its own click.
+                _ = DispatcherQueue.TryEnqueue(MainWindow.Restart);
             }
             else
             {
