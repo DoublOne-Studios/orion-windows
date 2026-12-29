@@ -670,7 +670,11 @@ namespace Orion
 
         private void OnOpenURL(Win32.HWND originatingHwnd, string targetUrl, int disposition, sbyte isPrivate)
         {
-            MainWindowContent? mainContent = FindMainWindowByHwnd(originatingHwnd);
+            // No window: the engine opened the page by itself (an extension's
+            // welcome page) and no window of that mode has a page open.
+            MainWindowContent? mainContent = originatingHwnd == Win32.HWND.Zero
+                ? MainWindow.AllWindows.LastOrDefault(w => w.IsPrivate == (isPrivate != 0))?.MainWindowContent
+                : FindMainWindowByHwnd(originatingHwnd);
             if (mainContent == null)
             {
                 LogError($"OnOpenURL: no MainWindow for HWND {originatingHwnd}");

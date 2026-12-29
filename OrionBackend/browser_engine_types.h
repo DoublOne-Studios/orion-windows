@@ -227,5 +227,6 @@ namespace OpenDisposition {
 // to targetUrl.  The resulting view is standalone (no opener link).
 // isPrivate: 1 when the request comes from a private view. C# opens it only
 // in a window of the same mode: originatingHwnd can be stale (a popup's
-// opener closed and Windows reused its handle).
+// opener closed and Windows reused its handle). A null originatingHwnd means
+// any window of that mode.
 typedef void (__cdecl *OpenURLCallback)(HWND originatingHwnd, const wchar_t* targetUrl, int32_t disposition, int8_t isPrivate);

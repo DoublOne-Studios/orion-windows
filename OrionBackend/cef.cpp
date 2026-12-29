@@ -15,6 +15,7 @@
 #include "include/cef_values.h"
 #include "include/cef_request_context.h"
 #include "include/cef_devtools_message_observer.h"
+#include "include/cef_id_mappers.h"
 #include "include/base/cef_logging.h"
 #include "include/base/cef_callback.h"
 #include "include/wrapper/cef_closure_task.h"
@@ -27,8 +28,11 @@
 #include "download_bridge.h"
 #include "window/orion_webview_tabview_widgets/scripts/autofill_scripts.h"
 
+#include <algorithm>
 #include <cmath>
+#include <dwmapi.h>
 #include <memory>
+#include <set>
 #include <shlobj.h>
 
 // ---------------------------------------------------------------------------
@@ -81,6 +85,9 @@ static cef_runtime_style_t browserRuntimeStyle()
     return style;
 }
 
+// Client for browsers Chromium creates by itself (see EngineWindowClient).
+static CefRefPtr<CefClient> createEngineWindowClient();
+
 // ---------------------------------------------------------------------------
 // CefApp — external message pump integration.
 // ---------------------------------------------------------------------------
@@ -94,8 +101,15 @@ public:
         return this;
     }
 
+    // Chrome style only: an extension opening a page, or a Web Store install
+    // confirming itself, makes Chromium open a browser window of its own.
+    CefRefPtr<CefClient> GetDefaultClient() override
+    {
+        return browserRuntimeStyle() == CEF_RUNTIME_STYLE_CHROME ? createEngineWindowClient() : nullptr;
+    }
+
     void OnBeforeCommandLineProcessing(
-        const CefString& /*process_type*/,
+        const CefString& process_type,
         CefRefPtr<CefCommandLine> command_line) override
     {
         // Blink features whose flow needs browser UI or backends this
@@ -151,6 +165,12 @@ public:
         command_line->AppendSwitchWithValue("disable-features",
             disabledFeatures.empty() ? extraDisabled
                                      : disabledFeatures + "," + extraDisabled);
+
+        // Extensions live in the profile, not in the browser style: without
+        // this, the ones installed earlier would keep running their
+        // background pages after the user turned the setting off.
+        if (process_type.empty() && browserRuntimeStyle() != CEF_RUNTIME_STYLE_CHROME)
+            command_line->AppendSwitch("disable-extensions");
 
         // Origin trials let token-holding sites enable experimental Blink
         // features per page, validated against a Google key baked into
@@ -599,6 +619,198 @@ private:
     std::string m_ua;
     IMPLEMENT_REFCOUNTING(UserAgentRequestHandler);
 };
+
+// ---------------------------------------------------------------------------
+// Windows Chromium opens by itself (Chrome style only).
+//
+// Orion's tabs are popup-type browsers to Chromium, so whenever it needs a
+// normal, tabbed window it creates one: chrome.tabs.create from an extension's
+// background page, and the "added to Chromium" confirmation after a Web Store
+// install. EngineWindowClient keeps such a window invisible, opens its page in
+// an Orion tab instead, and closes it.
+//
+// Popup windows an extension asks for (chrome.windows.create with type
+// "popup", such as a wallet's or password manager's prompt) talk to the page
+// that opened them, so they stay windows.
+// ---------------------------------------------------------------------------
+
+// All open browsers created by Chromium; closed at shutdown.
+static std::vector<CefRefPtr<CefBrowser>> g_engine_browsers;
+// Their windows that stay visible (extension popups).
+static std::set<HWND> g_visible_engine_windows;
+
+static void setWindowCloaked(HWND hwnd, bool cloaked)
+{
+    BOOL value = cloaked ? TRUE : FALSE;
+    HRESULT hr = DwmSetWindowAttribute(hwnd, DWMWA_CLOAK, &value, sizeof(value));
+    if (FAILED(hr))
+        orion::log_error("CEF: could not %s window %p (0x%08lx)", cloaked ? "hide" : "show", hwnd, hr);
+}
+
+// The Orion window the user was in last, among those of the wanted mode that
+// have a page open; null when there is none.
+static HWND lastUsedMainWindow(bool isPrivate)
+{
+    for (HWND hwnd = GetTopWindow(nullptr); hwnd; hwnd = GetWindow(hwnd, GW_HWNDNEXT)) {
+        for (const auto& [_, entry] : g_browsers) {
+            if (entry->mainWindowHwnd == hwnd && entry->isPrivate == isPrivate)
+                return hwnd;
+        }
+    }
+    return nullptr;
+}
+
+class EngineWindowClient : public CefClient,
+                           public CefLifeSpanHandler,
+                           public CefRequestHandler
+{
+public:
+    CefRefPtr<CefLifeSpanHandler> GetLifeSpanHandler() override { return this; }
+    CefRefPtr<CefRequestHandler>  GetRequestHandler()  override { return this; }
+
+    void OnAfterCreated(CefRefPtr<CefBrowser> browser) override
+    {
+        ++g_live_browser_count;
+        g_engine_browsers.push_back(browser);
+        if (g_shutting_down) {
+            browser->GetHost()->CloseBrowser(true);
+            return;
+        }
+        // The browser isn't attached to its window yet, so neither the window
+        // nor its kind is known, and Chromium shows it before returning to the
+        // message loop. Hide every candidate now and sort them out after that.
+        EnumThreadWindows(GetCurrentThreadId(), &EngineWindowClient::cloakCandidate,
+                          reinterpret_cast<LPARAM>(this));
+        CefPostTask(TID_UI, base::BindOnce(
+            [](CefRefPtr<EngineWindowClient> client, CefRefPtr<CefBrowser> b) { client->identify(b); },
+            CefRefPtr<EngineWindowClient>(this), browser));
+    }
+
+    void OnBeforeClose(CefRefPtr<CefBrowser> browser) override
+    {
+        --g_live_browser_count;
+        std::erase_if(g_engine_browsers, [&browser](const auto& b) { return b->IsSame(browser); });
+        std::erase_if(g_visible_engine_windows, [](HWND hwnd) { return !IsWindow(hwnd); });
+        showOthers(nullptr);
+    }
+
+    bool OnBeforeBrowse(CefRefPtr<CefBrowser> browser,
+                        CefRefPtr<CefFrame> frame,
+                        CefRefPtr<CefRequest> request,
+                        bool /*user_gesture*/,
+                        bool /*is_redirect*/) override
+    {
+        if (g_shutting_down) return true;
+        if (!frame->IsMain()) return false;
+        identify(browser);
+        if (!m_isTabbedWindow) return false;
+
+        std::string url = request->GetURL().ToString();
+        // Chromium's new tab page is only there to give the window a tab.
+        if (!m_handedOver && !url.starts_with("chrome://newtab") && !url.starts_with("chrome://new-tab-page")
+            && !url.starts_with("about:")) {
+            m_handedOver = true;
+            // Opening a tab creates a browser: not from inside this callback.
+            CefPostTask(TID_UI, base::BindOnce(&EngineWindowClient::openInOrion,
+                request->GetURL().ToWString(), isPrivate(browser)));
+        }
+        return true;
+    }
+
+private:
+    static BOOL CALLBACK cloakCandidate(HWND hwnd, LPARAM param)
+    {
+        auto* self = reinterpret_cast<EngineWindowClient*>(param);
+        wchar_t className[32] = {};
+        GetClassNameW(hwnd, className, ARRAYSIZE(className));
+        if (wcscmp(className, L"Chrome_WidgetWin_1") == 0
+            && GetWindow(hwnd, GW_OWNER) == nullptr
+            && (GetWindowLongW(hwnd, GWL_STYLE) & WS_CAPTION) == WS_CAPTION
+            && !g_visible_engine_windows.contains(hwnd)) {
+            setWindowCloaked(hwnd, true);
+            self->m_cloaked.push_back(hwnd);
+        }
+        return TRUE;
+    }
+
+    static bool isPrivate(CefRefPtr<CefBrowser> browser)
+    {
+        return !browser->GetHost()->GetRequestContext()->IsSharingWith(CefRequestContext::GetGlobalContext());
+    }
+
+    static void openInOrion(std::wstring url, bool isPrivate)
+    {
+        if (g_shutting_down) return;
+        orion::log_info("CEF: opening an extension's page in a tab — url='%ls'",
+            isPrivate ? L"(private)" : url.c_str());
+        if (auto cb = getOpenURLCallback())
+            cb(lastUsedMainWindow(isPrivate), url.c_str(), OpenDisposition::NewForegroundTab, isPrivate ? 1 : 0);
+    }
+
+    // Shows the windows OnAfterCreated hid, except `keepHidden`.
+    void showOthers(HWND keepHidden)
+    {
+        for (HWND hwnd : m_cloaked) {
+            if (hwnd == keepHidden || !IsWindow(hwnd))
+                continue;
+            setWindowCloaked(hwnd, false);
+            g_visible_engine_windows.insert(hwnd);
+        }
+        m_cloaked.clear();
+    }
+
+    void identify(CefRefPtr<CefBrowser> browser)
+    {
+        if (m_identified || g_shutting_down || !browser->IsValid()) return;
+        m_identified = true;
+
+        // Pinning a tab is a command only normal, tabbed windows have.
+        static const int pinTab = cef_id_for_command_id_name("IDC_WINDOW_PIN_TAB");
+        m_isTabbedWindow = pinTab > 0 && browser->GetHost()->CanExecuteChromeCommand(pinTab);
+        HWND window = GetAncestor(browser->GetHost()->GetWindowHandle(), GA_ROOT);
+        orion::log_info("CEF: Chromium opened a %s window — hwnd=%p",
+            m_isTabbedWindow ? "tabbed" : "popup", window);
+        if (!m_isTabbedWindow) {
+            showOthers(nullptr);
+            return;
+        }
+
+        showOthers(window);
+        setWindowCloaked(window, true);
+        if (GetForegroundWindow() == window) {
+            if (HWND mainWindow = lastUsedMainWindow(isPrivate(browser)))
+                SetForegroundWindow(mainWindow);
+        }
+        // Not at once: after an install Chromium still holds a plain pointer
+        // to this window, for a dialog it opens a moment later.
+        CefPostDelayedTask(TID_UI, base::BindOnce([](CefRefPtr<CefBrowser> b) {
+            if (!g_shutting_down && b->IsValid())
+                b->GetHost()->CloseBrowser(true);
+        }, browser), 5000);
+    }
+
+    std::vector<HWND> m_cloaked;
+    bool m_identified = false;
+    bool m_isTabbedWindow = false;
+    bool m_handedOver = false;
+
+    IMPLEMENT_REFCOUNTING(EngineWindowClient);
+};
+
+static CefRefPtr<CefClient> createEngineWindowClient()
+{
+    return new EngineWindowClient();
+}
+
+// Whether a download is the package of an extension the Chrome Web Store page
+// in `browser` is installing.
+static bool isWebStorePackage(CefRefPtr<CefBrowser> browser, CefRefPtr<CefDownloadItem> item)
+{
+    if (browserRuntimeStyle() != CEF_RUNTIME_STYLE_CHROME || !browser)
+        return false;
+    return item->GetOriginalUrl().ToString().starts_with("https://clients2.google.com/service/update2/crx")
+        && browser->GetMainFrame()->GetURL().ToString().starts_with("https://chromewebstore.google.com/");
+}
 
 // ---------------------------------------------------------------------------
 // CefClient — routes CEF events to BrowserCallbacks.
@@ -1222,6 +1434,14 @@ public:
             return true;
         }
 
+        // The package of an extension being installed is Chromium's own
+        // business: it picks the place, installs the file and deletes it.
+        // Never ask the user for a location or list it as a download.
+        if (isWebStorePackage(m_entry->browser, download_item)) {
+            m_webStorePackages.insert(download_item->GetId());
+            return false;
+        }
+
         std::wstring folderPath;
         if (!bridgeGetDownloadFolder(m_entry->profileId, folderPath))
             return false;
@@ -1277,6 +1497,8 @@ public:
         // Private downloads have no history record to update (or create, in
         // "ask" mode).
         if (m_entry->isPrivate)
+            return;
+        if (m_webStorePackages.contains(download_item->GetId()))
             return;
 
         auto it = m_cefDownloadMap.find(download_item->GetId());
@@ -1394,6 +1616,7 @@ public:
 private:
     std::shared_ptr<BrowserEntry> m_entry;
     std::unordered_map<uint32_t, int64_t> m_cefDownloadMap;
+    std::set<uint32_t> m_webStorePackages;  // downloads left to Chromium's installer
 
     IMPLEMENT_REFCOUNTING(OrionCefClient);
 };
@@ -1750,6 +1973,10 @@ void cleanBrowserEngine()
         }
     }
 
+    // Closing one removes it from the list.
+    for (const auto& browser : std::vector(g_engine_browsers))
+        browser->GetHost()->CloseBrowser(true);
+
     if (g_cef_initialized) {
         // Pump until every browser completes OnBeforeClose — including
         // closes initiated earlier via destroyBrowserView that were never
@@ -1855,6 +2082,15 @@ void backward(HWND hwnd)
         it->second->browser->GoBack();
 }
 
+static void setBoolPreference(CefRefPtr<CefRequestContext> context, const char* pref, bool on)
+{
+    CefRefPtr<CefValue> value = CefValue::Create();
+    value->SetBool(on);
+    CefString error;
+    if (context && !context->SetPreference(pref, value, error))
+        orion::log_error("CEF: SetPreference(%s) failed: %s", pref, error.ToString().c_str());
+}
+
 // Chrome's own settings write these profile preferences (the accessibility
 // minimum font size, the JavaScript content default); CefBrowserSettings'
 // equivalent fields are NOT honored under the Chrome bootstrap, while these
@@ -1896,9 +2132,18 @@ static void applyEnginePreferences()
 {
     if (!g_cef_initialized)
         return;  // applied after CefInitialize instead
-    applyPreferencesToContext(CefRequestContext::GetGlobalContext());
+    CefRefPtr<CefRequestContext> globalContext = CefRequestContext::GetGlobalContext();
+    applyPreferencesToContext(globalContext);
     if (g_private_context)
         applyPreferencesToContext(g_private_context);
+
+    // Programs such as Acrobat and Google Drive register extensions for Chrome
+    // in the Windows registry, and Chromium would pick them up too. It reads
+    // this preference while loading the profile, so it counts from the next
+    // launch on; that is why it is set with the extensions setting off as well.
+    setBoolPreference(globalContext, "extensions.block_external_extensions", true);
+    // Orion shows downloads itself; this is Chromium's own bubble for them.
+    setBoolPreference(globalContext, "download_bubble.partial_view_enabled", false);
 
     orion::log_info(
         "CEF: engine preferences applied — minimum font size %d, javascript %d, native popup blocking %d",
