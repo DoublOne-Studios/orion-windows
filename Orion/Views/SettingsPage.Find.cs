@@ -1,3 +1,4 @@
+using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
@@ -144,8 +145,19 @@ namespace Orion
         {
             SettingsFindBox.Text = "";
             SettingsFindBox.ItemsSource = null;
-            _ = (FocusManager.FindFirstFocusableElement(SettingsFindBox) as Control)?.Focus(FocusState.Programmatic);
+            if (SettingsNavigationView.PaneDisplayMode == NavigationViewPaneDisplayMode.LeftCompact
+                && !SettingsNavigationView.IsPaneOpen)
+            {
+                // A narrow window hides the box until the category list opens.
+                SettingsNavigationView.IsPaneOpen = true;
+                _ = DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, FocusFindBox);
+                return;
+            }
+            FocusFindBox();
         }
+
+        private void FocusFindBox() =>
+            _ = (FocusManager.FindFirstFocusableElement(SettingsFindBox) as Control)?.Focus(FocusState.Programmatic);
 
         private void SettingsFind_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
         {

@@ -39,6 +39,8 @@ namespace Orion
         private readonly Dictionary<BrowserTab, NestedTabRows.FlowSegment> _topTabFlows = [];
         private double _topTabWidth = TopTabMaxWidth;
         private bool _syncingTopTabs;
+        /// <summary>No favourite tile fits, so tabs that opened from one need a row of their own.</summary>
+        private bool _topFavoritesHidden;
 
         private void InitializeTopTabs()
         {
@@ -82,18 +84,28 @@ namespace Orion
             TopFavoritesDivider.Visibility = tiles < 1 ? Visibility.Collapsed : Visibility.Visible;
             TopFavoritesScroller.MaxWidth = tiles < 1
                 ? 0 : (tiles * (TopFavoriteWidth + TopFavoritesPanel.Spacing)) - TopFavoritesPanel.Spacing;
+            if (_topFavoritesHidden != tiles < 1)
+            {
+                _topFavoritesHidden = tiles < 1;
+                // After this layout pass: it changes the strip's items.
+                _ = DispatcherQueue.TryEnqueue(SyncTabLists);
+            }
         }
+
+        /// <summary>Whether a favourite tile that shows right now already stands for this tab.</summary>
+        private bool HasFavoriteTile(BrowserTab tab) =>
+            (IsSidebarLayout || !_topFavoritesHidden) && IsOwnedFavorite(tab);
 
         /// <summary>The strip's rows: pinned tabs first, then the tab tree in order.</summary>
         private List<NestedTabRows.Row> BuildTopTabRows()
         {
             if (ViewModel.ActiveGroup is not { } group)
                 return [];
-            BrowserTab[] tabs = [.. group.Model.FlattenedTabs.Where(t => !IsOwnedFavorite(t))];
+            BrowserTab[] tabs = [.. group.Model.FlattenedTabs.Where(t => !HasFavoriteTile(t))];
             IEnumerable<NestedTabRows.Row> pinned =
                 tabs.Where(t => t.IsPinned).Select(t => new NestedTabRows.Row(t, 0, 0));
             IEnumerable<NestedTabRows.Row> others = ViewModel.ShowNestedVerticalTabs
-                ? NestedTabRows.Build(group.Model.Tabs, t => t.IsPinned || IsOwnedFavorite(t), showFolded: true)
+                ? NestedTabRows.Build(group.Model.Tabs, t => t.IsPinned || HasFavoriteTile(t), showFolded: true)
                 : tabs.Where(t => !t.IsPinned).Select(t => new NestedTabRows.Row(t, 0, 0));
             return [.. pinned, .. others];
         }
@@ -168,13 +180,14 @@ namespace Orion
             double stripWidth = available;
             if (titled > 0)
             {
-                double each = Math.Floor((available - (icons * TopTabIconWidth)) / titled);
+                double iconRoom = icons * TopTabIconWidth;
+                double each = Math.Floor((available - iconRoom) / titled);
                 if (each < TopTabMinWidth)
                 {
                     // They scroll then: fit whole tabs, not a cut one at the end.
-                    double visible = Math.Max(1, Math.Floor(available / TopTabMinWidth));
-                    each = Math.Floor(available / visible);
-                    stripWidth = Math.Min(available, visible * Math.Max(each, TopTabMinWidth));
+                    double visible = Math.Max(1, Math.Floor((available - iconRoom) / TopTabMinWidth));
+                    each = Math.Floor((available - iconRoom) / visible);
+                    stripWidth = Math.Min(available, iconRoom + (visible * Math.Max(each, TopTabMinWidth)));
                 }
                 _topTabWidth = Math.Clamp(each, TopTabMinWidth, TopTabMaxWidth);
             }
