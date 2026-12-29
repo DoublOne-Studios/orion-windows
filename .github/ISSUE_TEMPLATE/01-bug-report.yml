@@ -1,0 +1,121 @@
+name: 🐛 Bug report
+description: Something in Orion itself is broken or behaves oddly
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting this! This form is for Orion itself: tabs, spaces, menus, settings, shortcuts, downloads and so on.
+
+        - One website misbehaving? Use **Website problem**.
+        - Orion crashing, freezing or losing your data? Use **Crash, slowdown or lost data**.
+
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: Include what you expected to happen instead.
+      placeholder: I closed a tab and pressed Ctrl+Shift+T. Nothing happened. I expected the tab to come back.
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Start from opening Orion if you can.
+      placeholder: |
+        1. Open two tabs
+        2. Press Ctrl+W
+        3. Press Ctrl+Shift+T
+    validations:
+      required: true
+
+  - type: dropdown
+    id: frequency
+    attributes:
+      label: How often does it happen?
+      options:
+        - Every time
+        - Sometimes
+        - It happened once
+    validations:
+      required: true
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Which part of Orion?
+      options:
+        - Tabs or pinned tabs
+        - Spaces or profiles
+        - Sidebar, toolbar or window
+        - Address bar, command bar or search
+        - Keyboard shortcuts
+        - Menus or Settings
+        - Private windows
+        - Bookmarks, history or reading list
+        - Downloads, printing or zoom
+        - Passwords
+        - Extensions
+        - Links from other apps
+        - Something else
+    validations:
+      required: true
+
+  - type: dropdown
+    id: new-profile
+    attributes:
+      label: Does it also happen in a new profile?
+      description: Optional, but it tells us whether the cause is Orion or something saved in your profile.
+      options:
+        - "Yes"
+        - "No"
+        - I haven't tried
+
+  - type: input
+    id: version
+    attributes:
+      label: Orion version
+      description: Open Settings > About and copy the version.
+      placeholder: e.g. 0.8.0
+    validations:
+      required: true
+
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version
+      description: Press Win+R, type `winver` and press Enter.
+      placeholder: e.g. Windows 11 24H2
+    validations:
+      required: true
+
+  - type: dropdown
+    id: install-type
+    attributes:
+      label: How did you get Orion?
+      description: If you built it yourself, add the commit and the engine (Blink or WebKit) under "Anything else?".
+      options:
+        - Installer (OrionBrowser-Setup.exe)
+        - Portable zip
+        - Built from source
+    validations:
+      required: true
+
+  - type: textarea
+    id: anything-else
+    attributes:
+      label: Anything else?
+      description: Screenshots or a short recording help a lot. You can drop them right here.
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you submit
+      options:
+        - label: I searched [existing issues](https://github.com/DoublOne-Studios/orion-windows/issues?q=is%3Aissue) and didn't find this one.
+          required: true
+        - label: I removed anything private, such as passwords, tokens and personal links.
+          required: true
