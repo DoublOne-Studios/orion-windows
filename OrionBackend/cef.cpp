@@ -8,6 +8,7 @@
 #include "include/cef_app.h"
 #include "include/cef_browser.h"
 #include "include/cef_client.h"
+#include "include/cef_command_handler.h"
 #include "include/cef_command_line.h"
 #include "include/cef_task.h"
 #include "include/cef_parser.h"
@@ -289,6 +290,10 @@ if (!window.webkit) {
 static void injectAutofillScripts(CefRefPtr<CefFrame> frame)
 {
     std::string url = frame->GetURL();
+    // Not into extension pages (a password manager's own login form must not
+    // offer its master password to Orion) or Chromium's internal ones.
+    if (url.starts_with("chrome-extension://") || url.starts_with("chrome://"))
+        return;
     frame->ExecuteJavaScript(s_messageHandlersShim, url, 0);
     frame->ExecuteJavaScript(orion::gtk::get_autofill_script(), url, 0);
     frame->ExecuteJavaScript(orion::gtk::get_input_focus_script(), url, 0);
@@ -656,7 +661,8 @@ class OrionCefClient : public CefClient,
                        public CefContextMenuHandler,
                        public CefFindHandler,
                        public CefPermissionHandler,
-                       public CefJSDialogHandler
+                       public CefJSDialogHandler,
+                       public CefCommandHandler
 {
 public:
     explicit OrionCefClient(std::shared_ptr<BrowserEntry> entry)
@@ -673,6 +679,18 @@ public:
     CefRefPtr<CefFindHandler>        GetFindHandler()        override { return this; }
     CefRefPtr<CefPermissionHandler>  GetPermissionHandler()  override { return this; }
     CefRefPtr<CefJSDialogHandler>    GetJSDialogHandler()    override { return this; }
+    CefRefPtr<CefCommandHandler>     GetCommandHandler()     override { return this; }
+
+    // CefCommandHandler (Chrome style only). A key that neither the page nor
+    // Orion handled reaches Chrome's own shortcuts next, and those open
+    // Chrome windows outside Orion (Ctrl+N, Ctrl+Shift+N, Ctrl+J, ...).
+    // Orion's menus and shortcuts own all of these, so swallow them.
+    bool OnChromeCommand(CefRefPtr<CefBrowser> /*browser*/, int command_id,
+                         cef_window_open_disposition_t /*disposition*/) override
+    {
+        orion::log_info("CEF: ignored Chrome command %d", command_id);
+        return true;
+    }
 
     // CefJSDialogHandler — only beforeunload for now. CEF's default
     // beforeunload dialog cannot receive input in our foreign-HWND embedding,
