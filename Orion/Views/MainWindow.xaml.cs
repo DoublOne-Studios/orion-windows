@@ -128,6 +128,7 @@ namespace Orion
             SetTitleBar(MainContent.TitleBarElement);
             Utils.SetOrionWindowIcon(this);
             AltMenuBeepSuppressor.Attach(this);
+            ApplyStartupPlacement(MainContent.ViewModel.ActiveProfileId);
 
             _allWindows.Add(this);
             Closed += OnWindowClosed;
@@ -165,6 +166,9 @@ namespace Orion
             }
 
             _ = _allWindows.Remove(this);
+
+            // Before any shutdown below: the setting write must reach the core.
+            SavePlacement(MainContent.ViewModel.ActiveProfileId);
 
             // The last regular window keeps its tabs for session restore even
             // while private windows stay open: those are never restored, so
