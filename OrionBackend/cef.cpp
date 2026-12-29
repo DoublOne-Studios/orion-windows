@@ -424,6 +424,7 @@ static bool g_javascript_enabled = true;
 static int g_native_popup_blocking = -1;
 static void applyEnginePreferences();
 static void deleteOldCookies();
+static void deleteCookiesOnQuit();
 
 // Set by setPrivacyOptions. The tracker mode has an atomic copy because
 // requests read it on CEF's IO thread.
