@@ -26,7 +26,7 @@ struct RegistryProfile {
 };
 
 // The common (cross-profile) database: %LOCALAPPDATA%\com.kagi.orion\data\
-// orion.db. Holds the profile registry (which profiles exist, their names,
+// orion.db (com.kagi.orion.debug in Debug builds). Holds the profile registry (which profiles exist, their names,
 // icons, ENGINES, order, the default flag) and app-wide settings shared by
 // every profile. Owned by the facade, UI-thread only, synchronous sqlite —
 // the data is tiny. This is the source of truth for profile enumeration and

@@ -21,10 +21,10 @@ namespace Orion
         private static volatile bool _stopping;
 
         private static string MutexName(long profileId)
-            => $@"Local\Orion.com.kagi.orion.Profile.{profileId}";
+            => $@"Local\Orion.{AppDataFolder.AppId}.Profile.{profileId}";
 
         private static string PipeName(long profileId)
-            => $"Orion.com.kagi.orion.Profile.{profileId}";
+            => $"Orion.{AppDataFolder.AppId}.Profile.{profileId}";
 
         /// <summary>
         /// Returns true when this process now owns the profile. Returns false

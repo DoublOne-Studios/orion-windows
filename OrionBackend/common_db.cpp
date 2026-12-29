@@ -1,5 +1,6 @@
 #include "pch.h"
 #include "common_db.h"
+#include "utils.h"
 
 #include <sqlite3.h>
 #include <src/file_system.h>
@@ -11,7 +12,7 @@ namespace orion {
 
 namespace {
 
-constexpr const char* kAppId = "com.kagi.orion";
+constexpr const char* kAppId = kOrionAppId;
 constexpr const char* kDefaultIcon = "<span foreground=\"#2646DE\">⬤</span>";
 constexpr const char* kEngineSettingKey = "settings::general::browser_engine";
 

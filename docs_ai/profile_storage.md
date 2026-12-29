@@ -19,6 +19,16 @@ State as of 2026-09. Companion to the storage-layout section in `CLAUDE.md`.
   profiles.db.pre-split.bak    The legacy single DB, kept after the split
 ```
 
+Debug builds (Debug, LocalDebug) use `%LOCALAPPDATA%\com.kagi.orion.debug\`
+instead, and `%LOCALAPPDATA%\Orion.debug\` for the C# style files (space
+styles, shortcut overrides). The core module runs its profiles-DB self-test
+whenever NDEBUG is unset, and that test deletes profile rows, cascading away a
+profile's windows, tabs and history; a Debug build against real data wiped a
+profile this way. The split is `kOrionAppId` in `OrionBackend/utils.h` and
+`Orion/Utilities/AppDataFolder.cs`; keep the two in step. The single-instance
+mutex and pipe names include the app id too, so a Debug and a Release build
+can run the same profile id side by side.
+
 ## Process model
 
 **One profile per process.** `Orion.exe --profile=<id>` (no argument = the

@@ -16,7 +16,7 @@ namespace Orion
 
     /// <summary>
     /// Persists user overrides for built-in keyboard shortcuts in
-    /// %LOCALAPPDATA%\Orion\shortcut_overrides.json with cross-process locking
+    /// %LOCALAPPDATA%\Orion\shortcut_overrides.json (Orion.debug in Debug builds) with cross-process locking
     /// so separate profile processes never clobber each other's edits.
     /// </summary>
     public static class ShortcutOverrides
@@ -42,8 +42,7 @@ namespace Orion
         public static event Action? Changed;
 
         private static string StorePath =>
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "Orion", "shortcut_overrides.json");
+            AppDataFolder.StylePath("shortcut_overrides.json");
 
         public static void RegisterDefault(string id, string displayName, KeyCombo defaultCombo)
         {
