@@ -33,6 +33,14 @@ namespace Orion
         }
 
         [Fact]
+        public void Build_ShowFolded_KeepsTheTabsUnderAFoldedTab()
+        {
+            BrowserTab folded = Tab("a", Tab("b"));
+            folded.IsCollapsed = true;
+            Assert.Equal([0, 1], NestedTabRows.Build([folded], _ => false, showFolded: true).Select(r => r.IndentLevel));
+        }
+
+        [Fact]
         public void Build_TabListedElsewhere_LeavesItsTabsBehind()
         {
             BrowserTab pinned = Tab("b", Tab("c"));
@@ -50,5 +58,12 @@ namespace Orion
 
         [Fact]
         public void Lines_NothingNested_DrawsNothing() => Assert.Empty(NestedTabRows.Lines([0, 0, 0]));
+
+        [Theory]
+        [InlineData(new[] { 0, 0 }, "None None")]
+        [InlineData(new[] { 0, 1 }, "Start End")]
+        [InlineData(new[] { 0, 1, 2, 1, 0, 0, 1 }, "Start Middle Middle End None Start End")]
+        public void FlowSegments_RunFromTheTopLevelTabToItsLastNestedTab(int[] indentLevels, string expected) =>
+            Assert.Equal(expected, string.Join(" ", NestedTabRows.FlowSegments(indentLevels)));
     }
 }

@@ -29,7 +29,7 @@ namespace Orion
             // Calculate available height for the tab list
             // Account for: PaneHeader, FooterMenuItems, and some padding
             double paneHeaderHeight = SidebarPaneHeader.ActualHeight;
-            double footerMenuItemsHeight = SidebarNewTabRow.ActualHeight + SidebarFooterGrid.ActualHeight;
+            double footerMenuItemsHeight = SidebarFooterGrid.ActualHeight;
             double padding = 8;
 
             double availableHeight = SidebarSplitView.ActualHeight - paneHeaderHeight - footerMenuItemsHeight - padding;
@@ -74,8 +74,10 @@ namespace Orion
                 SidebarContextMenu.Items.Add(menuItem);
                 _sidebarContextMenuItems[page] = menuItem;
 
-                // Footer nav button
-                // Footer: one compact icon button per page.
+                // Footer: one compact icon button per page. They only show
+                // with Top tabs, where the sidebar doesn't list the tabs.
+                if (page == SidebarPage.tabs)
+                    continue;
                 var button = CreateSidebarFooterButton(page.Glyph(), page.DisplayName());
                 button.Background = transparentBrush;
                 button.Click += (s, e) => SetSidebarPage(page);
@@ -97,13 +99,10 @@ namespace Orion
             {
                 if (e.PropertyName == nameof(MainWindowViewModel.SelectedSidebarPage))
                     UpdateSidebarNavHighlight(activeBrush, transparentBrush);
-                if (e.PropertyName == nameof(MainWindowViewModel.TabLayout))
-                    UpdateTabLayoutMenu();
                 if (e.PropertyName == nameof(MainWindowViewModel.ShowSidebar))
                     InvalidatePaneLayout();
             };
             UpdateSidebarNavHighlight(activeBrush, transparentBrush);
-            UpdateTabLayoutMenu();
         }
 
         private static Button CreateSidebarFooterButton(string glyph, string name)
@@ -135,9 +134,12 @@ namespace Orion
 
         /// <summary>
         /// Central method to switch sidebar page, keeping context menu radio items in sync.
+        /// With Top tabs the tabs are above the page, so bookmarks take their place here.
         /// </summary>
         private void SetSidebarPage(SidebarPage page)
         {
+            if (page == SidebarPage.tabs && !IsSidebarLayout)
+                page = SidebarPage.bookmarks;
             ViewModel.SelectedSidebarPage = page;
             foreach ((SidebarPage m, RadioMenuFlyoutItem item) in _sidebarContextMenuItems)
                 item.IsChecked = m == page;
@@ -145,30 +147,6 @@ namespace Orion
                 InitializeBookmarks();
             if (page == SidebarPage.reading_list)
                 InitializeReadingList();
-        }
-
-        private void TabLayoutMenuItem_Click(object sender, RoutedEventArgs e)
-        {
-            if (ReferenceEquals(sender, StandardLayoutMenuItem))
-            {
-                ViewModel.TabLayout = TabLayout.standard;
-            }
-            else if (ReferenceEquals(sender, CompactLayoutMenuItem))
-            {
-                ViewModel.TabLayout = TabLayout.compact;
-            }
-            else if (ReferenceEquals(sender, VerticalLayoutMenuItem))
-            {
-                ViewModel.TabLayout = TabLayout.vertical;
-                SetSidebarPage(SidebarPage.tabs);
-            }
-        }
-
-        private void UpdateTabLayoutMenu()
-        {
-            StandardLayoutMenuItem.IsChecked = ViewModel.TabLayout == TabLayout.standard;
-            CompactLayoutMenuItem.IsChecked = ViewModel.TabLayout == TabLayout.compact;
-            VerticalLayoutMenuItem.IsChecked = ViewModel.TabLayout == TabLayout.vertical;
         }
 
         private void SidebarHistory_Click(object sender, RoutedEventArgs e) => LibraryWindow.ShowHistory(profileId: ViewModel.ActiveProfileId);
@@ -210,7 +188,7 @@ namespace Orion
                     BookmarkTreeNode.PersistMove(moved, siblings, idx, parentFolderId);
                 }
             }
-            InitializeBookmarkBar();
+            RefreshFavorites();
         }
 
         private void BookmarksAddFolder_Click(object sender, RoutedEventArgs e) => _ = ShowAddBookmarkFolderDialog();
@@ -349,9 +327,10 @@ namespace Orion
             {
                 var button = new Button
                 {
-                    Width = 36,
-                    Height = 36,
-                    Margin = new Thickness(0, 0, 4, 0),
+                    Style = ChromeIconButtonStyle,
+                    Width = 32,
+                    Height = 32,
+                    Padding = new Thickness(0),
                 };
                 ToolTipService.SetToolTip(button, action.Title);
 

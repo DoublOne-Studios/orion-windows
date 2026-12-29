@@ -338,27 +338,22 @@ namespace Orion
             Assert.Equal(activeTab, saved.ActiveTab);
         }
 
-        [Fact]
-        public void HorizontalTabsVisibility_HiddenInVerticalLayout()
+        [Theory]
+        [InlineData(TabLayout.vertical, Visibility.Collapsed)]
+        [InlineData(TabLayout.standard, Visibility.Visible)]
+        public void TopTabsVisibility_FollowsTheLayout(TabLayout layout, Visibility expected)
         {
-            var vm = new MainWindowViewModel(TestProfile) { TabLayout = TabLayout.vertical };
-            Assert.Equal(Visibility.Collapsed, vm.HorizontalTabsVisibility);
+            var vm = new MainWindowViewModel(TestProfile) { TabLayout = layout };
+            Assert.Equal(expected, vm.TopTabsVisibility);
         }
 
-        [Fact]
-        public void HorizontalTabsVisibility_VisibleInStandardLayout()
-        {
-            var vm = new MainWindowViewModel(TestProfile) { TabLayout = TabLayout.standard };
-            Assert.Equal(Visibility.Visible, vm.HorizontalTabsVisibility);
-        }
-
-        [Fact]
-        public void HorizontalTabsVisibility_CollapsedInCompactLayout()
-        {
-            var vm = new MainWindowViewModel(TestProfile) { TabLayout = TabLayout.compact };
-            Assert.Equal(Visibility.Collapsed, vm.HorizontalTabsVisibility);
-            Assert.Equal(Visibility.Visible, vm.CompactTabsVisibility);
-        }
+        [Theory]
+        [InlineData((int)TabLayout.vertical, TabLayout.vertical)]
+        [InlineData((int)TabLayout.standard, TabLayout.standard)]
+        [InlineData((int)TabLayout.compact, TabLayout.standard)]
+        [InlineData(0, TabLayout.standard)]
+        public void TabLayoutFromSetting_ShowsTheFormerCompactLayoutAsTopTabs(int saved, TabLayout expected) =>
+            Assert.Equal(expected, MainWindowViewModel.TabLayoutFromSetting(saved));
 
         [Fact]
         public void SidebarTabsVisibility_IndependentOfTabLayout()
@@ -369,8 +364,6 @@ namespace Orion
                 SelectedSidebarPage = SidebarPage.tabs
             };
             Assert.Equal(Visibility.Visible, vm.SidebarTabsModeVisibility);
-            Assert.Equal(Visibility.Visible, vm.VerticalGroupHeadersVisibility);
-            Assert.Equal(Visibility.Visible, vm.VerticalTabsVisibility);
         }
 
         [Fact]
@@ -682,13 +675,12 @@ namespace Orion
         }
 
         [Theory]
-        [InlineData(TabLayout.vertical, false, false)]
-        [InlineData(TabLayout.vertical, true, true)]
-        [InlineData(TabLayout.standard, true, false)]
+        [InlineData(false, false)]
+        [InlineData(true, true)]
         public void CreateNewTab_WithOpener_StaysAtTopLevel_WhenNestingDoesNotApply(
-            TabLayout layout, bool showNested, bool openerPinned)
+            bool showNested, bool openerPinned)
         {
-            var vm = new MainWindowViewModel(TestProfile) { TabLayout = layout, ShowNestedVerticalTabs = showNested };
+            var vm = new MainWindowViewModel(TestProfile) { ShowNestedVerticalTabs = showNested };
             BrowserTab opener = vm.CreateNewTab("https://a.com", "A")!;
             opener.IsPinned = openerPinned;
 
@@ -696,6 +688,50 @@ namespace Orion
 
             Assert.Empty(opener.Children);
             Assert.Contains(tab, vm.ActiveGroup!.Model.Tabs);
+        }
+
+        [Fact]
+        public void CreateNewTab_WithOpener_NestsInTopTabsToo()
+        {
+            var vm = new MainWindowViewModel(TestProfile) { TabLayout = TabLayout.standard };
+            BrowserTab opener = vm.CreateNewTab("https://a.com", "A")!;
+
+            BrowserTab tab = vm.CreateNewTab("https://a.com/1", "1", opener: opener)!;
+
+            Assert.Equal([tab], opener.Children);
+        }
+
+        [Fact]
+        public void MoveTab_SavesTheNewParentAndNeighbour()
+        {
+            MainWindowViewModel vm = MakeSidebarViewModel();
+            TabGroup group = vm.ActiveGroup!.Model;
+            BrowserTab opener = vm.CreateNewTab("https://a.com", "A")!;
+            BrowserTab nested = vm.CreateNewTab("https://a.com/1", "1", activate: false, opener: opener)!;
+            BrowserTab other = vm.CreateNewTab("https://b.com", "B")!;
+
+            vm.MoveTab(other, nested);
+            Assert.Equal([other, nested], opener.Children);
+            Assert.Equal((other.Id, opener.Id, nested.Id), OrionBackend.TabMoves[^1]);
+
+            vm.MoveTab(other, null);
+            Assert.Equal(other, group.Tabs[^1]);
+            Assert.Equal((other.Id, 0L, 0L), OrionBackend.TabMoves[^1]);
+        }
+
+        [Fact]
+        public void MoveTab_PinnedTab_SavesTheNextPinnedTab()
+        {
+            MainWindowViewModel vm = MakeSidebarViewModel();
+            BrowserTab first = vm.CreateNewTab("https://a.com", "A")!;
+            BrowserTab second = vm.CreateNewTab("https://b.com", "B")!;
+            first.IsPinned = second.IsPinned = true;
+
+            vm.MoveTab(second, first);
+            Assert.Equal((second.Id, 0L, first.Id), OrionBackend.TabMoves[^1]);
+
+            vm.MoveTab(second, null);
+            Assert.Equal((second.Id, 0L, 0L), OrionBackend.TabMoves[^1]);
         }
 
         [Fact]

@@ -215,5 +215,62 @@ namespace Orion
             TabGroup group = MakeGroup(1);
             _ = Assert.Throws<System.ArgumentException>(() => group.FindContainingCollection(new BrowserTab { Id = 99 }));
         }
+
+        // Top level: pin1 pin2 a b, with a1 and a2 nested under a.
+        private static (TabGroup Group, BrowserTab Pin1, BrowserTab Pin2, BrowserTab A, BrowserTab A1, BrowserTab A2, BrowserTab B) MakeStrip()
+        {
+            var group = new TabGroup();
+            var pin1 = new BrowserTab { Id = 1, IsPinned = true };
+            var pin2 = new BrowserTab { Id = 2, IsPinned = true };
+            var a = new BrowserTab { Id = 3 };
+            var a1 = new BrowserTab { Id = 4 };
+            var a2 = new BrowserTab { Id = 5 };
+            var b = new BrowserTab { Id = 6 };
+            a.Children.Add(a1);
+            a.Children.Add(a2);
+            foreach (BrowserTab tab in new[] { pin1, pin2, a, b })
+                group.AddTab(tab);
+            return (group, pin1, pin2, a, a1, a2, b);
+        }
+
+        [Fact]
+        public void MoveTabBefore_NestedTab_JoinsItsFlow()
+        {
+            var (group, _, _, a, a1, a2, b) = MakeStrip();
+            Assert.True(group.MoveTabBefore(b, a2));
+            Assert.Equal([a1, b, a2], a.Children);
+        }
+
+        [Fact]
+        public void MoveTabBefore_TakesNestedTabsAlong()
+        {
+            var (group, pin1, pin2, a, a1, a2, b) = MakeStrip();
+            Assert.True(group.MoveTabBefore(a, null));
+            Assert.Equal([pin1, pin2, b, a, a1, a2], group.FlattenedTabs);
+        }
+
+        [Fact]
+        public void MoveTabBefore_ItselfOrATabUnderIt_DoesNothing()
+        {
+            var (group, _, _, a, a1, _, _) = MakeStrip();
+            Assert.False(group.MoveTabBefore(a, a));
+            Assert.False(group.MoveTabBefore(a, a1));
+            Assert.False(group.MoveTabBefore(a, new BrowserTab()));
+            Assert.False(group.MoveTabBefore(new BrowserTab(), a));
+        }
+
+        [Fact]
+        public void MoveTabBefore_KeepsPinnedTabsAhead()
+        {
+            var (group, pin1, pin2, a, _, _, b) = MakeStrip();
+            Assert.True(group.MoveTabBefore(b, pin2));
+            Assert.Equal([pin1, pin2, b, a], group.Tabs);
+
+            Assert.True(group.MoveTabBefore(pin1, a));
+            Assert.Equal([pin2, pin1, b, a], group.Tabs);
+
+            Assert.True(group.MoveTabBefore(pin1, pin2));
+            Assert.Equal([pin1, pin2, b, a], group.Tabs);
+        }
     }
 }

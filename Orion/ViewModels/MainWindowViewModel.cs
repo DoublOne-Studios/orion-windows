@@ -1,6 +1,5 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Media;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
@@ -34,8 +33,6 @@ namespace Orion
             _ => PhosphorIcons.File,
         };
     }
-
-    public enum ProfileDisplayMode { IconOnly = 1, NameOnly = 2, IconAndName = 3 }
 
     /// <summary>
     /// ViewModel for MainWindow managing tab groups and tabs.
@@ -174,17 +171,26 @@ namespace Orion
         public Func<BrowserTab, NativeWebView>? WebViewFactory { get; set; }
 
         [ObservableProperty]
-        [NotifyPropertyChangedFor(nameof(HorizontalTabsVisibility))]
-        [NotifyPropertyChangedFor(nameof(CompactTabsVisibility))]
-        [NotifyPropertyChangedFor(nameof(BookmarkBarVisibility))]
+        [NotifyPropertyChangedFor(nameof(TopTabsVisibility))]
         public partial TabLayout TabLayout { get; set; } = TabLayout.vertical;
 
         partial void OnTabLayoutChanged(TabLayout value) =>
             OrionBackend.SetIntSetting(ActiveProfileId, "settings::tabs::tab_layout", "settings::tabs",
                 "tab_layout", (int)value, (int)TabLayout.vertical);
 
+        /// <summary>
+        /// The layout for a saved tab_layout value. There are two: the sidebar
+        /// (vertical) and Top tabs (standard). Profiles saved with the former
+        /// compact layout, tabs squeezed into the title bar, get Top tabs.
+        /// </summary>
+        public static TabLayout TabLayoutFromSetting(int value) =>
+            value == (int)TabLayout.vertical ? TabLayout.vertical : TabLayout.standard;
+
+        /// <summary>
+        /// Whether Top tabs shows the favourites (the bookmarks bar's sites)
+        /// next to the tabs. The sidebar always shows them.
+        /// </summary>
         [ObservableProperty]
-        [NotifyPropertyChangedFor(nameof(BookmarkBarVisibility))]
         public partial bool ShowBookmarkBar { get; set; }
 
         partial void OnShowBookmarkBarChanged(bool value) =>
@@ -198,33 +204,10 @@ namespace Orion
             {
                 if (SetProperty(ref field, value))
                 {
-                    OnPropertyChanged(nameof(ProfileIconVisibility));
-                    OnPropertyChanged(nameof(ProfileNameVisibility));
-                    OnPropertyChanged(nameof(ActiveProfileDisplayIcon));
-                    OnPropertyChanged(nameof(ActiveProfileIconForeground));
                     OnPropertyChanged(nameof(ActiveProfileName));
                 }
             }
         }
-
-        [ObservableProperty]
-        [NotifyPropertyChangedFor(nameof(ProfileIconVisibility))]
-        [NotifyPropertyChangedFor(nameof(ProfileNameVisibility))]
-        public partial ProfileDisplayMode ProfileDisplayMode { get; set; } = ProfileDisplayMode.IconOnly;
-
-        partial void OnProfileDisplayModeChanged(ProfileDisplayMode value) =>
-            OrionBackend.SetIntSetting(ActiveProfileId, "settings::appearance::profile_display_mode", "settings::appearance",
-                "profile_display_mode", (int)value, (int)ProfileDisplayMode.IconOnly);
-
-        public Visibility ProfileIconVisibility =>
-            ProfileDisplayMode != ProfileDisplayMode.NameOnly ? Visibility.Visible : Visibility.Collapsed;
-
-        public Visibility ProfileNameVisibility =>
-            ProfileDisplayMode != ProfileDisplayMode.IconOnly ? Visibility.Visible : Visibility.Collapsed;
-
-        public string ActiveProfileDisplayIcon => ActiveProfile.DisplayIcon;
-
-        public Brush ActiveProfileIconForeground => ActiveProfile.IconForeground;
 
         public string ActiveProfileName => ActiveProfile.Name;
 
@@ -270,13 +253,12 @@ namespace Orion
         }
 
         /// <summary>
-        /// True while window fullscreen hides the top chrome (toolbar, tab strip,
-        /// bookmark bar). Set by the View's fullscreen controller; never persisted.
+        /// True while window fullscreen hides the top chrome (title bar, toolbar).
+        /// Set by the View's fullscreen controller; never persisted.
         /// </summary>
         [ObservableProperty]
         [NotifyPropertyChangedFor(nameof(TitleBarVisibility))]
-        [NotifyPropertyChangedFor(nameof(HorizontalTabsVisibility))]
-        [NotifyPropertyChangedFor(nameof(BookmarkBarVisibility))]
+        [NotifyPropertyChangedFor(nameof(TopTabsVisibility))]
         public partial bool IsChromeHiddenForFullscreen { get; set; }
 
         public Visibility TitleBarVisibility =>
@@ -288,7 +270,6 @@ namespace Orion
         [NotifyPropertyChangedFor(nameof(SidebarBookmarksVisibility))]
         [NotifyPropertyChangedFor(nameof(SidebarReadingListVisibility))]
         [NotifyPropertyChangedFor(nameof(SidebarHeaderText))]
-        [NotifyPropertyChangedFor(nameof(NewTabSidebarButtonVisibility))]
         public partial SidebarPage SelectedSidebarPage { get; set; } = SidebarPage.windows;
 
         partial void OnSelectedSidebarPageChanged(SidebarPage value) =>
@@ -792,9 +773,6 @@ namespace Orion
                         value.IsSelected = true;
                         value.PropertyChanged += OnActiveGroupPropertyChanged;
                     }
-                    OnPropertyChanged(nameof(ActiveGroupTabs));
-                    OnPropertyChanged(nameof(FlattenedActiveGroupTabs));
-                    OnPropertyChanged(nameof(ActiveGroupName));
                     OnPropertyChanged(nameof(SidebarHeaderText));
                     OnPropertyChanged(nameof(ActiveTab));
                     OnPropertyChanged(nameof(ActiveTabViewModel));
@@ -813,16 +791,6 @@ namespace Orion
         /// </summary>
         public BrowserTabViewModel? ActiveTabViewModel =>
             ActiveGroup?.ActiveTab is { } tab ? GetOrCreateTabViewModel(tab) : null;
-
-        /// <summary>
-        /// Tabs from the active group for binding.
-        /// </summary>
-        public ObservableCollection<BrowserTab>? ActiveGroupTabs => ActiveGroup?.Model.Tabs;
-
-        /// <summary>
-        /// Flattened tabs from the active group for horizontal tab binding.
-        /// </summary>
-        public FlattenedTabCollection? FlattenedActiveGroupTabs => ActiveGroup?.Model.FlattenedTabCollection;
 
         [ObservableProperty]
         public partial bool ShowNestedVerticalTabs { get; set; } = true;
@@ -847,43 +815,9 @@ namespace Orion
                 tab.NotifyTitleVisibilityChanged();
         }
 
-        /// <summary>
-        /// Display label for the active group (name if saved, tab count if unsaved).
-        /// </summary>
-        public string ActiveGroupName => ActiveGroup?.Model.DisplayName ?? string.Empty;
-
-        /// <summary>
-        /// Visibility for horizontal tab strip (hidden in vertical layout).
-        /// </summary>
-        public Visibility HorizontalTabsVisibility =>
-            TabLayout == TabLayout.standard && !IsChromeHiddenForFullscreen ? Visibility.Visible : Visibility.Collapsed;
-
-        public Visibility CompactTabsVisibility =>
-            TabLayout == TabLayout.compact ? Visibility.Visible : Visibility.Collapsed;
-
-        /// <summary>
-        /// Visibility for the bookmark bar. The sidebar (vertical) layout shows
-        /// the bar's sites as favourites tiles in the sidebar instead.
-        /// </summary>
-        public Visibility BookmarkBarVisibility =>
-            ShowBookmarkBar && !IsChromeHiddenForFullscreen && TabLayout != TabLayout.vertical
-                ? Visibility.Visible : Visibility.Collapsed;
-
-        /// <summary>
-        /// Visibility for vertical tab list in the sidebar (always visible when sidebar shows tabs).
-        /// </summary>
-        public Visibility VerticalTabsVisibility => Visibility.Visible;
-
-        /// <summary>
-        /// Visibility for vertical group headers in the sidebar (always visible).
-        /// </summary>
-        public Visibility VerticalGroupHeadersVisibility => Visibility.Visible;
-
-        /// <summary>
-        /// Visibility for new tab sidebar button (shown in Tabs sidebar mode).
-        /// </summary>
-        public Visibility NewTabSidebarButtonVisibility =>
-            SelectedSidebarPage == SidebarPage.tabs ? Visibility.Visible : Visibility.Collapsed;
+        /// <summary>Visibility for the tab strip and toolbar of the Top tabs layout.</summary>
+        public Visibility TopTabsVisibility =>
+            TabLayout != TabLayout.vertical && !IsChromeHiddenForFullscreen ? Visibility.Visible : Visibility.Collapsed;
 
         /// <summary>
         /// Visibility for the tabs panel in the sidebar.
@@ -1164,8 +1098,8 @@ namespace Orion
         /// </summary>
         /// <param name="url">Initial URL for the tab.</param>
         /// <param name="opener">
-        /// The tab whose page opened this one. In the sidebar layout the new
-        /// tab nests under it when "Show flows" is on.
+        /// The tab whose page opened this one. The new tab nests under it when
+        /// "Show flows" is on.
         /// </param>
         /// <returns>The newly created tab, or null if no active group.</returns>
         public BrowserTab? CreateNewTab(string url = "about:blank", string? title = null,
@@ -1216,8 +1150,7 @@ namespace Orion
         }
 
         private bool CanNestUnder(TabGroup group, BrowserTab opener) =>
-            ShowNestedVerticalTabs && TabLayout == TabLayout.vertical
-            && !opener.IsPinned && group.TabExists(opener);
+            ShowNestedVerticalTabs && !opener.IsPinned && group.TabExists(opener);
 
         /// <summary>
         /// Saves where a tab sits in the tree (parent and order), together with
@@ -1228,6 +1161,26 @@ namespace Orion
             if (tab.Id == 0 || !group.TryFindParentTab(tab, out BrowserTab? parent))
                 return;
             OrionBackend.MoveTab(tab.Id, group.Id, parent?.Id ?? 0, group.NextSavedTabId(tab), isNested: true);
+        }
+
+        /// <summary>
+        /// Moves a tab of the active group (dragged in the strip) to just
+        /// before another one, or to the end, and saves its place.
+        /// </summary>
+        public void MoveTab(BrowserTab tab, BrowserTab? before)
+        {
+            if (ActiveGroup?.Model is not { } group || !group.MoveTabBefore(tab, before))
+                return;
+            if (!tab.IsPinned)
+            {
+                SaveTabPlace(group, tab);
+            }
+            else if (tab.Id != 0)
+            {
+                long nextPinned = group.Tabs.SkipWhile(t => t != tab).Skip(1)
+                    .FirstOrDefault(t => t.IsPinned && t.Id != 0)?.Id ?? 0;
+                OrionBackend.MoveTab(tab.Id, group.Id, 0, nextPinned, isNested: false);
+            }
         }
 
         /// <summary>
@@ -2019,7 +1972,6 @@ namespace Orion
 
             if (e.PropertyName == nameof(TabGroupViewModel.DisplayName))
             {
-                OnPropertyChanged(nameof(ActiveGroupName));
                 OnPropertyChanged(nameof(SidebarHeaderText));
             }
         }

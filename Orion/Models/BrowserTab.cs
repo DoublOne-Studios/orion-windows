@@ -1,6 +1,5 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
 using System;
@@ -68,7 +67,6 @@ namespace Orion
         public partial long Id { get; set; }
 
         [ObservableProperty]
-        [NotifyPropertyChangedFor(nameof(DisplayHeader))]
         [NotifyPropertyChangedFor(nameof(SiteBadgeBrush))]
         [NotifyPropertyChangedFor(nameof(SiteBadgeText))]
         public partial string Title { get; set; } = "Blank Tab";
@@ -81,27 +79,15 @@ namespace Orion
         public partial string Url { get; set; } = "about:blank";
 
         [ObservableProperty]
-        [NotifyPropertyChangedFor(nameof(DisplayHeader))]
-        [NotifyPropertyChangedFor(nameof(DisplayIsClosable))]
-        [NotifyPropertyChangedFor(nameof(CloseButtonVisibility))]
         [NotifyPropertyChangedFor(nameof(HoverCloseButtonVisibility))]
-        [NotifyPropertyChangedFor(nameof(TabMaxWidth))]
         public partial bool IsPinned { get; set; }
 
         [ObservableProperty]
         [NotifyPropertyChangedFor(nameof(HoverCloseButtonVisibility))]
         public partial bool IsPointerHovered { get; set; }
 
-        public string DisplayHeader => IsPinned || !GlobalShowTitles ? "" : Title;
-
-        public bool DisplayIsClosable => !IsPinned;
-
-        public Visibility CloseButtonVisibility => IsPinned ? Visibility.Collapsed : Visibility.Visible;
-
         public Visibility HoverCloseButtonVisibility =>
             !IsPinned && IsPointerHovered ? Visibility.Visible : Visibility.Collapsed;
-
-        public double TabMaxWidth => IsPinned || !GlobalShowTitles ? 36 : 10000;
 
         [ObservableProperty]
         public partial long GroupId { get; set; }
@@ -118,7 +104,6 @@ namespace Orion
         /// </summary>
         [ObservableProperty]
         [NotifyPropertyChangedFor(nameof(ShowsLoadingIndicator))]
-        [NotifyPropertyChangedFor(nameof(FaviconIconSource))]
         [NotifyPropertyChangedFor(nameof(FaviconImageVisibility))]
         [NotifyPropertyChangedFor(nameof(SiteBadgeTextVisibility))]
         [NotifyPropertyChangedFor(nameof(NewTabBadgeIconVisibility))]
@@ -194,7 +179,6 @@ namespace Orion
         private static SolidColorBrush? s_transparentBrush;
 
         [ObservableProperty]
-        [NotifyPropertyChangedFor(nameof(FaviconIconSource))]
         [NotifyPropertyChangedFor(nameof(SiteBadgeBrush))]
         [NotifyPropertyChangedFor(nameof(SiteBadgeTextVisibility))]
         [NotifyPropertyChangedFor(nameof(NewTabBadgeIconVisibility))]
@@ -221,25 +205,19 @@ namespace Orion
         public static bool GlobalShowFavicons { get; set; } = true;
         public static bool GlobalShowTitles { get; set; } = true;
 
-        public IconSource? FaviconIconSource =>
-            GlobalShowFavicons && !IsLoading && FaviconImage is ImageSource src ? new ImageIconSource { ImageSource = src } : null;
-
         public Visibility FaviconVisibility => GlobalShowFavicons ? Visibility.Visible : Visibility.Collapsed;
 
         public Visibility TitleVisibility => GlobalShowTitles ? Visibility.Visible : Visibility.Collapsed;
 
         public void NotifyFaviconVisibilityChanged()
         {
-            OnPropertyChanged(nameof(FaviconIconSource));
             OnPropertyChanged(nameof(FaviconVisibility));
             OnPropertyChanged(nameof(ShowsLoadingIndicator));
         }
 
         public void NotifyTitleVisibilityChanged()
         {
-            OnPropertyChanged(nameof(DisplayHeader));
             OnPropertyChanged(nameof(TitleVisibility));
-            OnPropertyChanged(nameof(TabMaxWidth));
         }
 
         [ObservableProperty]
@@ -289,17 +267,8 @@ namespace Orion
         /// <summary>Clears <see cref="Unpinned"/> subscribers between unit tests.</summary>
         internal static void ResetUnpinnedSubscribers() => Unpinned = null;
 
-        public BrowserTab()
-        {
-            Children.CollectionChanged += (_, _) => OnPropertyChanged(nameof(VerticalTabContentMargin));
-        }
-
-        // Collection of child items. Used for nested nodes in the TreeView.
+        /// <summary>The tabs nested under this one.</summary>
         public ObservableCollection<BrowserTab> Children { get; set; } = [];
-
-        /// <summary>Pulls leaf tabs over WinUI TreeViewItem's empty chevron gutter so badges align with "+ New tab".</summary>
-        public Thickness VerticalTabContentMargin =>
-            Children.Count > 0 ? new Thickness(0) : new Thickness(-18, 0, 0, 0);
 
         /// <summary>
         /// True while the tabs nested under this one are folded away in the

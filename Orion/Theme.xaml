@@ -27,6 +27,8 @@
             <SolidColorBrush x:Key="OrionFrameStrokeBrush" Color="#14FFFFFF" />
             <SolidColorBrush x:Key="OrionPageSurfaceBrush" Color="#FF15161B" />
             <SolidColorBrush x:Key="OrionTextPrimaryBrush" Color="#FFE6E8EE" />
+            <!--  Text on a hovered, pressed or selected row  -->
+            <SolidColorBrush x:Key="OrionRowActiveTextBrush" Color="#FFE6E8EE" />
             <SolidColorBrush x:Key="OrionTextSecondaryBrush" Color="#FFB7BBC6" />
             <SolidColorBrush x:Key="OrionTextTertiaryBrush" Color="#FF8A8F9C" />
             <SolidColorBrush x:Key="OrionPrivateBadgeBackgroundBrush" Color="#247C6AE6" />
@@ -64,6 +66,7 @@
             <SolidColorBrush x:Key="OrionFrameStrokeBrush" Color="#14000000" />
             <SolidColorBrush x:Key="OrionPageSurfaceBrush" Color="#FFFBFAF7" />
             <SolidColorBrush x:Key="OrionTextPrimaryBrush" Color="#FF1D1E22" />
+            <SolidColorBrush x:Key="OrionRowActiveTextBrush" Color="#FF1D1E22" />
             <SolidColorBrush x:Key="OrionTextSecondaryBrush" Color="#FF4A4F5C" />
             <SolidColorBrush x:Key="OrionTextTertiaryBrush" Color="#FF6C7180" />
             <SolidColorBrush x:Key="OrionPrivateBadgeBackgroundBrush" Color="#187C6AE6" />
@@ -102,6 +105,7 @@
             <SolidColorBrush x:Key="OrionFrameStrokeBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
             <SolidColorBrush x:Key="OrionPageSurfaceBrush" Color="{ThemeResource SystemColorWindowColor}" />
             <SolidColorBrush x:Key="OrionTextPrimaryBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+            <SolidColorBrush x:Key="OrionRowActiveTextBrush" Color="{ThemeResource SystemColorHighlightTextColor}" />
             <SolidColorBrush x:Key="OrionTextSecondaryBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
             <SolidColorBrush x:Key="OrionTextTertiaryBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
             <SolidColorBrush x:Key="OrionPrivateBadgeBackgroundBrush" Color="{ThemeResource SystemColorHighlightColor}" />

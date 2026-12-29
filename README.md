@@ -149,12 +149,12 @@ Most features work on both engines. These are the differences.
 | Command Bar | `Ctrl+T` / `Ctrl+K` quick launcher searching open tabs, history, bookmarks, and browser actions |
 | Profiles | Separate data per profile, launch shortcuts, snapshots, one process per profile |
 | Navigation | Two-tone address pill, search engine picked on first launch, page zoom, Start Page (`orion://newtab`), per-site user agent, custom error pages, PDF viewing |
-| History and bookmarks | History library with search, bookmark tree and bar, folders |
+| History and bookmarks | History library with search, bookmark tree, favourites, folders |
 | Reading list | Add, mark read, library and sidebar |
 | Downloads | Download manager with progress, cancel, restart and history |
 | Passwords | Password manager, save prompts, autofill, CSV import, encrypted with Windows DPAPI |
 | Web platform | Find in page, authentication prompts, popup blocking, context menus |
-| Appearance | Light, dark, system and High Contrast themes, bundled Phosphor icons, rounded page frame, layout picker (Sidebar / Top tabs / Compact rail), Settings search |
+| Appearance | Light, dark, system and High Contrast themes, bundled Phosphor icons, rounded page frame, layout picker (Sidebar / Top tabs), Settings search |
 | Privacy | Cookie and tracking-prevention settings, per-site permissions, profile data export and import |
 | Updates | Installs made with the installer update in the background from GitHub Releases |
 
@@ -199,7 +199,7 @@ Most features work on both engines. These are the differences.
 
 **Bookmarks**
 - Bookmark tree with folders (create, rename, move, delete)
-- Bookmarks bar (toggle)
+- Bookmarks bar sites as favourites, in the sidebar or next to Top tabs (toggle)
 - Add bookmark and folder from the current page
 - Recently bookmarked menu
 

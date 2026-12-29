@@ -39,7 +39,6 @@ namespace Orion
             {
                 _isLoadingSettings = true;
                 StandardTabLayoutRadio.IsChecked = MainViewModel!.TabLayout == TabLayout.standard;
-                CompactTabLayoutRadio.IsChecked = MainViewModel!.TabLayout == TabLayout.compact;
                 VerticalTabLayoutRadio.IsChecked = MainViewModel!.TabLayout == TabLayout.vertical;
                 _isLoadingSettings = false;
             }

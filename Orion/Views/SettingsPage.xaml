@@ -853,28 +853,14 @@
                         <Border Style="{StaticResource SettingsCardStyle}">
                             <StackPanel>
                                 <models:SettingsRow
-                                    Description="Shown as favourite tiles in Sidebar layout, or a bar in Top tabs"
+                                    Description="Site tiles left of the tabs. The sidebar layout always shows them"
                                     Glyph="&#xE46A;"
-                                    Header="Show bookmarks bar">
+                                    Header="Show favourites next to Top tabs">
                                     <CheckBox
                                         x:Name="ShowBookmarksBarCheckBox"
                                         Checked="ShowBookmarksBar_Changed"
                                         Style="{StaticResource SwitchCheckBoxStyle}"
                                         Unchecked="ShowBookmarksBar_Changed" />
-                                </models:SettingsRow>
-                                <Border Style="{StaticResource SettingsDividerStyle}" />
-                                <models:SettingsRow
-                                    Description="How items appear on the classic horizontal bookmarks bar"
-                                    Glyph="&#xE0EC;"
-                                    Header="Bookmarks bar style">
-                                    <ComboBox
-                                        x:Name="BookmarksBarComboBox"
-                                        SelectionChanged="BookmarksBarStyle_SelectionChanged"
-                                        Style="{StaticResource SettingsComboBoxStyle}">
-                                        <ComboBoxItem Content="Text only" />
-                                        <ComboBoxItem Content="Icon and text" />
-                                        <ComboBoxItem Content="Icon only" />
-                                    </ComboBox>
                                 </models:SettingsRow>
                                 <Border Style="{StaticResource SettingsDividerStyle}" />
                                 <models:SettingsRow
@@ -963,7 +949,6 @@
                         <Border Padding="20,20,20,16" Style="{StaticResource SettingsCardStyle}">
                             <Grid ColumnSpacing="16">
                                 <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
@@ -1059,50 +1044,6 @@
                                             Grid.Row="2"
                                             Background="{ThemeResource SettingsThumbPageBrush}"
                                             CornerRadius="6" />
-                                    </Grid>
-                                </RadioButton>
-
-                                <!--  3. Compact rail (CompactTabLayoutRadio)  -->
-                                <RadioButton
-                                    x:Name="CompactTabLayoutRadio"
-                                    Grid.Column="2"
-                                    AutomationProperties.Name="Compact rail layout"
-                                    Checked="TabLayout_Changed"
-                                    GroupName="TabLayout"
-                                    Style="{StaticResource LayoutThumbRadioStyle}"
-                                    Tag="Compact rail">
-                                    <Grid ColumnSpacing="8">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="14" />
-                                            <ColumnDefinition Width="*" />
-                                        </Grid.ColumnDefinitions>
-                                        <StackPanel
-                                            Grid.Column="0"
-                                            Padding="0,4,0,0"
-                                            Spacing="6">
-                                            <Border
-                                                Width="8"
-                                                Height="8"
-                                                HorizontalAlignment="Left"
-                                                Background="{ThemeResource SettingsThumbBarStrongBrush}"
-                                                CornerRadius="4" />
-                                            <Border
-                                                Width="8"
-                                                Height="8"
-                                                HorizontalAlignment="Left"
-                                                Background="{ThemeResource SettingsThumbBarBrush}"
-                                                CornerRadius="4" />
-                                            <Border
-                                                Width="8"
-                                                Height="8"
-                                                HorizontalAlignment="Left"
-                                                Background="{ThemeResource SettingsThumbBarBrush}"
-                                                CornerRadius="4" />
-                                        </StackPanel>
-                                        <Border
-                                            Grid.Column="1"
-                                            Background="{ThemeResource SettingsThumbPageBrush}"
-                                            CornerRadius="7" />
                                     </Grid>
                                 </RadioButton>
                             </Grid>

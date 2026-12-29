@@ -76,11 +76,7 @@ namespace Orion
         /// </summary>
         public IEnumerable<BrowserTab> FlattenedTabs => FlattenTabs(Tabs);
 
-        /// <summary>
-        /// Flattened collection as IList for TabView binding with drag-drop support.
-        /// TabView requires IList to perform drag-drop reordering — it calls
-        /// RemoveAt/Insert directly on the bound collection.
-        /// </summary>
+        /// <summary>Flattened collection as a bindable, indexable list.</summary>
         public FlattenedTabCollection FlattenedTabCollection { get; }
 
         private static IEnumerable<BrowserTab> FlattenTabs(IEnumerable<BrowserTab> tabs)
@@ -228,6 +224,41 @@ namespace Orion
         }
 
         /// <summary>
+        /// Moves a tab, with everything nested under it, to just before
+        /// <paramref name="before"/> and next to it in the tree, or to the end
+        /// of the top level when that is null. Pinned tabs stay ahead of the
+        /// others. False when there is nothing to move.
+        /// </summary>
+        public bool MoveTabBefore(BrowserTab tab, BrowserTab? before)
+        {
+            if (!TabExists(tab) || tab == before
+                || (before != null && (!TabExists(before) || FlattenTabs(tab.Children).Contains(before))))
+                return false;
+
+            _ = FindContainingCollection(tab).Remove(tab);
+            if (before != null && before.IsPinned == tab.IsPinned)
+            {
+                ObservableCollection<BrowserTab> siblings = FindContainingCollection(before);
+                siblings.Insert(siblings.IndexOf(before), tab);
+            }
+            else if (tab.IsPinned)
+            {
+                BrowserTab? lastPinned = Tabs.LastOrDefault(t => t.IsPinned);
+                Tabs.Insert(lastPinned == null ? 0 : Tabs.IndexOf(lastPinned) + 1, tab);
+            }
+            else if (before != null && Tabs.FirstOrDefault(t => !t.IsPinned) is { } firstUnpinned)
+            {
+                Tabs.Insert(Tabs.IndexOf(firstUnpinned), tab);
+            }
+            else
+            {
+                Tabs.Add(tab);
+            }
+            NotifyTreeChanged();
+            return true;
+        }
+
+        /// <summary>
         /// The saved tab that follows <paramref name="tab"/> and everything
         /// nested under it, or 0 at the end: the core's "insert before" row for
         /// this place in the tree. Pinned tabs don't count, because their rows
@@ -269,57 +300,6 @@ namespace Orion
             }
 
             NotifyTreeChanged();
-        }
-
-        /// <summary>
-        /// Ensures pinned tabs are at the root level, at the top, and have no children.
-        /// Called after TreeView drag-drop which modifies collections directly.
-        /// </summary>
-        public void EnforcePinnedConstraints()
-        {
-            // Un-nest any pinned tab that was dropped as a child
-            foreach (BrowserTab parent in FlattenedTabs.ToList())
-            {
-                for (int i = parent.Children.Count - 1; i >= 0; i--)
-                {
-                    if (parent.Children[i].IsPinned)
-                    {
-                        BrowserTab pinned = parent.Children[i];
-                        parent.Children.RemoveAt(i);
-                        Tabs.Insert(0, pinned);
-                    }
-                }
-            }
-
-            // Move children off pinned tabs (promote to root after pinned section)
-            for (int i = 0; i < Tabs.Count; i++)
-            {
-                if (Tabs[i].IsPinned && Tabs[i].Children.Count > 0)
-                {
-                    BrowserTab pinned = Tabs[i];
-                    int insertAt = i + 1;
-                    while (pinned.Children.Count > 0)
-                    {
-                        BrowserTab child = pinned.Children[0];
-                        pinned.Children.RemoveAt(0);
-                        Tabs.Insert(insertAt++, child);
-                    }
-                }
-            }
-
-            // Bubble pinned tabs to the top
-            int pinnedInsertIndex = 0;
-            for (int i = 0; i < Tabs.Count; i++)
-            {
-                if (Tabs[i].IsPinned && i != pinnedInsertIndex)
-                {
-                    BrowserTab tab = Tabs[i];
-                    Tabs.RemoveAt(i);
-                    Tabs.Insert(pinnedInsertIndex, tab);
-                }
-                if (pinnedInsertIndex < Tabs.Count && Tabs[pinnedInsertIndex].IsPinned)
-                    pinnedInsertIndex++;
-            }
         }
 
         public bool TabExists(BrowserTab tab)

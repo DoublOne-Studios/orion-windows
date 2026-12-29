@@ -99,47 +99,17 @@ namespace Orion
         }
 
         [Fact]
-        public void HorizontalTabsVisibility_CollapsedWhenChromeHidden_EvenInStandardLayout()
+        public void TopTabsVisibility_CollapsedWhenChromeHidden_EvenInTopTabsLayout()
         {
             var vm = new MainWindowViewModel(TestProfile)
             {
                 TabLayout = TabLayout.standard,
                 IsChromeHiddenForFullscreen = true
             };
-            Assert.Equal(Visibility.Collapsed, vm.HorizontalTabsVisibility);
+            Assert.Equal(Visibility.Collapsed, vm.TopTabsVisibility);
 
             vm.IsChromeHiddenForFullscreen = false;
-            Assert.Equal(Visibility.Visible, vm.HorizontalTabsVisibility);
-        }
-
-        [Fact]
-        public void BookmarkBarVisibility_CollapsedWhenChromeHidden()
-        {
-            // The sidebar layout (the default) has no bookmark bar; test the top-tabs layout.
-            var vm = new MainWindowViewModel(TestProfile)
-            {
-                TabLayout = TabLayout.standard,
-                ShowBookmarkBar = true,
-                IsChromeHiddenForFullscreen = true
-            };
-            Assert.Equal(Visibility.Collapsed, vm.BookmarkBarVisibility);
-
-            vm.IsChromeHiddenForFullscreen = false;
-            Assert.Equal(Visibility.Visible, vm.BookmarkBarVisibility);
-        }
-
-        [Fact]
-        public void CompactTabsVisibility_UnaffectedByChromeHidden()
-        {
-            // The compact tab strip lives inside the title bar, which collapses
-            // as a whole, so its own visibility must not change.
-            var vm = new MainWindowViewModel(TestProfile)
-            {
-                TabLayout = TabLayout.compact,
-                IsChromeHiddenForFullscreen = true
-            };
-
-            Assert.Equal(Visibility.Visible, vm.CompactTabsVisibility);
+            Assert.Equal(Visibility.Visible, vm.TopTabsVisibility);
         }
 
         [Fact]
@@ -152,8 +122,7 @@ namespace Orion
             vm.IsChromeHiddenForFullscreen = true;
 
             Assert.Contains(nameof(MainWindowViewModel.TitleBarVisibility), raised);
-            Assert.Contains(nameof(MainWindowViewModel.HorizontalTabsVisibility), raised);
-            Assert.Contains(nameof(MainWindowViewModel.BookmarkBarVisibility), raised);
+            Assert.Contains(nameof(MainWindowViewModel.TopTabsVisibility), raised);
         }
     }
 }

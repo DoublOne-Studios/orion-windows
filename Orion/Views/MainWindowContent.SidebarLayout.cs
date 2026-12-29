@@ -13,11 +13,13 @@ using Windows.UI;
 namespace Orion
 {
     /// <summary>
-    /// The sidebar layout (TabLayout.vertical): the address bar, favourites and
-    /// tabs live in a sidebar on the window's Mica, the top strip shrinks to
-    /// navigation buttons plus the page title, and the page sits in a rounded
-    /// frame inset from the window edges. Other layouts keep the classic chrome;
-    /// this file switches between the two by moving and restyling elements.
+    /// The window's two layouts and what they share. In the sidebar layout
+    /// (TabLayout.vertical) the address bar, favourites and tabs live in a
+    /// sidebar, and the title bar shrinks to navigation buttons plus the page
+    /// title. Top tabs puts them above the page instead, see
+    /// MainWindowContent.TopTabs.cs. Both sit on the window's Mica, tinted in
+    /// the space's colour, with the page in a rounded frame. ApplyLayout
+    /// switches by moving the same controls between two sets of hosts.
     /// </summary>
     public sealed partial class MainWindowContent
     {
@@ -26,10 +28,8 @@ namespace Orion
 
         private static readonly Windows.UI.ViewManagement.AccessibilitySettings s_accessibility = new();
 
-        private Brush? _classicPaneBackground;
-        private Brush? _classicSplitPaneBackground;
         private bool _wasSidebarLayout;
-        private bool _sidebarLayoutApplied;
+        private bool _layoutApplied;
         private BrowserTab? _observedSidebarTab;
         private TabGroup? _observedSidebarGroup;
         private readonly Dictionary<string, (Button Tile, Image Img, TextBlock Initial, Border Badge)> _favoriteTileSlots =
@@ -51,8 +51,9 @@ namespace Orion
 
         private void InitializeSidebarLayout()
         {
-            _classicPaneBackground = SidebarPaneRoot.Background;
-            _classicSplitPaneBackground = SidebarSplitView.PaneBackground;
+            // Always a flat list: SyncSidebarTodayTabs indents nested tabs itself.
+            VerticalTabStrip.ItemsSource = _sidebarTodayTabs;
+            InitializeTopTabs();
             ViewModel.PropertyChanged += OnSidebarLayoutViewModelChanged;
             ViewModel.TabGroups.CollectionChanged += (_, _) => RefreshSpaceDots();
             ViewModel.SpaceStylePersistenceFailed += ShowSpaceStyleSaveError;
@@ -74,7 +75,7 @@ namespace Orion
             SidebarPaneHeader.SizeChanged += (_, _) => UpdateVerticalTabScrollViewerHeight();
             ObserveActiveGroupForPinned(ViewModel.ActiveGroup?.Model);
             ObserveActiveTabForChrome(ViewModel.ActiveTab);
-            ApplySidebarLayout();
+            ApplyLayout();
         }
 
         private void OnSidebarLayoutViewModelChanged(object? sender, PropertyChangedEventArgs e)
@@ -82,14 +83,14 @@ namespace Orion
             switch (e.PropertyName)
             {
                 case nameof(MainWindowViewModel.TabLayout):
-                    ApplySidebarLayout();
+                    ApplyLayout();
                     break;
                 case nameof(MainWindowViewModel.ActiveGroup):
                     ObserveActiveGroupForPinned(ViewModel.ActiveGroup?.Model);
                     UpdateSpaceTint();
                     RefreshSpaceDots();
                     RefreshPinnedTabs();
-                    SyncSidebarTodayTabs();
+                    SyncTabLists();
                     RefreshFavoriteTileStates();
                     break;
                 case nameof(MainWindowViewModel.ActiveTab):
@@ -103,6 +104,17 @@ namespace Orion
                 case nameof(MainWindowViewModel.IsChromeHiddenForFullscreen):
                     UpdateSidebarTitleHeaderWidth();
                     UpdatePageFrame();
+                    QueueTitleBarRegions();
+                    break;
+                case nameof(MainWindowViewModel.ShowNestedVerticalTabs):
+                    SyncTabLists();
+                    break;
+                case nameof(MainWindowViewModel.ShowBookmarkBar):
+                    if (!IsSidebarLayout)
+                        RefreshFavorites();
+                    break;
+                case nameof(MainWindowViewModel.ShowWebsiteTitlesInTabs):
+                    UpdateTopTabWidths();
                     break;
             }
         }
@@ -127,7 +139,7 @@ namespace Orion
             {
                 RefreshPinnedTabs();
                 if (e.PropertyName == nameof(BrowserTab.IsPinned))
-                    SyncSidebarTodayTabs();
+                    SyncTabLists();
             }
         }
 
@@ -135,7 +147,7 @@ namespace Orion
         {
             // Root changes arrive on Tabs; child-tab changes only through
             // NotifyTreeChanged (FlattenedTabCollection's Reset), which the
-            // flat Today list needs too.
+            // flat tab lists need too.
             if (_observedSidebarGroup != null)
             {
                 _observedSidebarGroup.Tabs.CollectionChanged -= OnActiveGroupTabsChangedForPinned;
@@ -180,8 +192,17 @@ namespace Orion
         private void OnActiveGroupTabsChangedForPinned(object? sender, NotifyCollectionChangedEventArgs e)
         {
             RefreshPinnedTabs();
-            SyncSidebarTodayTabs();
+            SyncTabLists();
             RefreshFavoriteTileStates();
+        }
+
+        /// <summary>Brings the visible tab list in line with the active space's tabs.</summary>
+        private void SyncTabLists()
+        {
+            if (IsSidebarLayout)
+                SyncSidebarTodayTabs();
+            else
+                SyncTopTabs();
         }
 
         private void SyncSidebarTodayTabs()
@@ -196,9 +217,12 @@ namespace Orion
                 ? NestedTabRows.Build(group.Model.Tabs, ListedAbove)
                 : [.. group.Model.FlattenedTabs.Where(t => !ListedAbove(t)).Select(t => new NestedTabRows.Row(t, 0, 0))];
             foreach (NestedTabRows.Row row in rows)
-                SetSidebarRow(row.Tab, row.IndentLevel, row.NestedCount);
+            {
+                row.Tab.IndentLevel = row.IndentLevel;
+                row.Tab.NestedCount = row.NestedCount;
+            }
 
-            if (UpdateSidebarTodayRows([.. rows.Select(r => r.Tab)]))
+            if (UpdateTabRows(_sidebarTodayTabs, [.. rows.Select(r => r.Tab)]))
             {
                 // Rows changed under the selection. Deferred: TreeView makes
                 // the new rows' containers on the next layout pass.
@@ -211,43 +235,38 @@ namespace Orion
             QueueNestedTabLines();
         }
 
-        private static void SetSidebarRow(BrowserTab tab, int indentLevel, int nestedCount)
-        {
-            tab.IndentLevel = indentLevel;
-            tab.NestedCount = nestedCount;
-        }
-
         /// <summary>
-        /// Brings the Today rows in line with <paramref name="desired"/>,
+        /// Brings a list of tabs in line with <paramref name="desired"/>,
         /// touching only what changed so the other rows keep their state.
         /// False when nothing changed.
         /// </summary>
-        private bool UpdateSidebarTodayRows(List<BrowserTab> desired)
+        private static bool UpdateTabRows(
+            System.Collections.ObjectModel.ObservableCollection<BrowserTab> rows, List<BrowserTab> desired)
         {
-            if (_sidebarTodayTabs.SequenceEqual(desired))
+            if (rows.SequenceEqual(desired))
                 return false;
 
             var keep = new HashSet<BrowserTab>(desired);
-            BrowserTab[] kept = [.. _sidebarTodayTabs.Where(keep.Contains)];
+            BrowserTab[] kept = [.. rows.Where(keep.Contains)];
             var keptSet = new HashSet<BrowserTab>(kept);
             if (kept.Length == 0 || !kept.SequenceEqual(desired.Where(keptSet.Contains)))
             {
                 // Another space, or a new order: start over.
-                _sidebarTodayTabs.Clear();
+                rows.Clear();
                 foreach (BrowserTab tab in desired)
-                    _sidebarTodayTabs.Add(tab);
+                    rows.Add(tab);
                 return true;
             }
 
-            for (int i = _sidebarTodayTabs.Count - 1; i >= 0; i--)
+            for (int i = rows.Count - 1; i >= 0; i--)
             {
-                if (!keep.Contains(_sidebarTodayTabs[i]))
-                    _sidebarTodayTabs.RemoveAt(i);
+                if (!keep.Contains(rows[i]))
+                    rows.RemoveAt(i);
             }
             for (int i = 0; i < desired.Count; i++)
             {
                 if (!keptSet.Contains(desired[i]))
-                    _sidebarTodayTabs.Insert(i, desired[i]);
+                    rows.Insert(i, desired[i]);
             }
             return true;
         }
@@ -351,96 +370,70 @@ namespace Orion
             }
         }
 
-        private void ApplySidebarLayout()
+        private void ApplyLayout()
         {
             bool sidebar = IsSidebarLayout;
-
-            // The address cluster lives in exactly one host.
-            Border target = sidebar ? SidebarAddressHost : TitleAddressHost;
-            if (!ReferenceEquals(target.Child, AddressCluster))
-            {
-                TitleAddressHost.Child = null;
-                SidebarAddressHost.Child = null;
-                target.Child = AddressCluster;
-            }
+            MoveTo(sidebar ? SidebarAddressHost : TopAddressHost, AddressPill);
+            MoveTo(sidebar ? TitleNavHost : TopNavHost, TitleNavCluster);
+            MoveTo(sidebar ? TitleTrailingHost : TopTrailingHost, TitleTrailingButtons);
+            MoveTo(sidebar ? TitleActionsHost : TopActionsHost, TitleActions);
+            MoveTo(sidebar ? SidebarSpaceDotsHost : TopSpaceDotsHost, SpaceDotsScroller);
+            AddressPill.Height = sidebar ? 38 : 36;
 
             Visibility inSidebar = sidebar ? Visibility.Visible : Visibility.Collapsed;
-            Visibility classic = sidebar ? Visibility.Collapsed : Visibility.Visible;
-
+            Visibility inTopTabs = sidebar ? Visibility.Collapsed : Visibility.Visible;
+            SidebarTitleContent.Visibility = inSidebar;
             SidebarAddressHost.Visibility = inSidebar;
-            PageTitleText.Visibility = inSidebar;
-
-            // Title bar left: sidebar toggle + Back / Forward / Reload aligned to sidebar width
-            PaneToggleButton.Visibility = classic;
-            ProfileButton.Visibility = classic;
-            TabGroupSwitcherButton.Visibility = classic;
-            FlatSidebarToggleButton.Visibility = inSidebar;
-            TopRefreshButton.Visibility = inSidebar;
-
-            // Address bar internals
-            WebsiteSettingsButton.Visibility = classic;
-            RefreshButton.Visibility = classic;
-            AddressInlineIconButton.Visibility = inSidebar;
-
-            // Title bar right: calm action icons in sidebar mode
-            TitleNewTabButton.Visibility = classic;
-            TitleHistoryButton.Visibility = classic;
-            DownloadsButton.Visibility = classic;
-            TabOverviewButton.Visibility = classic;
-
-            // Sidebar pane sections & footer
-            SidebarTitleRow.Visibility = classic;
-            SidebarGroupsRow.Visibility = classic;
             TodayDivider.Visibility = inSidebar;
             SidebarInlineNewTabButton.Visibility = inSidebar;
-            SidebarNewTabRow.Visibility = classic;
-            SidebarNavButtons.Visibility = classic;
             SidebarDownloadsFooterButton.Visibility = inSidebar;
-            SpaceDotsScroller.Visibility = inSidebar;
             SidebarSettingsFooterButton.Visibility = inSidebar;
-
-            // Flat, borderless chrome buttons on the window background.
-            Style? flat = sidebar ? ChromeIconButtonStyle : null;
-            BackButton.Style = flat;
-            ForwardButton.Style = flat;
-            foreach (Button button in new[] { DownloadsButton, ExtensionsButton, TabOverviewButton, MenuButton, TitleBookmarkButton })
-                button.Style = flat;
-
-            AddressPill.Height = sidebar ? 38 : 32;
-            AddressPill.CornerRadius = new CornerRadius(sidebar ? 10 : 4);
-            AddressPill.BorderThickness = new Thickness(1);
-
-            // Let the Mica (and the space tint) show through the sidebar.
-            SidebarPaneRoot.Background = sidebar ? null : _classicPaneBackground;
-            SidebarSplitView.PaneBackground = sidebar
-                ? new SolidColorBrush(Microsoft.UI.Colors.Transparent)
-                : _classicSplitPaneBackground;
+            TopTabsLead.Visibility = inTopTabs;
+            DownloadsButton.Visibility = inTopTabs;
+            SidebarPageTitle.Visibility = inTopTabs;
+            SidebarNavButtons.Visibility = inTopTabs;
+            _sidebarContextMenuItems[SidebarPage.tabs].Visibility = inSidebar;
 
             UpdateSidebarTitleHeaderWidth();
 
-            // Switching into the sidebar layout shows the sidebar on Tabs. At
-            // startup the persisted show/hide choice stands; only the Windows
-            // page (unreachable in this layout) is swapped for Tabs.
-            if (sidebar && !_wasSidebarLayout)
+            // The sidebar lists the tabs in its own layout, and bookmarks, the
+            // reading list or tab groups next to Top tabs. Switching layouts
+            // shows or hides it to match; at startup the saved choice stands.
+            if (!_layoutApplied || sidebar != _wasSidebarLayout)
             {
-                if (_sidebarLayoutApplied)
-                    ViewModel.ShowSidebar = true;
-                if (ViewModel.SelectedSidebarPage == SidebarPage.windows)
+                if (_layoutApplied)
+                    ViewModel.ShowSidebar = sidebar;
+                if (sidebar && (_layoutApplied || ViewModel.SelectedSidebarPage == SidebarPage.windows))
                     SetSidebarPage(SidebarPage.tabs);
+                else if (!sidebar)
+                    SetSidebarPage(ViewModel.SelectedSidebarPage);
             }
             _wasSidebarLayout = sidebar;
-            _sidebarLayoutApplied = true;
+            _layoutApplied = true;
 
+            if (sidebar)
+                ClearTopTabs();
+            else
+                _sidebarTodayTabs.Clear();
             RefreshFavorites();
             RefreshPinnedTabs();
             RefreshSpaceDots();
-            UpdateVerticalTabStripSource();
-            RefreshFavoriteTileStates();
             UpdateSidebarAddressDisplay();
             UpdatePageTitleDisplay();
             UpdatePageFrame();
             UpdateSpaceTint();
             UpdateVerticalTabScrollViewerHeight();
+            QueueTitleBarRegions();
+        }
+
+        /// <summary>Moves a control into <paramref name="host"/>, out of the host it is in.</summary>
+        private static void MoveTo(Border host, FrameworkElement control)
+        {
+            if (ReferenceEquals(host.Child, control))
+                return;
+            if (control.Parent is Border current)
+                current.Child = null;
+            host.Child = control;
         }
 
         private void UpdateSidebarTitleHeaderWidth()
@@ -459,12 +452,6 @@ namespace Orion
 
         private void UpdateSidebarAddressDisplay()
         {
-            if (!IsSidebarLayout)
-            {
-                RevealEditableAddressBar();
-                return;
-            }
-
             string url = ViewModel.ActiveTab?.Url ?? "";
             AddressInlineIcon.Glyph = InlineAddressGlyphFor(url);
 
@@ -536,21 +523,15 @@ namespace Orion
                 ? (titleText.Length > 0 ? $"Private \u00b7 {titleText}" : "Private")
                 : titleText;
 
-            if (IsSidebarLayout)
-            {
-                Visibility webPageOnly = isInternal ? Visibility.Collapsed : Visibility.Visible;
-                TitleBookmarkButton.Visibility = webPageOnly;
-                TitleCopyLinkButton.Visibility = webPageOnly;
-                ExtensionsButton.Visibility = webPageOnly;
-                MenuButton.Visibility = webPageOnly;
-            }
-            else
-            {
-                TitleBookmarkButton.Visibility = Visibility.Visible;
-                TitleCopyLinkButton.Visibility = Visibility.Collapsed;
-                ExtensionsButton.Visibility = Visibility.Visible;
-                MenuButton.Visibility = Visibility.Visible;
-            }
+            // Next to the page title the page's buttons come and go with it. In
+            // the Top tabs toolbar they keep their place.
+            Visibility pageButtons = isInternal && IsSidebarLayout ? Visibility.Collapsed : Visibility.Visible;
+            TitleBookmarkButton.Visibility = pageButtons;
+            TitleCopyLinkButton.Visibility = pageButtons;
+            ExtensionsButton.Visibility = pageButtons;
+            MenuButton.Visibility = pageButtons;
+            TitleBookmarkButton.IsEnabled = !isInternal;
+            TitleCopyLinkButton.IsEnabled = !isInternal;
         }
 
         /// <summary>
@@ -559,7 +540,7 @@ namespace Orion
         /// </summary>
         private void UpdatePageFrame()
         {
-            bool framed = IsSidebarLayout && !ViewModel.IsChromeHiddenForFullscreen;
+            bool framed = !ViewModel.IsChromeHiddenForFullscreen;
             if (framed)
             {
                 double left = ViewModel.ShowSidebar ? 0 : PageFrameInset;
@@ -589,11 +570,23 @@ namespace Orion
                 brush.Color = SpaceColors.TextHighlight(SpaceAccent());
         }
 
+        /// <summary>Draws the lines under Top tabs' flows in the active space's colour.</summary>
+        private void UpdateFlowLineColor()
+        {
+            if (Resources["FlowLineBrush"] is not SolidColorBrush brush)
+                return;
+            brush.Color = s_accessibility.HighContrast
+                && ThemeBrush("OrionTextTertiaryBrush") is SolidColorBrush contrast
+                    ? contrast.Color
+                    : SpaceAccent();
+        }
+
         /// <summary>Washes the window in the active space's colour.</summary>
         private void UpdateSpaceTint()
         {
             UpdateTextHighlight();
-            if (!IsSidebarLayout || ViewModel.ActiveGroup is not { } group || s_accessibility.HighContrast)
+            UpdateFlowLineColor();
+            if (ViewModel.ActiveGroup is not { } group || s_accessibility.HighContrast)
             {
                 SpaceTintLayer.Background = null;
                 return;
@@ -613,8 +606,9 @@ namespace Orion
         }
 
         /// <summary>
-        /// Favourites: 4x2 uniform grid at the top of the sidebar, reading from the
-        /// bookmarks bar, then top visited hosts, then starter sites on a blank profile.
+        /// Favourites: a 4x2 uniform grid at the top of the sidebar, or a row left
+        /// of Top tabs. Reads the bookmarks bar, then top visited hosts, then
+        /// starter sites on a blank profile.
         /// </summary>
         private void RefreshFavorites()
         {
@@ -623,39 +617,57 @@ namespace Orion
             FavoritesPanel.ColumnDefinitions.Clear();
             _favoriteTileSlots.Clear();
 
-            if (IsSidebarLayout && !ViewModel.IsPrivate)
+            TopFavoritesPanel.Children.Clear();
+
+            if (!ViewModel.IsPrivate && (IsSidebarLayout || ViewModel.ShowBookmarkBar))
             {
-                var sites = LoadSidebarFavoriteSites();
-                if (sites.Count > 0)
-                {
-                    for (int c = 0; c < 4; c++)
-                        FavoritesPanel.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-
-                    int rows = (sites.Count + 3) / 4;
-                    for (int r = 0; r < rows; r++)
-                        FavoritesPanel.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-
-                    for (int i = 0; i < sites.Count; i++)
-                    {
-                        Button tile = CreateFavoriteTile(sites[i].Url, sites[i].Title);
-                        Grid.SetRow(tile, i / 4);
-                        Grid.SetColumn(tile, i % 4);
-                        FavoritesPanel.Children.Add(tile);
-                    }
-                }
+                List<(string Url, string Title)> sites = LoadFavoriteSites();
+                if (IsSidebarLayout)
+                    FillFavoritesGrid(sites);
+                else
+                    FillTopFavorites(sites);
             }
             FavoritesPanel.Visibility = FavoritesPanel.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            TopFavorites.Visibility = TopFavoritesPanel.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
 
             // A tile that went away (bookmark edit, history cleared) releases
-            // the tab it opened, which then shows in Today again.
-            if (IsSidebarLayout)
+            // the tab it opened, which then shows in the tab list again.
+            SyncTabLists();
+            RefreshFavoriteTileStates();
+        }
+
+        private void FillFavoritesGrid(List<(string Url, string Title)> sites)
+        {
+            if (sites.Count == 0)
+                return;
+            for (int c = 0; c < 4; c++)
+                FavoritesPanel.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+
+            int rows = (sites.Count + 3) / 4;
+            for (int r = 0; r < rows; r++)
+                FavoritesPanel.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+
+            for (int i = 0; i < sites.Count; i++)
             {
-                SyncSidebarTodayTabs();
-                RefreshFavoriteTileStates();
+                Button tile = CreateFavoriteTile(sites[i].Url, sites[i].Title);
+                Grid.SetRow(tile, i / 4);
+                Grid.SetColumn(tile, i % 4);
+                FavoritesPanel.Children.Add(tile);
             }
         }
 
-        private List<(string Url, string Title)> LoadSidebarFavoriteSites()
+        private void FillTopFavorites(List<(string Url, string Title)> sites)
+        {
+            foreach ((string url, string title) in sites)
+            {
+                Button tile = CreateFavoriteTile(url, title);
+                tile.Width = 36;
+                tile.Height = 34;
+                TopFavoritesPanel.Children.Add(tile);
+            }
+        }
+
+        private List<(string Url, string Title)> LoadFavoriteSites()
         {
             var sites = new List<(string Url, string Title)>();
             var seenHosts = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -822,7 +834,7 @@ namespace Orion
             {
                 RefreshPinnedTabs();
                 if (e.PropertyName == nameof(BrowserTab.IsPinned))
-                    SyncSidebarTodayTabs();
+                    SyncTabLists();
             }
         }
 
@@ -836,14 +848,11 @@ namespace Orion
             OpenSettingsTab();
 
         /// <summary>
-        /// Space switcher: a coloured dot per tab group in the sidebar footer, plus a '+' button.
+        /// Space switcher: a coloured dot per tab group in the sidebar footer (or left of Top tabs), plus a '+' button.
         /// </summary>
         private void RefreshSpaceDots()
         {
             SpaceDotsPanel.Children.Clear();
-            if (!IsSidebarLayout)
-                return;
-
             Button? activeButton = null;
             foreach (TabGroupViewModel group in ViewModel.TabGroups)
             {
@@ -1102,7 +1111,7 @@ namespace Orion
                     _favoriteTabsByGroup[group.Model] = map = new(StringComparer.OrdinalIgnoreCase);
                 map[host] = created;
             }
-            SyncSidebarTodayTabs();
+            SyncTabLists();
             RefreshFavoriteTileStates();
             _ = DispatcherQueue.TryEnqueue(() =>
             {
@@ -1113,9 +1122,6 @@ namespace Orion
 
         private void RefreshFavoriteTileStates()
         {
-            if (!IsSidebarLayout)
-                return;
-
             TabGroup? activeGroup = ViewModel.ActiveGroup?.Model;
             BrowserTab? activeTab = ViewModel.ActiveTab;
             bool light = ActualTheme == ElementTheme.Light;
@@ -1169,7 +1175,7 @@ namespace Orion
 
         /// <summary>
         /// True when one of this window's favourite tiles owns <paramref name="tab"/>
-        /// (it is shown by the tile instead of in Today). Placement is per
+        /// (it is shown by the tile instead of in the tab list). Placement is per
         /// window: saved spaces share BrowserTab instances across windows.
         /// </summary>
         private bool IsOwnedFavorite(BrowserTab tab) =>
@@ -1178,8 +1184,8 @@ namespace Orion
         /// <summary>
         /// Forgets favourite tabs that were closed or moved to another space,
         /// and those whose tile no longer exists (bookmark edit, history
-        /// cleared), so the tab shows up in Today again instead of vanishing
-        /// from the sidebar.
+        /// cleared, tiles switched off), so the tab shows up in the tab list
+        /// again instead of vanishing.
         /// </summary>
         private void PruneFavoriteTabs()
         {
@@ -1187,13 +1193,10 @@ namespace Orion
             foreach (TabGroup gone in _favoriteTabsByGroup.Keys.Where(g => !live.Contains(g)).ToList())
                 _ = _favoriteTabsByGroup.Remove(gone);
 
-            // Tiles exist only in the sidebar layout; elsewhere keep the
-            // mappings for when it returns.
-            bool tilesBuilt = IsSidebarLayout;
             foreach ((TabGroup group, Dictionary<string, BrowserTab> map) in _favoriteTabsByGroup)
             {
                 foreach (string host in map
-                    .Where(kv => !group.TabExists(kv.Value) || (tilesBuilt && !_favoriteTileSlots.ContainsKey(kv.Key)))
+                    .Where(kv => !group.TabExists(kv.Value) || !_favoriteTileSlots.ContainsKey(kv.Key))
                     .Select(kv => kv.Key)
                     .ToList())
                 {

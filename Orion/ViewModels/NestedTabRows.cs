@@ -4,7 +4,7 @@ using System.Collections.Generic;
 namespace Orion
 {
     /// <summary>
-    /// Works out how the sidebar lists tabs that nest under the tab that
+    /// Works out how the tab lists show tabs that nest under the tab that
     /// opened them: which rows show, how far each is indented, and which rows a
     /// connecting line joins.
     /// </summary>
@@ -22,13 +22,17 @@ namespace Orion
         /// <summary>A line from one row down to the rows nested directly under it (row indexes).</summary>
         public sealed record Line(int ParentRow, int IndentLevel, IReadOnlyList<int> ChildRows);
 
+        /// <summary>A top tab's piece of the line under its flow.</summary>
+        public enum FlowSegment { None, Start, Middle, End }
+
         /// <summary>
         /// The visible rows, top to bottom. Tabs under a folded tab are left
-        /// out. A tab for which <paramref name="listedElsewhere"/> is true
-        /// (pinned, favourite) gets no row, and its children move up to its
-        /// level.
+        /// out unless <paramref name="showFolded"/>. A tab for which
+        /// <paramref name="listedElsewhere"/> is true (pinned, favourite) gets
+        /// no row, and its children move up to its level.
         /// </summary>
-        public static List<Row> Build(IEnumerable<BrowserTab> roots, Func<BrowserTab, bool> listedElsewhere)
+        public static List<Row> Build(IEnumerable<BrowserTab> roots, Func<BrowserTab, bool> listedElsewhere,
+            bool showFolded = false)
         {
             var rows = new List<Row>();
             foreach (BrowserTab root in roots)
@@ -51,7 +55,7 @@ namespace Orion
                     rows.Add(new Row(tab, Math.Min(depth, MaxIndentLevel), 0));
                 int nested = 0;
                 foreach (BrowserTab child in tab.Children)
-                    nested += Add(child, depth + 1, visible && !tab.IsCollapsed);
+                    nested += Add(child, depth + 1, visible && (showFolded || !tab.IsCollapsed));
                 if (visible)
                     rows[row] = rows[row] with { NestedCount = nested };
                 return nested + 1;
@@ -79,6 +83,28 @@ namespace Orion
                     lines.Add(new Line(i, level, children));
             }
             return lines;
+        }
+
+        /// <summary>
+        /// In a row of tabs side by side one line runs under a whole flow, from
+        /// the top-level tab to the last tab nested anywhere under it.
+        /// </summary>
+        public static List<FlowSegment> FlowSegments(IReadOnlyList<int> indentLevels)
+        {
+            var segments = new List<FlowSegment>(indentLevels.Count);
+            for (int i = 0; i < indentLevels.Count; i++)
+            {
+                bool nested = indentLevels[i] > 0;
+                bool goesOn = i + 1 < indentLevels.Count && indentLevels[i + 1] > 0;
+                segments.Add((nested, goesOn) switch
+                {
+                    (false, false) => FlowSegment.None,
+                    (false, true) => FlowSegment.Start,
+                    (true, true) => FlowSegment.Middle,
+                    (true, false) => FlowSegment.End,
+                });
+            }
+            return segments;
         }
     }
 }

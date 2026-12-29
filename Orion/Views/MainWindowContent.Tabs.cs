@@ -4,7 +4,6 @@ using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using System;
 using System.Collections.Generic;
-using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Linq;
 
@@ -13,17 +12,6 @@ namespace Orion
     public sealed partial class MainWindowContent
     {
         /// <summary>
-        /// Guard flag: suppresses TabView.SelectionChanged while we are
-        /// programmatically modifying the tab collection (close, close others,
-        /// close to the right, move to group). Without this, the
-        /// CollectionChanged(Reset) fired by each removal causes TabView to
-        /// auto-select a tab and fire SelectionChanged synchronously — before
-        /// our code sets the intended ActiveTab — producing double activations,
-        /// spurious WebView creation, and flicker.
-        /// </summary>
-        private bool _suppressTabStripSelection;
-
-        /// <summary>
         /// Subscribes to ViewModel.PropertyChanged so that all ActiveTab
         /// changes (from any source) are handled in one place.
         /// </summary>
@@ -31,26 +19,6 @@ namespace Orion
         {
             ViewModel.PropertyChanged += OnViewModelPropertyChanged;
             ViewModel.TabResetToStartPage += OnTabResetToStartPage;
-            UpdateCompactTabsColumn();
-            UpdateVerticalTabStripSource();
-
-            // Subscribe to horizontal tab reorder events for each group
-            foreach (TabGroupViewModel vm in ViewModel.TabGroups)
-                vm.Model.FlattenedTabCollection.Reordered += OnHorizontalTabReordered;
-            ViewModel.TabGroups.CollectionChanged += (_, e) =>
-            {
-                if (e.NewItems != null)
-                {
-                    foreach (TabGroupViewModel vm in e.NewItems)
-                        vm.Model.FlattenedTabCollection.Reordered += OnHorizontalTabReordered;
-                }
-
-                if (e.OldItems != null)
-                {
-                    foreach (TabGroupViewModel vm in e.OldItems)
-                        vm.Model.FlattenedTabCollection.Reordered -= OnHorizontalTabReordered;
-                }
-            };
         }
 
         private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -63,80 +31,13 @@ namespace Orion
                 else
                     UpdateWindowTitle();
             }
-            else if (e.PropertyName == nameof(MainWindowViewModel.TabLayout))
-            {
-                UpdateCompactTabsColumn();
-                if (ViewModel.ActiveTab is { } tab)
-                {
-                    _ = DispatcherQueue.TryEnqueue(() =>
-                    {
-                        if (ViewModel.TabLayout == TabLayout.standard)
-                            HorizontalTabStrip.SelectedItem = tab;
-                        else if (ViewModel.TabLayout == TabLayout.compact)
-                            CompactTabStrip.SelectedItem = tab;
-                    });
-                }
-            }
-            else if (e.PropertyName is nameof(MainWindowViewModel.ShowNestedVerticalTabs)
-                or nameof(MainWindowViewModel.ActiveGroupTabs))
-            {
-                UpdateVerticalTabStripSource();
-            }
-        }
-
-        private DataTemplate? _nestedVerticalTabTemplate;
-
-        private void UpdateVerticalTabStripSource()
-        {
-            _nestedVerticalTabTemplate ??= VerticalTabStrip.ItemTemplate;
-
-            if (IsSidebarLayout)
-            {
-                // Always flat: SyncSidebarTodayTabs indents nested tabs itself.
-                VerticalTabStrip.ItemTemplate = (DataTemplate)Resources["FlatVerticalTabTemplate"];
-                VerticalTabStrip.ItemsSource = _sidebarTodayTabs;
-            }
-            else if (ViewModel.ShowNestedVerticalTabs)
-            {
-                VerticalTabStrip.ItemTemplate = _nestedVerticalTabTemplate;
-                VerticalTabStrip.ItemsSource = ViewModel.ActiveGroupTabs;
-            }
-            else
-            {
-                foreach (BrowserTab tab in ViewModel.ActiveGroup?.Model.FlattenedTabs ?? [])
-                    SetSidebarRow(tab, indentLevel: 0, nestedCount: 0);
-                VerticalTabStrip.ItemTemplate = (DataTemplate)Resources["FlatVerticalTabTemplate"];
-                VerticalTabStrip.ItemsSource = ViewModel.FlattenedActiveGroupTabs;
-            }
-
-            // The sidebar layout's Today list is a filtered mirror, not the
-            // tab tree: a TreeView drop would reorder the mirror (or nest a
-            // root tab into a real Children collection) behind the model's
-            // back. Reordering stays available in the other layouts.
-            bool canDrag = !IsSidebarLayout;
-            VerticalTabStrip.CanDragItems = canDrag;
-            VerticalTabStrip.CanReorderItems = canDrag;
-            if (IsSidebarLayout)
-            {
-                // Which pinned tabs show in Pinned depends on nesting too.
-                RefreshPinnedTabs();
-                SyncSidebarTodayTabs();
-            }
-            QueueNestedTabLines();
-        }
-
-        private void UpdateCompactTabsColumn()
-        {
-            CompactTabsColumn.Width = ViewModel.TabLayout == TabLayout.compact
-                ? new GridLength(1, GridUnitType.Star)
-                : new GridLength(0);
         }
 
         /// <summary>The previously active tab, captured on switch-away.</summary>
         private BrowserTab? _lastActiveTab;
 
         /// <summary>
-        /// Reacts to any ActiveTab change: ensures web view exists, navigates, and syncs the horizontal tab strip.
+        /// Reacts to any ActiveTab change: ensures web view exists, navigates, and syncs the tab lists.
         /// </summary>
         private void OnActiveTabChanged(BrowserTab tab)
         {
@@ -177,12 +78,10 @@ namespace Orion
             {
                 if (tab != ViewModel.ActiveTab)
                     return;
-                if (ViewModel.TabLayout == TabLayout.standard)
-                    HorizontalTabStrip.SelectedItem = tab;
-                else if (ViewModel.TabLayout == TabLayout.compact)
-                    CompactTabStrip.SelectedItem = tab;
-                if (ViewModel.ShowSidebar && ViewModel.SelectedSidebarPage == SidebarPage.tabs)
-                    VerticalTabStrip.SelectedItem = IsSidebarLayout ? SidebarRowFor(tab) : tab;
+                if (!IsSidebarLayout)
+                    SyncTopTabSelection();
+                else if (ViewModel.ShowSidebar && ViewModel.SelectedSidebarPage == SidebarPage.tabs)
+                    VerticalTabStrip.SelectedItem = SidebarRowFor(tab);
                 RescueLostFocus();
                 if (tab.Url == "about:blank")
                     _ = FocusAddressBar();
@@ -310,17 +209,21 @@ namespace Orion
             if (ViewModel.ActiveGroup is not { } activeGroup)
                 return;
 
-            FlattenedTabCollection tabs = activeGroup.Model.FlattenedTabCollection;
-            int count = tabs.Count;
+            BrowserTab[] tabs = DisplayedTabs(activeGroup.Model);
+            int count = tabs.Length;
             if (count <= 1)
                 return;
 
-            int current = activeGroup.ActiveTab != null ? tabs.IndexOf(activeGroup.ActiveTab) : 0;
+            int current = activeGroup.ActiveTab != null ? Array.IndexOf(tabs, activeGroup.ActiveTab) : 0;
             int next = forward
                 ? (current + 1) % count
                 : (current - 1 + count) % count;
             ViewModel.SwitchToTab(tabs[next]);
         }
+
+        /// <summary>A space's tabs in the order both layouts list them: pinned ones first.</summary>
+        private static BrowserTab[] DisplayedTabs(TabGroup group) =>
+            [.. group.FlattenedTabs.OrderBy(t => !t.IsPinned)];
 
         /// <summary>
         /// Ctrl+1..9: switches to the Nth displayed tab when
@@ -344,8 +247,8 @@ namespace Orion
             if (ViewModel.ActiveGroup is not { } activeGroup)
                 return;
 
-            FlattenedTabCollection tabs = activeGroup.Model.FlattenedTabCollection;
-            int count = tabs.Count;
+            BrowserTab[] tabs = DisplayedTabs(activeGroup.Model);
+            int count = tabs.Length;
             if (count == 0)
                 return;
 
@@ -396,23 +299,16 @@ namespace Orion
 
         private void CloseTab(BrowserTab tab, bool force, Action? onParentPreserved = null)
         {
-            _suppressTabStripSelection = true;
-            try
+            if (ViewModel.CloseTab(tab, out BrowserTab? navigateToStartPage, force))
             {
-                if (ViewModel.CloseTab(tab, out BrowserTab? navigateToStartPage, force))
-                    ParentWindow?.Close();
-                else if (navigateToStartPage != null && ViewModel.ResetTabToStartPage(navigateToStartPage))
-                {
-                    // Only once the reset is saved: if it failed, the page is
-                    // still open and must not show up as closed.
-                    onParentPreserved?.Invoke();
-                }
+                ParentWindow?.Close();
             }
-            finally
+            else if (navigateToStartPage != null && ViewModel.ResetTabToStartPage(navigateToStartPage))
             {
-                _suppressTabStripSelection = false;
+                // Only once the reset is saved: if it failed, the page is
+                // still open and must not show up as closed.
+                onParentPreserved?.Invoke();
             }
-            SyncTabStripSelection();
         }
 
         /// <summary>
@@ -490,13 +386,7 @@ namespace Orion
                     continue;
                 TabGroup moveTarget = groupVm.Model;
                 var groupItem = new MenuFlyoutItem { Text = moveTarget.DisplayName };
-                groupItem.Click += (s, e) =>
-                {
-                    _suppressTabStripSelection = true;
-                    try { ViewModel.MoveTabToGroup(tab, moveTarget); }
-                    finally { _suppressTabStripSelection = false; }
-                    SyncTabStripSelection();
-                };
+                groupItem.Click += (s, e) => ViewModel.MoveTabToGroup(tab, moveTarget);
                 moveTab.Items.Add(groupItem);
             }
             if (moveTab.Items.Count == 0)
@@ -511,10 +401,10 @@ namespace Orion
                 tab.IsPinned = !tab.IsPinned;
                 if (tab.IsPinned)
                     ViewModel.ActiveGroup?.Model.LiftPinnedTab(tab);
-                // The sidebar only watches the active tab, so a pin change on
-                // any other tab must refresh Pinned and Today here.
+                // The tab lists only watch the active tab, so a pin change on
+                // any other tab must refresh them here.
                 RefreshPinnedTabs();
-                SyncSidebarTodayTabs();
+                SyncTabLists();
             };
             flyout.Items.Add(pin);
 
@@ -551,13 +441,7 @@ namespace Orion
                 Text = "Close Other Tabs",
                 IsEnabled = allTabs.Length > 1
             };
-            closeOthers.Click += (s, e) =>
-            {
-                _suppressTabStripSelection = true;
-                try { ViewModel.CloseOtherTabs(tab); }
-                finally { _suppressTabStripSelection = false; }
-                SyncTabStripSelection();
-            };
+            closeOthers.Click += (s, e) => ViewModel.CloseOtherTabs(tab);
             flyout.Items.Add(closeOthers);
 
             var closeRight = new MenuFlyoutItem
@@ -565,13 +449,7 @@ namespace Orion
                 Text = ViewModel.TabLayout != TabLayout.vertical ? "Close Tabs to the Right" : "Close Tabs Below",
                 IsEnabled = tabIndex >= 0 && tabIndex < allTabs.Length - 1
             };
-            closeRight.Click += (s, e) =>
-            {
-                _suppressTabStripSelection = true;
-                try { ViewModel.CloseTabsToTheRight(tab); }
-                finally { _suppressTabStripSelection = false; }
-                SyncTabStripSelection();
-            };
+            closeRight.Click += (s, e) => ViewModel.CloseTabsToTheRight(tab);
             flyout.Items.Add(closeRight);
 
             return flyout;
@@ -590,105 +468,7 @@ namespace Orion
             });
         }
 
-        private void HorizontalTab_RightTapped(object sender, Microsoft.UI.Xaml.Input.RightTappedRoutedEventArgs args)
-        {
-            if (sender is not FrameworkElement element || element.Tag is not BrowserTab tab)
-                return;
-
-            HideTabHoverPreview();
-            MenuFlyout flyout = BuildTabContextMenu(tab);
-            flyout.ShowAt(element, new FlyoutShowOptions
-            {
-                Position = args.GetPosition(element)
-            });
-        }
-
-        private void VerticalTabStrip_DragItemsCompleted(TreeView sender, TreeViewDragItemsCompletedEventArgs args)
-        {
-            // Drag is off in the sidebar layout; if one slips through, restore
-            // the mirror from the model instead of persisting a mirror order.
-            if (IsSidebarLayout)
-            {
-                SyncSidebarTodayTabs();
-                return;
-            }
-
-            ViewModel.ActiveGroup?.Model.EnforcePinnedConstraints();
-            ViewModel.ActiveGroup?.Model.NotifyTreeChanged();
-
-            // TreeView can restructure parent-child relationships. Use
-            // is_nested=true so the core moves descendants atomically.
-            foreach (object item in args.Items)
-            {
-                if (item is BrowserTab tab)
-                    PersistTabMove(tab, isNested: true);
-            }
-        }
-
-        private void OnHorizontalTabReordered(BrowserTab tab) => PersistTabMove(tab);
-
-        /// <summary>
-        /// Persists a tab's new position after a drag-drop reorder via the core's
-        /// move_tab API.
-        /// </summary>
-        private void PersistTabMove(BrowserTab tab, bool isNested = false)
-        {
-            if (tab.Id == 0 || ViewModel.ActiveGroup is not { } activeGroup)
-                return;
-
-            TabGroup group = activeGroup.Model;
-            if (!group.TryFindParentTab(tab, out BrowserTab? parent))
-            {
-                OrionBackend.LogWarning($"PersistTabMove: tab {tab.Id} is not in the active group's tree");
-                return;
-            }
-            ObservableCollection<BrowserTab> siblings = parent?.Children ?? group.Tabs;
-            int index = siblings.IndexOf(tab);
-            if (index < 0)
-                return;
-            long afterTabId = index + 1 < siblings.Count ? siblings[index + 1].Id : 0;
-
-            OrionBackend.MoveTab(tab.Id, group.Id, parent?.Id ?? 0, afterTabId, isNested);
-        }
-
         private void NewTab_Click(object sender, RoutedEventArgs e) => CreateNewTab(ViewModel.ResolveNewTabUrl());
-
-        private void TabStrip_TabCloseRequested(TabView sender, TabViewTabCloseRequestedEventArgs args)
-        {
-            if (args.Item is BrowserTab tab)
-                CloseTab(tab);
-        }
-
-        /// <summary>
-        /// Pushes the ViewModel's ActiveTab into the visible TabView after a
-        /// guarded collection mutation (the guard suppressed auto-selection).
-        /// </summary>
-        private void SyncTabStripSelection()
-        {
-            if (ViewModel.ActiveTab is not { } activeTab)
-                return;
-            if (ViewModel.TabLayout == TabLayout.standard)
-                HorizontalTabStrip.SelectedItem = activeTab;
-            else if (ViewModel.TabLayout == TabLayout.compact)
-                CompactTabStrip.SelectedItem = activeTab;
-        }
-
-        private void TabStrip_SelectionChanged(object sender, SelectionChangedEventArgs e)
-        {
-            if (_suppressTabStripSelection)
-                return;
-            if (sender is TabView tabView && tabView.SelectedItem is BrowserTab tab)
-            {
-                if (ViewModel.ActiveTab != tab)
-                    SwitchToTab(tab);
-            }
-        }
-
-
-        private void TabOverviewButton_Click(object sender, RoutedEventArgs e)
-        {
-            ToggleTabOverview();
-        }
 
         /// <summary>
         /// Opens a settings tab, or switches to an existing one.

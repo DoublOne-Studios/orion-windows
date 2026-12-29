@@ -32,11 +32,6 @@ namespace Orion
             AutoShowSidebarCheckBox.IsChecked = OrionBackend.GetBoolSetting(ProfileId,
                 "settings::appearance::auto_show_sidebar_in_fullscreen", "settings::appearance", "auto_show_sidebar_in_fullscreen", true);
 
-            // settings::appearance::bookmarks_bar_style — enum, default: text_only (1)
-            int bookmarksBarStyle = OrionBackend.GetIntSetting(ProfileId,
-                "settings::appearance::bookmarks_bar_style", "settings::appearance", "bookmarks_bar_style", 1);
-            BookmarksBarComboBox.SelectedIndex = Math.Clamp(bookmarksBarStyle - 1, 0, 2);
-
             // settings::appearance::always_show_toolbar_in_fullscreen — bool, default: true
             AlwaysShowToolbarCheckBox.IsChecked = OrionBackend.GetBoolSetting(ProfileId,
                 "settings::appearance::always_show_toolbar_in_fullscreen", "settings::appearance", "always_show_toolbar_in_fullscreen", true);
@@ -91,13 +86,6 @@ namespace Orion
         {
             SaveBool("settings::appearance::auto_show_sidebar_in_fullscreen", "settings::appearance",
                 "auto_show_sidebar_in_fullscreen", AutoShowSidebarCheckBox.IsChecked == true, true);
-        }
-
-        private void BookmarksBarStyle_SelectionChanged(object _sender, SelectionChangedEventArgs _e)
-        {
-            // enum value = index + 1 (text_only=1, icon_and_text=2, icon_only=3)
-            SaveInt("settings::appearance::bookmarks_bar_style", "settings::appearance", "bookmarks_bar_style",
-                BookmarksBarComboBox.SelectedIndex + 1, 1);
         }
 
         private void AlwaysShowToolbar_Changed(object _sender, RoutedEventArgs _e)

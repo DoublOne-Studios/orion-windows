@@ -488,10 +488,10 @@ Internal browser pages are displayed as tabs using the `orion://` URL scheme. Wh
 - Uses `ObservableCollection` for data binding
 
 **FlattenedTabCollection (Adapters/):**
-TabView displays a flat list while TreeView displays the hierarchy. `FlattenedTabCollection` is an adapter that provides a flattened view of the tab tree for TabView binding. It implements `IList` (non-generic) for WinRT interop - TabView casts `ItemsSource` to `IVector<IInspectable>` and calls `RemoveAt`/`Insert` directly for drag-drop reordering. Reads enumerate the tree on-demand; writes modify the underlying tree.
+A read-only flat view of the tab tree, for the tab overview and for counting and indexing tabs. It implements the non-generic `IList` because XAML item controls need that to bind to it. The tab lists in the window bind to filtered mirrors of the tree instead (`_sidebarTodayTabs`, `_topTabs`); `TabGroup` methods change the tree.
 
 **Tree Change Notifications:**
-When TreeView or TabView modifies the tree, the other view must update. Rather than recursively subscribing to all `Children` collections (which requires tracking subscriptions as the tree changes), we use explicit notifications: `TabGroup.NotifyTreeChanged()` is called after any tree modification (`AddTab`, `RemoveTab`, TreeView's `DragItemsCompleted`), which calls `FlattenedTabCollection.Refresh()` to notify TabView.
+When the tree changes, every list that shows it must update. Rather than recursively subscribing to all `Children` collections (which requires tracking subscriptions as the tree changes), we use explicit notifications: `TabGroup.NotifyTreeChanged()` is called after any tree modification (`AddTab`, `RemoveTab`, `MoveTabBefore`), which calls `FlattenedTabCollection.Refresh()`; the window then runs `SyncTabLists()`.
 
 
 ### Orion Core Run Loop

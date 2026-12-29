@@ -63,8 +63,8 @@ namespace Orion
         }
 
         /// <summary>
-        /// PointerEntered on a tab item (horizontal/compact OrionTabViewItem
-        /// via Tag, vertical TreeViewItem via DataContext).
+        /// PointerEntered on a tab item (a top tab via Tag, a sidebar row via
+        /// DataContext).
         /// </summary>
         private void Tab_PointerEntered(object sender, PointerRoutedEventArgs _e)
         {
@@ -127,10 +127,10 @@ namespace Orion
             HoverPreviewThumbBrush.ImageSource = tab.ThumbnailImage;
             HoverPreviewFooterFavicon.Source = tab.FaviconImage;
 
-            // Below horizontal/compact tab items, right of sidebar items;
+            // Below top tabs, right of sidebar items;
             // clamped so the card stays inside the window.
             GeneralTransform transform = anchor.TransformToVisual(RootGrid);
-            Point origin = anchor is TabViewItem
+            Point origin = !IsSidebarLayout
                 ? transform.TransformPoint(new Point(0, anchor.ActualHeight + 4))
                 : transform.TransformPoint(new Point(anchor.ActualWidth + 8, 0));
             TabHoverPreviewPopup.HorizontalOffset = Math.Clamp(origin.X,

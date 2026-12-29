@@ -153,7 +153,7 @@ namespace Orion
         {
             if (ViewModel.IsPrivate)
                 return Windows.UI.Color.FromArgb(255, 0x8B, 0x7C, 0xFF);
-            if (IsSidebarLayout && ViewModel.ActiveGroup is { } activeGroup)
+            if (ViewModel.ActiveGroup is { } activeGroup)
                 return SpaceColors.For(activeGroup.Model.Id);
             Windows.UI.Color color = ViewModel.ActiveProfile.IconForeground is SolidColorBrush brush
                 ? brush.Color

@@ -1,15 +1,18 @@
-# UI design system and the sidebar layout
+# UI design system and the two layouts
 
 The 0.6 redesign gives Orion a "sidebar layout" (design direction B): the
 address bar, favourites, pinned tabs and today's tabs live in a sidebar on a
 window tinted with the active space's colour, the top strip shrinks to
 navigation + page title + page actions, and the page sits in a rounded frame.
+Top tabs is the same design with the tabs above the page.
 This note covers where that lives and the rules for extending it.
 
 ## Layout modes
 
-- `TabLayout` (core enum, `settings::tabs::tab_layout`): `standard` = 1,
-  `compact` = 2, `vertical` = 3. **`vertical` is the sidebar layout.**
+- `TabLayout` (core enum, `settings::tabs::tab_layout`): `vertical` = 3 is the
+  sidebar layout, `standard` = 1 is Top tabs. `compact` = 2 (tabs squeezed into
+  the title bar) is gone: `MainWindowViewModel.TabLayoutFromSetting` shows
+  profiles saved with it as Top tabs, so read the setting through that.
 - **Windows default is `vertical`.** Every reader and writer of the key passes
   `(int)TabLayout.vertical` as the default (`MainWindowContent.xaml.cs`,
   `MainWindowViewModel.OnTabLayoutChanged`, `SettingsPage.Tabs.cs`); keep them
@@ -18,11 +21,25 @@ This note covers where that lives and the rules for extending it.
   `settings::appearance::sidebar_layout_migrated` are switched to the sidebar
   layout once at startup and the flag is written; after that the user's choice
   stands.
-- `Views/MainWindowContent.SidebarLayout.cs` switches the chrome between the
-  classic layouts and the sidebar layout: it moves `AddressCluster` between
-  `TitleAddressHost` (title bar) and `SidebarAddressHost` (sidebar), swaps
-  chrome button styles, and owns favourites tiles, pinned/Today lists, space
-  dots, the window tint and the page frame. Classic layouts must keep working.
+- **One set of controls, two sets of hosts.** `ApplyLayout`
+  (`Views/MainWindowContent.SidebarLayout.cs`) moves the address pill, the
+  navigation, page and action buttons and the space dots between `Border` hosts
+  in the sidebar / title bar and in `TopTabsLead` / `TopToolbar`. The colours,
+  window tint, page frame, favourites and flows are the same in both. Don't
+  build a second copy of a control for one layout.
+- **Top tabs** (`Views/MainWindowContent.TopTabs.cs`): title bar = sidebar
+  toggle, space dots, favourites, tabs; toolbar row under it = navigation,
+  address, actions. The sidebar starts hidden and holds bookmarks, the reading
+  list and tab groups, never the tabs (`SetSidebarPage`).
+- `TopTabStrip` is a plain ListView over `_topTabs`, a mirror of the tab tree.
+  Dragging reorders the mirror, then `MainWindowViewModel.MoveTab` changes the
+  tree and saves it, and `SyncTopTabs` brings the mirror back in line. Tab
+  widths are set on the containers, not on `BrowserTab`: windows that show the
+  same saved space share its tabs.
+- **Title bar clicks:** WinUI's `TitleBar` marks its whole content as clickable,
+  which would leave nowhere to drag the window. `UpdateTitleBarRegions` replaces
+  that with the parts in `SidebarTitleBarParts` / `TopTabsTitleBarParts`. A new
+  title bar button must sit inside one of those, or clicks on it drag the window.
 
 ## Tokens: `Orion/Theme.xaml`
 
@@ -75,15 +92,17 @@ This note covers where that lives and the rules for extending it.
 Users see the name "flows" (Settings, README); code says nested tabs. The
 setting key is still `settings::tabs::show_nested_vertical_tabs`.
 
-- **When a tab nests:** only in the sidebar layout with the setting on, and only
-  when a page opened it (`CreateNewTab(..., opener:)`). Ctrl+T, bookmarks,
+- **When a tab nests:** only with the setting on, and only when a page opened it (`CreateNewTab(..., opener:)`). Ctrl+T, bookmarks,
   favourites and history pass no opener. Pinned tabs and favourites' tabs never
   have nested tabs.
 - **Rows:** `NestedTabRows.Build` turns the tree into a flat list of visible
   rows with an indent (`IndentStep`, at most `MaxIndentLevel` levels) and a
-  count. `SyncSidebarTodayTabs` puts it in `VerticalTabStrip`, always with
-  `FlatVerticalTabTemplate`; the classic layouts keep the real tree.
-- **Lines:** drawn on the `NestedTabLines` canvas over the list, because
+  count. `SyncSidebarTodayTabs` puts it in `VerticalTabStrip`. Top tabs uses
+  the same rows side by side, with folded tabs shown (`showFolded`).
+- **Lines in Top tabs:** one line runs under a whole flow, from the top-level
+  tab's badge to its last nested tab. `NestedTabRows.FlowSegments` says which
+  piece a tab draws and `ApplyTopTab` shapes it.
+- **Lines in the sidebar:** drawn on the `NestedTabLines` canvas over the list, because
   TreeViewItem clips its content and a line inside a row can't reach the next
   one. All rows must have the same height: `DrawNestedTabLines` divides the
   list's height by the number of rows. If the row template's height or padding

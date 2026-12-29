@@ -208,7 +208,10 @@ namespace Orion
                 }
                 else
                 {
-                    PermissionPromptControl.HandleRequest(WebsiteSettingsButton, webView,
+                    // The address bar is hidden with the sidebar; ask from its toggle then.
+                    FrameworkElement anchor = IsSidebarLayout && !ViewModel.ShowSidebar
+                        ? FlatSidebarToggleButton : AddressInlineIconButton;
+                    PermissionPromptControl.HandleRequest(anchor, webView,
                         ViewModel.ActiveProfileId, pageUrl, types, requestId);
                 }
             };
