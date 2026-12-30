@@ -32,9 +32,10 @@ This note covers where that lives and the rules for extending it.
   address, actions. The sidebar starts hidden and holds bookmarks, the reading
   list and tab groups, never the tabs (`SetSidebarPage`).
 - **Bookmarks bar** (`Views/MainWindowContent.BookmarksBar.cs`): an optional
-  second row in `TopToolbar`, Top tabs only. `show_bookmarks_bar` is off by
-  default on Windows (the core says on), so every reader passes `false`. The
-  favourite tiles next to the tabs have their own `show_top_tabs_favorites`.
+  second row in `TopToolbar`, Top tabs only, off by default
+  (`show_top_tabs_bookmarks_bar`). The core's `show_bookmarks_bar` is not used:
+  earlier versions saved it as on for everyone. The favourite tiles next to the
+  tabs have their own `show_top_tabs_favorites`.
 - `TopTabStrip` is a plain ListView over `_topTabs`, a mirror of the tab tree.
   Dragging reorders the mirror, then `MainWindowViewModel.MoveTab` changes the
   tree and saves it, and `SyncTopTabs` brings the mirror back in line. Tab

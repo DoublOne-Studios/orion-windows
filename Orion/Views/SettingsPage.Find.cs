@@ -1,4 +1,3 @@
-using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
@@ -154,16 +153,28 @@ namespace Orion
             if (SettingsNavigationView.PaneDisplayMode == NavigationViewPaneDisplayMode.LeftCompact
                 && !SettingsNavigationView.IsPaneOpen)
             {
-                // A narrow window hides the box until the category list opens.
+                // A narrow window hides the box until the category list opens,
+                // and opening it moves the focus too: again once it has opened.
+                SettingsNavigationView.PaneOpened -= FocusFindBoxOnPaneOpened;
+                SettingsNavigationView.PaneOpened += FocusFindBoxOnPaneOpened;
                 SettingsNavigationView.IsPaneOpen = true;
-                _ = DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, FocusFindBox);
-                return;
+                SettingsNavigationView.UpdateLayout();
             }
             FocusFindBox();
         }
 
-        private void FocusFindBox() =>
-            _ = (FocusManager.FindFirstFocusableElement(SettingsFindBox) as Control)?.Focus(FocusState.Programmatic);
+        private void FocusFindBoxOnPaneOpened(NavigationView sender, object args)
+        {
+            sender.PaneOpened -= FocusFindBoxOnPaneOpened;
+            FocusFindBox();
+        }
+
+        private void FocusFindBox()
+        {
+            if (FocusManager.FindFirstFocusableElement(SettingsFindBox) is Control box
+                && !ReferenceEquals(FocusManager.GetFocusedElement(XamlRoot), box))
+                _ = box.Focus(FocusState.Programmatic);
+        }
 
         private void SettingsFind_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
         {

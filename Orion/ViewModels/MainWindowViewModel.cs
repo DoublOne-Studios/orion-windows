@@ -199,16 +199,17 @@ namespace Orion
 
         /// <summary>
         /// Whether Top tabs has a bookmarks bar under its toolbar. Off by
-        /// default here, unlike the core's own default for this setting: the
-        /// favourites next to the tabs already show the bar's sites.
+        /// default: the favourites next to the tabs already show the bar's
+        /// sites. Not the core's show_bookmarks_bar, which earlier versions
+        /// saved as on for everyone at startup.
         /// </summary>
         [ObservableProperty]
         [NotifyPropertyChangedFor(nameof(BookmarksBarVisibility))]
         public partial bool ShowBookmarksBar { get; set; }
 
         partial void OnShowBookmarksBarChanged(bool value) =>
-            OrionBackend.SetBoolSetting(ActiveProfileId, "settings::appearance::show_bookmarks_bar", "settings::appearance",
-                "show_bookmarks_bar", value, false);
+            OrionBackend.SetBoolSetting(ActiveProfileId, "settings::appearance::show_top_tabs_bookmarks_bar", "settings::appearance",
+                "show_top_tabs_bookmarks_bar", value, false);
 
         /// <summary>The bar sits in the Top tabs toolbar, which hides in the sidebar layout and in full screen.</summary>
         public Visibility BookmarksBarVisibility => ShowBookmarksBar ? Visibility.Visible : Visibility.Collapsed;
