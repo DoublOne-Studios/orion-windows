@@ -316,9 +316,15 @@ namespace Orion
             }
         }
 
-        private void AddBookmarkFolder_Click(object sender, RoutedEventArgs e)
+        private async void AddBookmarkFolder_Click(object sender, RoutedEventArgs e)
         {
-            // TODO: implement folder creation via backend API
+            string? name = await PopupDialog.ShowInputAsync(this, "New Folder", "Name", confirmButton: "Create");
+            if (name == null)
+                return;
+            _ = OrionBackend.CreateBookmarkFolder(ProfileId, name);
+            InitializeBookmarksData();
+            RebuildBookmarksTree(BookmarksSearchBox.Text);
+            BookmarksChanged.Notify();
         }
 
         // --- Reading List ---

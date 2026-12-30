@@ -40,9 +40,9 @@ namespace Orion
             ShowTopFavoritesCheckBox.IsChecked = OrionBackend.GetBoolSetting(ProfileId,
                 "settings::appearance::show_top_tabs_favorites", "settings::appearance", "show_top_tabs_favorites", true);
 
-            // settings::appearance::show_bookmarks_bar — bool, default: false (the core says true)
+            // settings::appearance::show_top_tabs_bookmarks_bar — bool, default: false
             ShowBookmarksBarCheckBox.IsChecked = OrionBackend.GetBoolSetting(ProfileId,
-                "settings::appearance::show_bookmarks_bar", "settings::appearance", "show_bookmarks_bar", false);
+                "settings::appearance::show_top_tabs_bookmarks_bar", "settings::appearance", "show_top_tabs_bookmarks_bar", false);
 
             // settings::appearance::display_rss_feeds_indicator — bool, default: true
             DisplayRssFeedsCheckBox.IsChecked = OrionBackend.GetBoolSetting(ProfileId,

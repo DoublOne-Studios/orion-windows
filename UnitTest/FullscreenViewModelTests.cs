@@ -121,7 +121,7 @@ namespace Orion
             vm.ShowBookmarksBar = true;
 
             Assert.Equal(Visibility.Visible, vm.BookmarksBarVisibility);
-            Assert.Contains(_boolWrites, w => w.Key == "settings::appearance::show_bookmarks_bar" && w.Value);
+            Assert.Contains(_boolWrites, w => w.Key == "settings::appearance::show_top_tabs_bookmarks_bar" && w.Value);
             Assert.DoesNotContain(_boolWrites, w => w.Key == "settings::appearance::show_top_tabs_favorites");
         }
 
