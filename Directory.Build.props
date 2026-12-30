@@ -124,7 +124,13 @@
          moving to the next, so clang.exe in the LLVM dir would be found before
          cl.exe if LLVM were first.
          Prepend scripts/ for gsutil.cmd (GCS binary cache transport). -->
-    <_SetEnvVar Name="PATH" Value="$(VCToolsInstallDir)bin\Hostx64\x64;$(VSINSTALLDIR)VC\Tools\Llvm\x64\bin;$(VSINSTALLDIR)Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin;$(VSINSTALLDIR)Common7\IDE\CommonExtensions\Microsoft\CMake\Ninja;$(MSBuildThisFileDirectory)scripts;$(PATH)" />
+    <!-- This PATH also decides which cl.exe and link.exe the project itself
+         uses, so it has to name the compiler for its platform. -->
+    <PropertyGroup>
+      <_ClTargetArch>x64</_ClTargetArch>
+      <_ClTargetArch Condition="'$(Platform)' == 'ARM64'">arm64</_ClTargetArch>
+    </PropertyGroup>
+    <_SetEnvVar Name="PATH" Value="$(VCToolsInstallDir)bin\Hostx64\$(_ClTargetArch);$(VCToolsInstallDir)bin\Hostx64\x64;$(VSINSTALLDIR)VC\Tools\Llvm\x64\bin;$(VSINSTALLDIR)Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin;$(VSINSTALLDIR)Common7\IDE\CommonExtensions\Microsoft\CMake\Ninja;$(MSBuildThisFileDirectory)scripts;$(PATH)" />
     <_SetEnvVar Name="VCPKG_BINARY_SOURCES" Value="$(_VcpkgBinarySources)" />
     <_SetEnvVar Name="VCPKG_FORCE_DOWNLOADED_BINARIES" Value="1" />
     <Exec Command="gcloud auth print-access-token" ConsoleToMSBuild="true"
