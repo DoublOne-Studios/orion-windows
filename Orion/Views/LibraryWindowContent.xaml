@@ -376,7 +376,7 @@
                                             BorderBrush="Transparent"
                                             Click="DeleteBookmark_Click"
                                             IsEnabled="{x:Bind IsDeleteEnabled}"
-                                            Tag="{x:Bind Entry}"
+                                            Tag="{x:Bind}"
                                             ToolTipService.ToolTip="Remove bookmark">
                                             <FontIcon FontSize="12" Glyph="&#xE711;" />
                                         </Button>

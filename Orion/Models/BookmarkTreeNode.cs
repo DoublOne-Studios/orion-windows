@@ -79,6 +79,18 @@ namespace Orion
             return null;
         }
 
+        public static BookmarkTreeNode? FindFolder(IEnumerable<BookmarkTreeNode> nodes, long folderId)
+        {
+            foreach (BookmarkTreeNode node in nodes.Where(n => n.IsFolder))
+            {
+                if (node.EntryId == folderId)
+                    return node;
+                if (FindFolder(node.Children, folderId) is { } found)
+                    return found;
+            }
+            return null;
+        }
+
         public static void PersistMove(BookmarkTreeNode node, IList<BookmarkTreeNode> siblings, int index, long parentFolderId)
         {
             long nextBookmarkId = 0;

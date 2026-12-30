@@ -290,20 +290,20 @@ namespace Orion
 
         private void DeleteBookmark_Click(object sender, RoutedEventArgs e)
         {
-            // The entry and not its id: a folder and a bookmark can share one.
-            if (sender is not Button { Tag: BookmarkEntry entry })
+            // The node and not its id: a folder and a bookmark can share one.
+            if (sender is not Button { Tag: BookmarkTreeNode node })
                 return;
-            if (entry.IsFolder)
-                OrionBackend.DeleteBookmarkFolder(entry.Id);
+            if (node.IsFolder)
+                OrionBackend.DeleteBookmarkFolder(node.EntryId);
             else
-                OrionBackend.DeleteBookmark(entry.Id);
-            ReloadBookmarks();
-        }
+                OrionBackend.DeleteBookmark(node.EntryId);
 
-        private void ReloadBookmarks()
-        {
             InitializeBookmarksData();
-            RebuildBookmarksTree(BookmarksSearchBox.Text);
+            // Take out this one row: a rebuilt tree comes back collapsed.
+            if (BookmarkTreeNode.FindInTree(_bookmarkNodes, node) is { } place)
+                place.Siblings.RemoveAt(place.Index);
+            if (_bookmarkNodes.Count == 0)
+                RebuildBookmarksTree(BookmarksSearchBox.Text);
             BookmarksChanged.Notify();
         }
 
@@ -317,8 +317,17 @@ namespace Orion
                 parent == null ? "New Folder" : $"New Folder in “{parent}”", "Name", confirmButton: "Create");
             if (name == null)
                 return;
-            _ = OrionBackend.CreateBookmarkFolder(ProfileId, name, parentFolderId);
-            ReloadBookmarks();
+            long folderId = OrionBackend.CreateBookmarkFolder(ProfileId, name, parentFolderId);
+
+            InitializeBookmarksData();
+            IList<BookmarkTreeNode>? siblings = parentFolderId == 0
+                ? _bookmarkNodes
+                : BookmarkTreeNode.FindFolder(_bookmarkNodes, parentFolderId)?.Children;
+            BookmarkEntry? folder = _allBookmarks.FirstOrDefault(b => b.IsFolder && b.Id == folderId);
+            // A search shows a flat list without folders, so there is no row to add.
+            if (folder != null && siblings != null && string.IsNullOrWhiteSpace(BookmarksSearchBox.Text))
+                siblings.Insert(siblings.Count(n => n.IsFolder), new BookmarkTreeNode(folder));
+            BookmarksChanged.Notify();
         }
 
         // --- Reading List ---
