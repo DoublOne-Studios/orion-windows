@@ -286,7 +286,7 @@ missing or only stubbed today. Many appear in the menu bar as disabled items.
 | Tabs and windows | Mute tab, duplicate, suspend, move to new window, merge windows, close-window menu items, Low Power Mode |
 | Sync | Cross-device cloud sync (local folder export and import works) |
 | Developer tools | WebDriver and WebDriver BiDi automation (design document only); standalone console, network and storage panels, inspect element, responsive design mode |
-| Other | App-styled JavaScript dialogs and the leave-site prompt on Blink; manual update check and update notifications; profile create and delete from the menu; dictation and macOS-style text services |
+| Other | App-styled JavaScript dialogs and the leave-site prompt on Blink; update notifications; deleting a profile from the menu; dictation and macOS-style text services |
 
 ### Web extension limitations
 
