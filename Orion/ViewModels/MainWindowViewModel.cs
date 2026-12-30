@@ -677,8 +677,20 @@ namespace Orion
                         continue;
 
                     _ = TabGroups.Remove(vm);
-                    if (ActiveGroup == vm)
+                    if (TabGroups.Count == 0)
+                    {
+                        // Another window deleted the only space this one had
+                        // left: a window always keeps one, so start a new one.
+                        long id = OrionBackend.CreateTabGroupEntry(_profileId,
+                            isTabGroup: true, hasUiWindow: true);
+                        _ = CreateTabGroupFromDb(id);
+                        RestorePinnedTabs();
+                        _ = CreateNewTab(ResolveNewTabUrl());
+                    }
+                    else if (ActiveGroup == vm)
+                    {
                         ActiveGroup = TabGroups.FirstOrDefault();
+                    }
                 }
             }
         }
@@ -1419,11 +1431,11 @@ namespace Orion
                 if (!hasOtherUnsavedGroups)
                 {
                     ActiveGroup = null;
-                    _ = DeleteTabGroup(group);
+                    _ = RemoveTabGroup(group);
                     return true;
                 }
 
-                _ = DeleteTabGroup(group);
+                _ = RemoveTabGroup(group);
             }
 
             return false;
@@ -1902,11 +1914,23 @@ namespace Orion
         }
 
         /// <summary>
-        /// Deletes a tab group.
+        /// False while this window has a single tab group: the window can't
+        /// work without one, so the last one can't be deleted.
+        /// </summary>
+        public bool CanDeleteTabGroup => TabGroups.Count > 1;
+
+        /// <summary>
+        /// Deletes a tab group, unless it is the window's last one.
         /// </summary>
         /// <param name="group">The group to delete.</param>
         /// <returns>True if the group was deleted.</returns>
-        public bool DeleteTabGroup(TabGroup group)
+        public bool DeleteTabGroup(TabGroup group) => CanDeleteTabGroup && RemoveTabGroup(group);
+
+        /// <summary>
+        /// Deletes a tab group even when it is the last one, which only a
+        /// window that is about to close may do (see CloseTab).
+        /// </summary>
+        private bool RemoveTabGroup(TabGroup group)
         {
             TabGroupViewModel? vm = FindViewModel(group);
             if (vm == null || !TabGroups.Remove(vm))
@@ -2137,7 +2161,6 @@ namespace Orion
             DestroyAllWebViews();
 
             // Clear UI state without touching the DB (restore already replaced it)
-            SharedSavedGroupsForProfile.CollectionChanged -= OnSharedSavedGroupsChanged;
             TabGroups.Clear();
             ActiveGroup = null;
             UnsavedTabGroup = null;
@@ -2162,6 +2185,9 @@ namespace Orion
 
         internal void DestroyAllWebViews()
         {
+            // The collection is static: a closed window left subscribed would
+            // go on reacting to spaces deleted elsewhere.
+            SharedSavedGroupsForProfile.CollectionChanged -= OnSharedSavedGroupsChanged;
             SharedPinnedTabDeleted -= OnSharedPinnedTabDeleted;
             SharedPinnedTabRestored -= OnSharedPinnedTabRestored;
             SharedTabResetToStartPage -= OnSharedTabResetToStartPage;

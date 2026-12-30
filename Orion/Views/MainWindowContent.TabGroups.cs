@@ -39,6 +39,8 @@ namespace Orion
             var deleteItem = new MenuFlyoutItem { Text = "Delete" };
             deleteItem.Click += (s, e) => _ = DeleteTabGroupAsync(group);
             flyout.Items.Add(deleteItem);
+            // Checked on each opening: spaces come and go while the menu is kept.
+            flyout.Opening += (s, e) => deleteItem.IsEnabled = ViewModel.CanDeleteTabGroup;
 
             return flyout;
         }
