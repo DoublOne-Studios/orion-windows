@@ -290,41 +290,35 @@ namespace Orion
 
         private void DeleteBookmark_Click(object sender, RoutedEventArgs e)
         {
-            if (sender is Button button && button.Tag is long id)
-            {
-                BookmarkEntry? entry = _allBookmarks.FirstOrDefault(b => b.Id == id);
-                if (entry != null)
-                {
-                    if (entry.IsFolder)
-                    {
-                        // Remove children from local collection before removing folder
-                        var children = _allBookmarks.Where(b => b.ParentFolderId == entry.Id).ToList();
-                        foreach (BookmarkEntry child in children)
-                        {
-                            _ = _allBookmarks.Remove(child);
-                        }
-                        OrionBackend.DeleteBookmarkFolder(entry.Id);
-                    }
-                    else
-                    {
-                        OrionBackend.DeleteBookmark(entry.Id);
-                    }
-                    _ = _allBookmarks.Remove(entry);
-                    RebuildBookmarksTree(BookmarksSearchBox.Text);
-                    BookmarksChanged.Notify();
-                }
-            }
+            // The entry and not its id: a folder and a bookmark can share one.
+            if (sender is not Button { Tag: BookmarkEntry entry })
+                return;
+            if (entry.IsFolder)
+                OrionBackend.DeleteBookmarkFolder(entry.Id);
+            else
+                OrionBackend.DeleteBookmark(entry.Id);
+            ReloadBookmarks();
+        }
+
+        private void ReloadBookmarks()
+        {
+            InitializeBookmarksData();
+            RebuildBookmarksTree(BookmarksSearchBox.Text);
+            BookmarksChanged.Notify();
         }
 
         private async void AddBookmarkFolder_Click(object sender, RoutedEventArgs e)
         {
-            string? name = await PopupDialog.ShowInputAsync(this, "New Folder", "Name", confirmButton: "Create");
+            // Inside the selected folder, or next to the selected bookmark.
+            BookmarkEntry? selected = (BookmarksTreeView.SelectedItem as BookmarkTreeNode)?.Entry;
+            long parentFolderId = selected is { IsFolder: true } ? selected.Id : selected?.ParentFolderId ?? 0;
+            string? parent = _allBookmarks.FirstOrDefault(b => b.IsFolder && b.Id == parentFolderId)?.Title;
+            string? name = await PopupDialog.ShowInputAsync(this,
+                parent == null ? "New Folder" : $"New Folder in “{parent}”", "Name", confirmButton: "Create");
             if (name == null)
                 return;
-            _ = OrionBackend.CreateBookmarkFolder(ProfileId, name);
-            InitializeBookmarksData();
-            RebuildBookmarksTree(BookmarksSearchBox.Text);
-            BookmarksChanged.Notify();
+            _ = OrionBackend.CreateBookmarkFolder(ProfileId, name, parentFolderId);
+            ReloadBookmarks();
         }
 
         // --- Reading List ---
