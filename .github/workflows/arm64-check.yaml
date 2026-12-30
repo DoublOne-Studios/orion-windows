@@ -1,0 +1,215 @@
+---
+# Cross-build the Windows on ARM release payload on an x64 runner, then start
+# it on an ARM runner (Blink-only). Runs on pushes to this branch only.
+name: arm64-check
+
+on:
+  push:
+    branches: [ci/windows-check]
+    paths: [.github/workflows/arm64-check.yaml]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        ref: [feat/arm64-build]
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 240
+    env:
+      ORION_NO_WEBKIT: "1"
+      ORION_ARCH: arm64
+    defaults:
+      run:
+        shell: pwsh
+
+    steps:
+    - run: git config --global core.autocrlf false
+
+    - uses: actions/checkout@v6
+      with:
+        ref: ${{ matrix.ref }}
+        fetch-depth: 1
+
+    - name: Install the MSVC 14.50 toolset for x64 and ARM64
+      run: |
+        $installer = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer"
+        $vs = & "$installer\vswhere.exe" -version 18.0 -property installationPath | Select-Object -First 1
+        $p = Start-Process "$installer\setup.exe" -ArgumentList @('update','--installPath',"`"$vs`"",'--quiet','--norestart') -Wait -PassThru
+        while (Get-Process setup -ErrorAction SilentlyContinue) { Start-Sleep 15 }
+        $p = Start-Process "$installer\setup.exe" -ArgumentList @('modify','--installPath',"`"$vs`"",'--add','Microsoft.VisualStudio.Component.VC.14.50.18.0.x86.x64','--add','Microsoft.VisualStudio.Component.VC.14.50.18.0.ARM64','--add','Microsoft.VisualStudio.Component.VC.Tools.ARM64','--quiet','--norestart','--force') -Wait -PassThru
+        while (Get-Process setup -ErrorAction SilentlyContinue) { Start-Sleep 15 }
+        Write-Output "::notice::VS installer modify exit code $($p.ExitCode)"
+
+    - name: Pin MSVC to the toolset on this runner
+      run: |
+        $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -version 18.0 -property installationPath | Select-Object -First 1
+        $pinned = (Get-Content MSVC_VERSION -Raw).Trim()
+        $tools = Get-ChildItem "$vs\VC\Tools\MSVC" -Directory | Sort-Object { [version]$_.Name } -Descending
+        $names = ($tools | ForEach-Object Name) -join ', '
+        if (-not ($tools.Name -contains $pinned)) {
+          $use = ($tools | Where-Object { $_.Name -like '14.50.*' } | Select-Object -First 1).Name
+          if (-not $use) { $use = $tools[0].Name }
+          Set-Content MSVC_VERSION $use -NoNewline
+          Write-Output "::warning::MSVC $pinned not on runner (have: $names); using $use"
+        }
+        $clang = Test-Path "$vs\VC\Tools\Llvm\x64\bin\clang-cl.exe"
+        $use = (Get-Content MSVC_VERSION -Raw).Trim()
+        $armlib = Test-Path "$vs\VC\Tools\MSVC\$use\lib\arm64\msvcrt.lib"
+        $redist = (Get-ChildItem "$vs\VC\Redist\MSVC\*\arm64\Microsoft.VC*.CRT\*.dll" -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName -replace '.*\\MSVC\\','' }) -join ', '
+        $def = Get-Content "$vs\VC\Auxiliary\Build\Microsoft.VCRedistVersion.default.txt"
+        Write-Output "::notice::ARM64 libs for $use present: $armlib; redist default $def; arm64 CRT: $redist"
+        Write-Output "::notice::VS at $vs; MSVC: $names; clang-cl present: $clang"
+
+    - name: Clone orion-linux and vcpkg
+      run: |
+        $date = git log -1 --format=%cI
+        git clone --quiet https://github.com/kagisearch/orion-linux external/orion-gtk
+        $sha = git -C external/orion-gtk rev-list -1 --before="$date" HEAD
+        git -C external/orion-gtk checkout --quiet $sha
+        git -C external/orion-gtk submodule update --init --recursive --quiet
+        git clone --quiet https://github.com/microsoft/vcpkg external/vcpkg
+        git -C external/vcpkg checkout --quiet 071f676f662b8d36a2f1762c63516e60b99d375b
+        & external\vcpkg\bootstrap-vcpkg.bat -disableMetrics
+        Write-Output "::notice::orion-linux at $sha (closest to $date)"
+
+    - name: Pick the CEF version
+      id: cef
+      run: |
+        $index = Invoke-RestMethod https://cef-builds.spotifycdn.com/index.json
+        $want = '158.0.6+g23f1736+chromium-158.0.8127.89'
+        $stable = $index.windowsarm64.versions | Where-Object { $_.channel -eq 'stable' -and ($want -eq '' -or $_.cef_version -eq $want) } | Select-Object -First 6
+        foreach ($v in $stable) {
+          $enc = $v.cef_version -replace '\+','%2B'
+          $url = "https://cef-builds.spotifycdn.com/cef_binary_${enc}_windowsarm64.tar.bz2"
+          try {
+            Invoke-WebRequest -Method Head $url -UseBasicParsing | Out-Null
+            Write-Output "::notice::CEF $($v.cef_version) (Chromium $($v.chromium_version))"
+            "version=$($v.cef_version)" >> $env:GITHUB_OUTPUT
+            exit 0
+          } catch {
+            Write-Output "::warning::CEF $($v.cef_version) has no standard distribution ($url)"
+          }
+        }
+        exit 1
+
+    - name: Fetch CEF
+      shell: cmd
+      run: call cef.py.cmd switch official ${{ steps.cef.outputs.version }} > cef.log 2>&1 || (type cef.log & exit /b 1)
+
+    - name: Install vcpkg dependencies
+      shell: cmd
+      run: call vcpkg.cmd install --x-no-default-features > vcpkg.log 2>&1 || (type vcpkg.log & exit /b 1)
+
+    - name: Configure core module
+      shell: cmd
+      run: call ci\update_core_module.cmd > core.log 2>&1 || (type core.log & exit /b 1)
+
+    - name: Build (Release, ARM64)
+      shell: cmd
+      run: call ci\build_release.cmd > build.log 2>&1 || (type build.log & exit /b 1)
+
+    - name: Publish (ARM64)
+      shell: cmd
+      run: call publish.bat > publish.log 2>&1 || (type publish.log & exit /b 1)
+
+    - name: Check that every program file is ARM64
+      run: |
+        $dir = Get-ChildItem publish -Directory | Where-Object Name -like 'orion-win-arm64-*' | Select-Object -First 1
+        $machines = @{ 0x8664 = 'x64'; 0xAA64 = 'arm64'; 0x14c = 'x86/IL' }
+        $rows = Get-ChildItem $dir.FullName -Recurse -Include *.exe,*.dll | ForEach-Object {
+          $f = [IO.File]::OpenRead($_.FullName); $r = [IO.BinaryReader]::new($f)
+          try {
+            if ($f.Length -lt 64) { return }
+            $f.Position = 0x3c; $pe = $r.ReadInt32(); $f.Position = $pe + 4
+            [pscustomobject]@{ File = $_.FullName.Substring($dir.FullName.Length + 1); Machine = $machines[[int]$r.ReadUInt16()] }
+          } finally { $r.Dispose() }
+        }
+        $sum = ($rows | Group-Object Machine | ForEach-Object { "$($_.Name)=$($_.Count)" }) -join ', '
+        $x64 = ($rows | Where-Object Machine -eq 'x64' | ForEach-Object File) -join ', '
+        Write-Output "::notice title=payload::$($dir.Name): $sum; x64 files: $x64"
+        New-Item -ItemType Directory payload | Out-Null
+        Move-Item $dir.FullName payload\orion
+
+    # The cache, not an artifact: artifacts of a public repository can be
+    # downloaded by anyone.
+    - uses: actions/cache/save@v4
+      with:
+        path: payload
+        key: arm64-payload-${{ github.run_id }}-${{ github.run_attempt }}
+
+    - name: Report
+      if: always()
+      run: |
+        foreach ($log in 'cef.log','vcpkg.log','core.log','build.log','publish.log') {
+          if (-not (Test-Path $log)) { continue }
+          $errs = Select-String -Path $log -Pattern '(error [A-Z]+\d+|error:|: error|FAILED|Error MSB|fatal|Downloading|Fetching|https://)' -CaseSensitive:$false |
+            Select-Object -First 8
+          foreach ($e in $errs) {
+            $msg = $e.Line.Trim() -replace '%','%25' -replace "`r",'' -replace "`n",' '
+            if ($msg.Length -gt 900) { $msg = $msg.Substring(0, 900) }
+            Write-Output "::error title=${{ matrix.ref }} $log::$msg"
+          }
+          $tail = (Get-Content $log -Tail 6) -join ' | '
+          $tail = $tail -replace '%','%25'
+          if ($tail.Length -gt 900) { $tail = $tail.Substring($tail.Length - 900) }
+          Write-Output "::notice title=${{ matrix.ref }} $log (tail)::$tail"
+        }
+        $trx = Get-ChildItem -Recurse -Filter results.trx -ErrorAction SilentlyContinue | Select-Object -First 1
+        if ($trx) {
+          [xml]$x = Get-Content $trx.FullName
+          $c = $x.TestRun.ResultSummary.Counters
+          Write-Output "::notice title=${{ matrix.ref }} tests::total=$($c.total) passed=$($c.passed) failed=$($c.failed)"
+          $x.TestRun.Results.UnitTestResult | Where-Object outcome -eq 'Failed' | Select-Object -First 10 | ForEach-Object {
+            $m = ($_.Output.ErrorInfo.Message -replace "`r?`n",' ')
+            if ($m.Length -gt 600) { $m = $m.Substring(0, 600) }
+            Write-Output "::error title=${{ matrix.ref }} test failed::$($_.testName): $m"
+          }
+        }
+
+  start:
+    needs: build
+    runs-on: windows-11-arm
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+    - uses: actions/cache/restore@v4
+      with:
+        path: payload
+        key: arm64-payload-${{ github.run_id }}-${{ github.run_attempt }}
+        fail-on-cache-miss: true
+
+    - name: Start Orion and look
+      run: |
+        $env:LOCALAPPDATA = "$env:RUNNER_TEMP\local"
+        New-Item -ItemType Directory $env:LOCALAPPDATA | Out-Null
+        $exe = Get-ChildItem payload\orion\*.exe | Where-Object Name -match 'Orion' | Select-Object -First 1
+        Write-Output "::notice::Runner $env:PROCESSOR_ARCHITECTURE, starting $($exe.Name)"
+        $p = Start-Process $exe.FullName -ArgumentList 'https://example.com/' -PassThru
+        Start-Sleep 45
+        $all = Get-CimInstance Win32_Process | Where-Object ExecutablePath -like "$((Resolve-Path payload).Path)*"
+        $list = ($all | ForEach-Object { $t = if ($_.CommandLine -match '--type=([\w-]+)') { $Matches[1] } else { 'main' }; "$($_.Name)[$t]" }) -join ', '
+        $p.Refresh()
+        Write-Output "::notice title=processes::exited=$($p.HasExited) code=$(if ($p.HasExited) { $p.ExitCode }) title='$($p.MainWindowTitle)' $list"
+        $files = (Get-ChildItem $env:LOCALAPPDATA -Recurse -File | Select-Object -First 25 | ForEach-Object { $_.FullName.Substring($env:LOCALAPPDATA.Length) }) -join ', '
+        Write-Output "::notice title=data::$files"
+        $ev = Get-WinEvent -FilterHashtable @{ LogName = 'Application'; Level = 2; StartTime = (Get-Date).AddMinutes(-3) } -ErrorAction SilentlyContinue | Select-Object -First 4
+        foreach ($e in $ev) { $m = ($e.Message -replace '%','%25' -replace "`r?`n",' | '); Write-Output "::error title=event $($e.ProviderName)::$($m.Substring(0, [Math]::Min(900, $m.Length)))" }
+        Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+        $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds
+        $bmp = [Drawing.Bitmap]::new($b.Width, $b.Height)
+        [Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [Drawing.Point]::Empty, $b.Size)
+        $small = [Drawing.Bitmap]::new($bmp, 800, [int](800 * $b.Height / $b.Width))
+        $ms = [IO.MemoryStream]::new(); $small.Save($ms, [Drawing.Imaging.ImageFormat]::Jpeg)
+        $b64 = [Convert]::ToBase64String($ms.ToArray())
+        Write-Output "::notice title=screen::$($b.Width)x$($b.Height), $($b64.Length) characters"
+        for ($i = 0; $i -lt $b64.Length -and $i -lt 5 * 30000; $i += 30000) {
+          Write-Output "::notice title=shot$([int]($i / 30000))::$($b64.Substring($i, [Math]::Min(30000, $b64.Length - $i)))"
+        }
+        if ($p.HasExited) { exit 1 }
+        Stop-Process -Id $p.Id

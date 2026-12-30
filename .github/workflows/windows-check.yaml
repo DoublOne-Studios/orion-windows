@@ -6,6 +6,7 @@ name: windows-check
 on:
   push:
     branches: [ci/windows-check]
+    paths: [.github/workflows/windows-check.yaml]
 
 permissions:
   contents: read
@@ -15,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        ref: [feat/update-check-and-highlight]
+        ref: [feat/arm64-build]
     runs-on: windows-2025-vs2026
     timeout-minutes: 240
     env:
