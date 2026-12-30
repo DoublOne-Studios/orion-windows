@@ -61,7 +61,9 @@ namespace Orion
             // by a bulk close, or moved to another group.
             if (returnToLastActive && _previouslyActiveTab is { IsDone: false } previous
                 && previous != tab && Model.TabExists(previous))
+            {
                 return previous;
+            }
 
             BrowserTab[] tabs = [.. Model.FlattenedTabs];
             int i = Array.IndexOf(tabs, tab);

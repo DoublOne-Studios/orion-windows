@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -19,6 +20,12 @@ namespace Orion
         /// field for it, so the IDs are kept in a setting.
         /// </summary>
         private static readonly Dictionary<long, HashSet<long>> _doneTabIdsByProfile = [];
+
+        /// <summary>
+        /// Tells the other windows (sender, tab) that a tab was marked as done:
+        /// windows showing the same saved space share its tabs.
+        /// </summary>
+        private static event Action<MainWindowViewModel, BrowserTab>? SharedTabMarkedDone;
 
         private HashSet<long> DoneTabIds
         {
@@ -73,19 +80,33 @@ namespace Orion
             if (tab.Id != 0 && !IsPrivate && DoneTabIds.Add(tab.Id))
                 SaveDoneTabIds();
 
-            if (group.ActiveTab == tab)
+            LeaveDoneTab(tab);
+            SharedTabMarkedDone?.Invoke(this, tab);
+            tab.IsHibernated = true;
+        }
+
+        private void OnSharedTabMarkedDone(MainWindowViewModel sender, BrowserTab tab)
+        {
+            if (sender != this)
+                LeaveDoneTab(tab);
+        }
+
+        /// <summary>Moves this window off a tab that was just marked as done, and unloads its page here.</summary>
+        private void LeaveDoneTab(BrowserTab tab)
+        {
+            bool returnToLastActive = OrionBackend.GetBoolSetting(_profileId,
+                "settings::tabs::return_to_last_active_tab_when_closing_current_tab", "settings::tabs",
+                "return_to_last_active_tab_when_closing_current_tab", true);
+            foreach (TabGroupViewModel group in TabGroups)
             {
-                bool returnToLastActive = OrionBackend.GetBoolSetting(_profileId,
-                    "settings::tabs::return_to_last_active_tab_when_closing_current_tab", "settings::tabs",
-                    "return_to_last_active_tab_when_closing_current_tab", true);
+                if (group.ActiveTab != tab)
+                    continue;
                 if (group.NextOpenTab(tab, returnToLastActive) is { } next)
                     group.ActiveTab = next;
-                else
+                else if (group == ActiveGroup)
                     _ = CreateNewTab(ResolveNewTabUrl());
             }
-
             RetireTabView(tab);
-            tab.IsHibernated = true;
         }
 
         /// <summary>Takes the mark off again, without opening the tab.</summary>

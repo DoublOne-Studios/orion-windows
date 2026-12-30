@@ -154,6 +154,7 @@ namespace Orion
             _closedTabChildren.Clear();
             _doneTabIdsByProfile.Clear();
             SharedTabResetToStartPage = null;
+            SharedTabMarkedDone = null;
             BrowserTab.ResetUnpinnedSubscribers();
         }
 
@@ -339,6 +340,7 @@ namespace Orion
                 SharedPinnedTabDeleted += OnSharedPinnedTabDeleted;
                 SharedPinnedTabRestored += OnSharedPinnedTabRestored;
                 SharedTabResetToStartPage += OnSharedTabResetToStartPage;
+                SharedTabMarkedDone += OnSharedTabMarkedDone;
                 BrowserTab.Unpinned += OnTabUnpinned;
             }
         }
@@ -1825,6 +1827,7 @@ namespace Orion
                     _ = _tabViewModels.Remove(tab);
                 }
             }
+            ForgetDoneTabs(toRemove.Select(t => t.Id));
             group.NotifyTreeChanged();
         }
 
@@ -2190,6 +2193,7 @@ namespace Orion
             SharedPinnedTabDeleted += OnSharedPinnedTabDeleted;
             SharedPinnedTabRestored += OnSharedPinnedTabRestored;
             SharedTabResetToStartPage += OnSharedTabResetToStartPage;
+            SharedTabMarkedDone += OnSharedTabMarkedDone;
             BrowserTab.Unpinned += OnTabUnpinned;
         }
 
@@ -2201,6 +2205,7 @@ namespace Orion
             SharedPinnedTabDeleted -= OnSharedPinnedTabDeleted;
             SharedPinnedTabRestored -= OnSharedPinnedTabRestored;
             SharedTabResetToStartPage -= OnSharedTabResetToStartPage;
+            SharedTabMarkedDone -= OnSharedTabMarkedDone;
             BrowserTab.Unpinned -= OnTabUnpinned;
             foreach (BrowserTabViewModel vm in _tabViewModels.Values)
             {

@@ -5,6 +5,8 @@ using Xunit;
 
 namespace Orion
 {
+    // Not in parallel with the other view-model tests: they reset the same static state.
+    [Collection("MainWindowViewModel shared state")]
     public class DoneTabsTests : IDisposable
     {
         private const string DoneTabsKey = "settings::tabs::done_tab_ids";
@@ -183,6 +185,39 @@ namespace Orion
             Assert.True(restarted.ActiveGroup!.Model.Tabs.Single(t => t.Id == done.Id).IsDone);
             Assert.Equal(open.Id, restarted.ActiveTab!.Id);
             Assert.False(restarted.ActiveTab.IsDone);
+        }
+
+        [Fact]
+        public void MarkTabDone_SharedSpace_OtherWindowLeavesTheTabToo()
+        {
+            MainWindowViewModel vm = OpenWindow();
+            TabGroup shared = vm.CreateTabGroup().Model;
+            BrowserTab only = vm.ActiveTab!;
+            MainWindowViewModel other = OpenWindow();
+            other.SelectTabGroup(shared);
+            Assert.Equal(only, other.ActiveTab);
+
+            vm.MarkTabDone(only);
+
+            Assert.True(only.IsDone);
+            Assert.NotEqual(only, vm.ActiveTab);
+            Assert.Equal(vm.ActiveTab, other.ActiveTab);
+            Assert.Equal(2, shared.Tabs.Count);
+        }
+
+        [Fact]
+        public void RedoCloseTab_ForgetsTheMark()
+        {
+            MainWindowViewModel vm = OpenWindow();
+            _ = vm.CloseTab(vm.CreateNewTab("https://a.example")!);
+            BrowserTab restored = vm.UndoCloseTab()!;
+            vm.MarkTabDone(restored);
+            Assert.Equal($"{restored.Id}", _settings[DoneTabsKey]);
+
+            vm.RedoCloseTab();
+
+            Assert.DoesNotContain(restored, vm.ActiveGroup!.Model.Tabs);
+            Assert.Equal("", _settings[DoneTabsKey]);
         }
 
         [Fact]
