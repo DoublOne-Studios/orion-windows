@@ -69,6 +69,7 @@ namespace Orion
             InitializeTabTracking();
             InitializeTabGroupContextMenus();
             RegisterKeyboardAccelerators();
+            PreviewKeyDown += OnTextFieldPreviewKeyDown;
             InitializeFullscreen();
             InitializeTabHoverPreview();
             InitializeHistoryRecording();
@@ -99,14 +100,13 @@ namespace Orion
 
             // Initialize profile-dependent settings
             long pid = ViewModel.ActiveProfileId;
-            ViewModel.ShowBookmarkBar = OrionBackend.GetBoolSetting(pid,
-                "settings::appearance::show_bookmarks_bar", "settings::appearance", "show_bookmarks_bar", true);
-            ViewModel.TabLayout = (TabLayout)OrionBackend.GetIntSetting(pid,
-                "settings::tabs::tab_layout", "settings::tabs", "tab_layout", (int)TabLayout.vertical);
+            ViewModel.ShowTopFavorites = OrionBackend.GetBoolSetting(pid,
+                "settings::appearance::show_top_tabs_favorites", "settings::appearance", "show_top_tabs_favorites", true);
+            ViewModel.ShowBookmarksBar = OrionBackend.GetBoolSetting(pid,
+                "settings::appearance::show_top_tabs_bookmarks_bar", "settings::appearance", "show_top_tabs_bookmarks_bar", false);
+            ViewModel.TabLayout = MainWindowViewModel.TabLayoutFromSetting(OrionBackend.GetIntSetting(pid,
+                "settings::tabs::tab_layout", "settings::tabs", "tab_layout", (int)TabLayout.vertical));
             MigrateToSidebarLayoutOnce(pid);
-            ViewModel.ProfileDisplayMode = (ProfileDisplayMode)OrionBackend.GetIntSetting(pid,
-                "settings::appearance::profile_display_mode", "settings::appearance", "profile_display_mode",
-                (int)ProfileDisplayMode.IconOnly);
             ViewModel.ShowNestedVerticalTabs = OrionBackend.GetBoolSetting(pid,
                 "settings::tabs::show_nested_vertical_tabs", "settings::tabs", "show_nested_vertical_tabs", true);
             ViewModel.ShowFaviconsInTabs = OrionBackend.GetBoolSetting(pid,
@@ -123,12 +123,11 @@ namespace Orion
             // Initialize WebKit view when content is loaded
             WebViewHost.Loaded += OnWebViewHostLoaded;
 
-            // Reading list (loaded lazily) and bookmarks (needed for bookmark bar)
+            // Reading list (loaded lazily)
             ReadingListView.ItemsSource = _readingList;
             ReadingListChanged.Changed += InitializeReadingList;
             BookmarksChanged.Changed += OnBookmarksChanged;
             HistoryChanged.Changed += OnHistoryChanged;
-            InitializeBookmarkBar();
 
             RefreshExtensionToolbarItems();
             ExtensionsChanged.Changed += RefreshExtensionToolbarItems;
@@ -168,7 +167,8 @@ namespace Orion
         private void OnBookmarksChanged()
         {
             InvalidateCommandPaletteLibrary();
-            InitializeBookmarkBar();
+            RefreshFavorites();
+            RefreshBookmarksBar();
             if (ViewModel.SelectedSidebarPage == SidebarPage.bookmarks)
                 InitializeBookmarks();
         }
@@ -209,7 +209,7 @@ namespace Orion
             }
         }
 
-        /// <summary>Bookmarks Bar folder contents in display order (bar buttons, Ctrl+1..9).</summary>
+        /// <summary>Bookmarks Bar folder contents in display order (favourites, bookmarks bar, Ctrl+1..9).</summary>
         private List<BookmarkTreeNode> GetBookmarkBarNodes()
         {
             var allEntries = new List<BookmarkEntry>(OrionBackend.GetBookmarkFolders(ViewModel.ActiveProfileId));
@@ -223,131 +223,6 @@ namespace Orion
                 ? barFolder.Children
                 : barNodes.Where(n => !n.IsFolder);
             return [.. items];
-        }
-
-        private void InitializeBookmarkBar()
-        {
-            BookmarkBarPanel.Children.Clear();
-            try
-            {
-                foreach (BookmarkTreeNode node in GetBookmarkBarNodes())
-                    BookmarkBarPanel.Children.Add(CreateBookmarkBarButton(node));
-            }
-            catch
-            {
-                // Fall back to empty bar if core module not available
-            }
-            RefreshFavorites();
-        }
-
-        private Button CreateBookmarkBarButton(BookmarkTreeNode node)
-        {
-            var btn = new Button
-            {
-                Padding = new Thickness(8, 4, 8, 4),
-                Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(0, 0, 0, 0)),
-                BorderThickness = new Thickness(0),
-                Tag = node,
-            };
-
-            if (node.IsFolder)
-            {
-                var panel = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
-                panel.Children.Add(new FontIcon { FontFamily = new Microsoft.UI.Xaml.Media.FontFamily("Segoe MDL2 Assets"), Glyph = "\uE8B7", FontSize = 14 });
-                panel.Children.Add(new TextBlock { Text = node.Title });
-                panel.Children.Add(new FontIcon { FontFamily = new Microsoft.UI.Xaml.Media.FontFamily("Segoe MDL2 Assets"), Glyph = "\uE70D", FontSize = 8 });
-                btn.Content = panel;
-
-                var flyout = new MenuFlyout();
-                PopulateBookmarkBarFolderFlyout(flyout, node);
-                btn.Flyout = flyout;
-            }
-            else
-            {
-                var panel = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
-                var img = new Image { Width = 14, Height = 14, Stretch = Microsoft.UI.Xaml.Media.Stretch.UniformToFill };
-                panel.Children.Add(img);
-                panel.Children.Add(new TextBlock { Text = node.Title });
-                btn.Content = panel;
-                btn.Click += (s, e) =>
-                {
-                    if (!string.IsNullOrEmpty(node.Url))
-                        OpenBookmark(node.Url, node.Title);
-                };
-                btn.PointerPressed += (s, e) =>
-                {
-                    if (e.GetCurrentPoint(null).Properties.IsMiddleButtonPressed
-                        && !string.IsNullOrEmpty(node.Url))
-                    {
-                        OpenLink(node.Url, OrionBackend.OpenDisposition.NewBackgroundTab, node.Title);
-                        e.Handled = true;
-                    }
-                };
-                _ = LoadBookmarkBarFaviconAsync(node, img);
-            }
-
-            return btn;
-        }
-
-        private void PopulateBookmarkBarFolderFlyout(MenuFlyout flyout, BookmarkTreeNode folder)
-        {
-            if (folder.Children.Count == 0)
-            {
-                flyout.Items.Add(new MenuFlyoutItem { Text = "(Empty)", IsEnabled = false });
-                return;
-            }
-            foreach (BookmarkTreeNode child in folder.Children)
-            {
-                if (child.IsFolder)
-                {
-                    var sub = new MenuFlyoutSubItem { Text = child.Title };
-                    PopulateBookmarkBarSubFolder(sub, child);
-                    flyout.Items.Add(sub);
-                }
-                else
-                {
-                    var item = new MenuFlyoutItem { Text = child.Title };
-                    string url = child.Url;
-                    string title = child.Title;
-                    item.Click += (s, e) => OpenBookmark(url, title);
-                    flyout.Items.Add(item);
-                    _ = LoadMenuFlyoutFaviconAsync(child, item);
-                }
-            }
-        }
-
-        private void PopulateBookmarkBarSubFolder(MenuFlyoutSubItem parent, BookmarkTreeNode folder)
-        {
-            if (folder.Children.Count == 0)
-            {
-                parent.Items.Add(new MenuFlyoutItem { Text = "(Empty)", IsEnabled = false });
-                return;
-            }
-            foreach (BookmarkTreeNode child in folder.Children)
-            {
-                if (child.IsFolder)
-                {
-                    var sub = new MenuFlyoutSubItem { Text = child.Title };
-                    PopulateBookmarkBarSubFolder(sub, child);
-                    parent.Items.Add(sub);
-                }
-                else
-                {
-                    var item = new MenuFlyoutItem { Text = child.Title };
-                    string url = child.Url;
-                    string title = child.Title;
-                    item.Click += (s, e) => OpenBookmark(url, title);
-                    parent.Items.Add(item);
-                    _ = LoadMenuFlyoutFaviconAsync(child, item);
-                }
-            }
-        }
-
-        private static async System.Threading.Tasks.Task LoadBookmarkBarFaviconAsync(BookmarkTreeNode node, Image img)
-        {
-            await node.LoadFaviconAsync();
-            if (node.FaviconImage != null)
-                img.Source = node.FaviconImage;
         }
 
         private static async System.Threading.Tasks.Task LoadMenuFlyoutFaviconAsync(BookmarkTreeNode node, MenuFlyoutItem item)

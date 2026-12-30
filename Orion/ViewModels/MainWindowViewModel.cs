@@ -1,6 +1,5 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Media;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
@@ -34,8 +33,6 @@ namespace Orion
             _ => PhosphorIcons.File,
         };
     }
-
-    public enum ProfileDisplayMode { IconOnly = 1, NameOnly = 2, IconAndName = 3 }
 
     /// <summary>
     /// ViewModel for MainWindow managing tab groups and tabs.
@@ -88,6 +85,12 @@ namespace Orion
         /// </summary>
         private static readonly Dictionary<long, List<long>> _undoStepOrder = [];
         private static readonly Dictionary<long, List<long>> _redoStepOrder = [];
+
+        /// <summary>
+        /// Tabs that were nested under a closed one, by its place in the close
+        /// order, so undo can put them back under it.
+        /// </summary>
+        private static readonly Dictionary<long, long[]> _closedTabChildren = [];
         private static long _closeOrder;
 
         private static List<long> StepOrder(Dictionary<long, List<long>> map, long groupId)
@@ -148,6 +151,7 @@ namespace Orion
             _closedPinsByProfile.Clear();
             _undoStepOrder.Clear();
             _redoStepOrder.Clear();
+            _closedTabChildren.Clear();
             SharedTabResetToStartPage = null;
             BrowserTab.ResetUnpinnedSubscribers();
         }
@@ -167,22 +171,48 @@ namespace Orion
         public Func<BrowserTab, NativeWebView>? WebViewFactory { get; set; }
 
         [ObservableProperty]
-        [NotifyPropertyChangedFor(nameof(HorizontalTabsVisibility))]
-        [NotifyPropertyChangedFor(nameof(CompactTabsVisibility))]
-        [NotifyPropertyChangedFor(nameof(BookmarkBarVisibility))]
+        [NotifyPropertyChangedFor(nameof(TopTabsVisibility))]
         public partial TabLayout TabLayout { get; set; } = TabLayout.vertical;
 
         partial void OnTabLayoutChanged(TabLayout value) =>
             OrionBackend.SetIntSetting(ActiveProfileId, "settings::tabs::tab_layout", "settings::tabs",
                 "tab_layout", (int)value, (int)TabLayout.vertical);
 
-        [ObservableProperty]
-        [NotifyPropertyChangedFor(nameof(BookmarkBarVisibility))]
-        public partial bool ShowBookmarkBar { get; set; }
+        /// <summary>
+        /// The layout for a saved tab_layout value. There are two: the sidebar
+        /// (vertical) and Top tabs (standard). Profiles saved with the former
+        /// compact layout, tabs squeezed into the title bar, get Top tabs.
+        /// </summary>
+        public static TabLayout TabLayoutFromSetting(int value) =>
+            value == (int)TabLayout.vertical ? TabLayout.vertical : TabLayout.standard;
 
-        partial void OnShowBookmarkBarChanged(bool value) =>
-            OrionBackend.SetBoolSetting(ActiveProfileId, "settings::appearance::show_bookmarks_bar", "settings::appearance",
-                "show_bookmarks_bar", value, true);
+        /// <summary>
+        /// Whether Top tabs shows the favourites (the bookmarks bar's sites)
+        /// next to the tabs. The sidebar always shows them.
+        /// </summary>
+        [ObservableProperty]
+        public partial bool ShowTopFavorites { get; set; }
+
+        partial void OnShowTopFavoritesChanged(bool value) =>
+            OrionBackend.SetBoolSetting(ActiveProfileId, "settings::appearance::show_top_tabs_favorites", "settings::appearance",
+                "show_top_tabs_favorites", value, true);
+
+        /// <summary>
+        /// Whether Top tabs has a bookmarks bar under its toolbar. Off by
+        /// default: the favourites next to the tabs already show the bar's
+        /// sites. Not the core's show_bookmarks_bar, which earlier versions
+        /// saved as on for everyone at startup.
+        /// </summary>
+        [ObservableProperty]
+        [NotifyPropertyChangedFor(nameof(BookmarksBarVisibility))]
+        public partial bool ShowBookmarksBar { get; set; }
+
+        partial void OnShowBookmarksBarChanged(bool value) =>
+            OrionBackend.SetBoolSetting(ActiveProfileId, "settings::appearance::show_top_tabs_bookmarks_bar", "settings::appearance",
+                "show_top_tabs_bookmarks_bar", value, false);
+
+        /// <summary>The bar sits in the Top tabs toolbar, which hides in the sidebar layout and in full screen.</summary>
+        public Visibility BookmarksBarVisibility => ShowBookmarksBar ? Visibility.Visible : Visibility.Collapsed;
 
         public Profile ActiveProfile
         {
@@ -191,33 +221,10 @@ namespace Orion
             {
                 if (SetProperty(ref field, value))
                 {
-                    OnPropertyChanged(nameof(ProfileIconVisibility));
-                    OnPropertyChanged(nameof(ProfileNameVisibility));
-                    OnPropertyChanged(nameof(ActiveProfileDisplayIcon));
-                    OnPropertyChanged(nameof(ActiveProfileIconForeground));
                     OnPropertyChanged(nameof(ActiveProfileName));
                 }
             }
         }
-
-        [ObservableProperty]
-        [NotifyPropertyChangedFor(nameof(ProfileIconVisibility))]
-        [NotifyPropertyChangedFor(nameof(ProfileNameVisibility))]
-        public partial ProfileDisplayMode ProfileDisplayMode { get; set; } = ProfileDisplayMode.IconOnly;
-
-        partial void OnProfileDisplayModeChanged(ProfileDisplayMode value) =>
-            OrionBackend.SetIntSetting(ActiveProfileId, "settings::appearance::profile_display_mode", "settings::appearance",
-                "profile_display_mode", (int)value, (int)ProfileDisplayMode.IconOnly);
-
-        public Visibility ProfileIconVisibility =>
-            ProfileDisplayMode != ProfileDisplayMode.NameOnly ? Visibility.Visible : Visibility.Collapsed;
-
-        public Visibility ProfileNameVisibility =>
-            ProfileDisplayMode != ProfileDisplayMode.IconOnly ? Visibility.Visible : Visibility.Collapsed;
-
-        public string ActiveProfileDisplayIcon => ActiveProfile.DisplayIcon;
-
-        public Brush ActiveProfileIconForeground => ActiveProfile.IconForeground;
 
         public string ActiveProfileName => ActiveProfile.Name;
 
@@ -263,13 +270,12 @@ namespace Orion
         }
 
         /// <summary>
-        /// True while window fullscreen hides the top chrome (toolbar, tab strip,
-        /// bookmark bar). Set by the View's fullscreen controller; never persisted.
+        /// True while window fullscreen hides the top chrome (title bar, toolbar).
+        /// Set by the View's fullscreen controller; never persisted.
         /// </summary>
         [ObservableProperty]
         [NotifyPropertyChangedFor(nameof(TitleBarVisibility))]
-        [NotifyPropertyChangedFor(nameof(HorizontalTabsVisibility))]
-        [NotifyPropertyChangedFor(nameof(BookmarkBarVisibility))]
+        [NotifyPropertyChangedFor(nameof(TopTabsVisibility))]
         public partial bool IsChromeHiddenForFullscreen { get; set; }
 
         public Visibility TitleBarVisibility =>
@@ -281,7 +287,6 @@ namespace Orion
         [NotifyPropertyChangedFor(nameof(SidebarBookmarksVisibility))]
         [NotifyPropertyChangedFor(nameof(SidebarReadingListVisibility))]
         [NotifyPropertyChangedFor(nameof(SidebarHeaderText))]
-        [NotifyPropertyChangedFor(nameof(NewTabSidebarButtonVisibility))]
         public partial SidebarPage SelectedSidebarPage { get; set; } = SidebarPage.windows;
 
         partial void OnSelectedSidebarPageChanged(SidebarPage value) =>
@@ -566,6 +571,7 @@ namespace Orion
                     Url = t.Uri.Length > 0 ? t.Uri : "about:blank",
                     IsPinned = t.IsPinned,
                     GroupId = g.Id,
+                    IsCollapsed = t.IsCollapsed,
                     IsHibernated = true, // Don't load WebKit until activated
                 };
                 tabMap[t.Id] = tab;
@@ -784,9 +790,6 @@ namespace Orion
                         value.IsSelected = true;
                         value.PropertyChanged += OnActiveGroupPropertyChanged;
                     }
-                    OnPropertyChanged(nameof(ActiveGroupTabs));
-                    OnPropertyChanged(nameof(FlattenedActiveGroupTabs));
-                    OnPropertyChanged(nameof(ActiveGroupName));
                     OnPropertyChanged(nameof(SidebarHeaderText));
                     OnPropertyChanged(nameof(ActiveTab));
                     OnPropertyChanged(nameof(ActiveTabViewModel));
@@ -805,16 +808,6 @@ namespace Orion
         /// </summary>
         public BrowserTabViewModel? ActiveTabViewModel =>
             ActiveGroup?.ActiveTab is { } tab ? GetOrCreateTabViewModel(tab) : null;
-
-        /// <summary>
-        /// Tabs from the active group for binding.
-        /// </summary>
-        public ObservableCollection<BrowserTab>? ActiveGroupTabs => ActiveGroup?.Model.Tabs;
-
-        /// <summary>
-        /// Flattened tabs from the active group for horizontal tab binding.
-        /// </summary>
-        public FlattenedTabCollection? FlattenedActiveGroupTabs => ActiveGroup?.Model.FlattenedTabCollection;
 
         [ObservableProperty]
         public partial bool ShowNestedVerticalTabs { get; set; } = true;
@@ -839,43 +832,9 @@ namespace Orion
                 tab.NotifyTitleVisibilityChanged();
         }
 
-        /// <summary>
-        /// Display label for the active group (name if saved, tab count if unsaved).
-        /// </summary>
-        public string ActiveGroupName => ActiveGroup?.Model.DisplayName ?? string.Empty;
-
-        /// <summary>
-        /// Visibility for horizontal tab strip (hidden in vertical layout).
-        /// </summary>
-        public Visibility HorizontalTabsVisibility =>
-            TabLayout == TabLayout.standard && !IsChromeHiddenForFullscreen ? Visibility.Visible : Visibility.Collapsed;
-
-        public Visibility CompactTabsVisibility =>
-            TabLayout == TabLayout.compact ? Visibility.Visible : Visibility.Collapsed;
-
-        /// <summary>
-        /// Visibility for the bookmark bar. The sidebar (vertical) layout shows
-        /// the bar's sites as favourites tiles in the sidebar instead.
-        /// </summary>
-        public Visibility BookmarkBarVisibility =>
-            ShowBookmarkBar && !IsChromeHiddenForFullscreen && TabLayout != TabLayout.vertical
-                ? Visibility.Visible : Visibility.Collapsed;
-
-        /// <summary>
-        /// Visibility for vertical tab list in the sidebar (always visible when sidebar shows tabs).
-        /// </summary>
-        public Visibility VerticalTabsVisibility => Visibility.Visible;
-
-        /// <summary>
-        /// Visibility for vertical group headers in the sidebar (always visible).
-        /// </summary>
-        public Visibility VerticalGroupHeadersVisibility => Visibility.Visible;
-
-        /// <summary>
-        /// Visibility for new tab sidebar button (shown in Tabs sidebar mode).
-        /// </summary>
-        public Visibility NewTabSidebarButtonVisibility =>
-            SelectedSidebarPage == SidebarPage.tabs ? Visibility.Visible : Visibility.Collapsed;
+        /// <summary>Visibility for the tab strip and toolbar of the Top tabs layout.</summary>
+        public Visibility TopTabsVisibility =>
+            TabLayout != TabLayout.vertical && !IsChromeHiddenForFullscreen ? Visibility.Visible : Visibility.Collapsed;
 
         /// <summary>
         /// Visibility for the tabs panel in the sidebar.
@@ -1056,21 +1015,28 @@ namespace Orion
         /// <summary>
         /// Recursively copies a tab and its children, creating new DB entries.
         /// </summary>
-        private BrowserTab CopyTabTree(BrowserTab source, long groupId)
+        private BrowserTab CopyTabTree(BrowserTab source, long groupId, long parentId = 0)
         {
             long dbId = OrionBackend.CreateTab(groupId, source.Url, source.Title, source.IsPinned);
+            // Copies are created in display order, so the new row is already in
+            // the right place, at the end.
+            if (dbId != 0 && parentId != 0)
+                OrionBackend.MoveTab(dbId, groupId, parentId, afterTabId: 0, isNested: true);
+            if (dbId != 0 && source.IsCollapsed)
+                OrionBackend.SetTabCollapsed(dbId, true);
             var copy = new BrowserTab
             {
                 Id = dbId,
                 Title = source.Title,
                 Url = source.Url,
                 IsPinned = source.IsPinned,
+                IsCollapsed = source.IsCollapsed,
                 GroupId = groupId,
                 IsHibernated = true,
                 FaviconImage = source.FaviconImage,
             };
             foreach (BrowserTab child in source.Children)
-                copy.Children.Add(CopyTabTree(child, groupId));
+                copy.Children.Add(CopyTabTree(child, groupId, dbId));
             return copy;
         }
 
@@ -1148,9 +1114,13 @@ namespace Orion
         /// Creates a new tab in the active group.
         /// </summary>
         /// <param name="url">Initial URL for the tab.</param>
+        /// <param name="opener">
+        /// The tab whose page opened this one. The new tab nests under it when
+        /// "Show flows" is on.
+        /// </param>
         /// <returns>The newly created tab, or null if no active group.</returns>
         public BrowserTab? CreateNewTab(string url = "about:blank", string? title = null,
-            bool insertAfterActive = false, bool activate = true)
+            bool insertAfterActive = false, bool activate = true, BrowserTab? opener = null)
         {
             if (ActiveGroup == null)
                 return null;
@@ -1171,15 +1141,93 @@ namespace Orion
             if (title != null)
                 tab.Title = title;
 
+            BrowserTab? parent = opener != null && CanNestUnder(group, opener) ? opener : null;
             BrowserTab? activeTab = insertAfterActive ? ActiveGroup.ActiveTab : null;
-            if (activeTab != null)
-                group.InsertTabAfter(tab, activeTab);
+            if (parent != null)
+            {
+                // The page is about to be shown, so don't leave it folded away.
+                if (activate)
+                    Unfold(group, parent);
+                group.AddChildTab(parent, tab);
+                SaveTabPlace(group, tab);
+            }
+            else if (activeTab != null)
+            {
+                // Not opened from the active tab, so not part of its flow.
+                group.InsertTabAfter(tab, ShowNestedVerticalTabs ? group.TopLevelTab(activeTab) : activeTab);
+                SaveTabPlace(group, tab);
+            }
             else
+            {
                 group.AddTab(tab);
+            }
             if (activate)
                 ActiveGroup.ActiveTab = tab;
 
             return tab;
+        }
+
+        private bool CanNestUnder(TabGroup group, BrowserTab opener) =>
+            ShowNestedVerticalTabs && !opener.IsPinned && group.TabExists(opener);
+
+        /// <summary>
+        /// Saves where a tab sits in the tree (parent and order), together with
+        /// everything nested under it.
+        /// </summary>
+        private static void SaveTabPlace(TabGroup group, BrowserTab tab)
+        {
+            if (tab.Id == 0 || !group.TryFindParentTab(tab, out BrowserTab? parent))
+                return;
+            OrionBackend.MoveTab(tab.Id, group.Id, parent?.Id ?? 0, group.NextSavedTabId(tab), isNested: true);
+        }
+
+        /// <summary>
+        /// Moves a tab of the active group (dragged in the strip) to just
+        /// before another one, or to the end, and saves its place.
+        /// </summary>
+        public void MoveTab(BrowserTab tab, BrowserTab? before)
+        {
+            if (ActiveGroup?.Model is not { } group || !group.MoveTabBefore(tab, before))
+                return;
+            if (!tab.IsPinned)
+            {
+                SaveTabPlace(group, tab);
+            }
+            else if (tab.Id != 0)
+            {
+                long nextPinned = group.Tabs.SkipWhile(t => t != tab).Skip(1)
+                    .FirstOrDefault(t => t.IsPinned && t.Id != 0)?.Id ?? 0;
+                OrionBackend.MoveTab(tab.Id, group.Id, 0, nextPinned, isNested: false);
+            }
+        }
+
+        /// <summary>
+        /// Folds the tabs nested under <paramref name="tab"/> away in the
+        /// sidebar, or shows them again, and saves the choice.
+        /// </summary>
+        public void SetTabCollapsed(BrowserTab tab, bool collapsed)
+        {
+            if (ActiveGroup is not { } activeGroup || tab.IsCollapsed == collapsed)
+                return;
+            SaveCollapsed(tab, collapsed);
+            activeGroup.Model.NotifyTreeChanged();
+        }
+
+        private static void SaveCollapsed(BrowserTab tab, bool collapsed)
+        {
+            tab.IsCollapsed = collapsed;
+            if (tab.Id != 0)
+                OrionBackend.SetTabCollapsed(tab.Id, collapsed);
+        }
+
+        /// <summary>Unfolds a tab and every tab it is nested under.</summary>
+        private static void Unfold(TabGroup group, BrowserTab tab)
+        {
+            for (BrowserTab? t = tab; t != null; t = group.FindParentTab(t))
+            {
+                if (t.IsCollapsed)
+                    SaveCollapsed(t, false);
+            }
         }
 
         /// <summary>
@@ -1273,9 +1321,17 @@ namespace Orion
                 return false;
             }
 
+            // Undo puts these back under the tab. Not after "convert first
+            // child", where they have a new parent by then.
+            long[] childIds = closingBehavior == 1
+                ? []
+                : [.. tab.Children.Where(c => c.Id != 0).Select(c => c.Id)];
+            BrowserTab[] adopted = [];
+
             // Convert first child: first child takes parent's place, siblings nest under it
             if (closingBehavior == 1)
             {
+                adopted = [.. tab.Children.Skip(1)];
                 BrowserTab firstChild = tab.Children[0];
                 group.RemoveTabConvertFirstChild(tab);
                 if (ActiveGroup.ActiveTab == tab)
@@ -1309,10 +1365,16 @@ namespace Orion
                 // doesn't exist.
                 bool stepSaved = OrionBackend.CreateUndoRedoTabStep(group.Id, [tab.Id]);
                 OrionBackend.DeleteTabs([tab.Id]);
+                // The core moved all children up a level; nest the first one's
+                // siblings under it there too.
+                foreach (BrowserTab sibling in adopted)
+                    SaveTabPlace(group, sibling);
                 if (stepSaved)
                 {
                     StepOrder(_undoStepOrder, group.Id).Add(++_closeOrder);
                     StepOrder(_redoStepOrder, group.Id).Clear();
+                    if (childIds.Length > 0)
+                        _closedTabChildren[_closeOrder] = childIds;
                 }
             }
 
@@ -1441,9 +1503,11 @@ namespace Orion
         }
 
         /// <summary>
-        /// Closes all tabs to the right of the specified tab (in flattened order).
+        /// Closes all tabs listed after the specified one.
         /// </summary>
-        public void CloseTabsToTheRight(BrowserTab tab)
+        /// <param name="tab">The tab to start from; it stays open.</param>
+        /// <param name="listed">The tabs in the order the window lists them. By default pinned ones first.</param>
+        public void CloseTabsToTheRight(BrowserTab tab, BrowserTab[]? listed = null)
         {
             if (ActiveGroup == null)
                 return;
@@ -1451,12 +1515,12 @@ namespace Orion
             bool protectPinned = OrionBackend.GetBoolSetting(_profileId,
                 "settings::tabs::prevent_closing_pinned_tabs", "settings::tabs", "prevent_closing_pinned_tabs", true);
 
-            BrowserTab[] flat = [.. ActiveGroup.Model.FlattenedTabs];
-            int index = Array.IndexOf(flat, tab);
+            listed ??= [.. ActiveGroup.Model.FlattenedTabs.OrderBy(t => !t.IsPinned)];
+            int index = Array.IndexOf(listed, tab);
             if (index < 0)
                 return;
 
-            BrowserTab[] toClose = [.. flat.Skip(index + 1).Where(t => !(protectPinned && t.IsPinned))];
+            BrowserTab[] toClose = [.. listed.Skip(index + 1).Where(t => !(protectPinned && t.IsPinned))];
             long[] dbIds = [.. toClose.Where(t => t.Id != 0).Select(t => t.Id)];
             BrowserTab? active = ActiveGroup.ActiveTab;
             foreach (BrowserTab t in toClose)
@@ -1533,8 +1597,10 @@ namespace Orion
             // older closed pin.
             if (!OrionBackend.ChangeUndoRedoTabStep(group.Id, isUndo: true))
                 return null;
+            long[] childIds = [];
             if (undoOrder.Count > 0)
             {
+                childIds = _closedTabChildren.GetValueOrDefault(undoOrder[^1], []);
                 StepOrder(_redoStepOrder, group.Id).Add(undoOrder[^1]);
                 undoOrder.RemoveAt(undoOrder.Count - 1);
             }
@@ -1552,24 +1618,37 @@ namespace Orion
                     Title = t.Name,
                     Url = t.Uri.Length > 0 ? t.Uri : "about:blank",
                     IsPinned = t.IsPinned,
+                    IsCollapsed = t.IsCollapsed,
                     GroupId = group.Id,
                     IsHibernated = true,
                 };
 
-                // Insert at correct position based on DB ordering
-                int dbIndex = dbTabs.FindIndex(dt => dt.Id == t.Id);
+                // Back under the tab it was nested under, if that's still
+                // open, after the siblings that come before it in the DB.
+                BrowserTab? parent = t.ParentTabId == 0
+                    ? null
+                    : group.FlattenedTabs.FirstOrDefault(bt => bt.Id == t.ParentTabId && !bt.IsPinned);
+                ObservableCollection<BrowserTab> siblings = parent?.Children ?? group.Tabs;
                 int insertIndex = 0;
-                for (int i = 0; i < dbIndex; i++)
+                foreach (OrionBackend.PersistedTab before in dbTabs.TakeWhile(dt => dt.Id != t.Id))
                 {
-                    BrowserTab? existing = group.FlattenedTabs
-                        .FirstOrDefault(bt => bt.Id == dbTabs[i].Id);
+                    BrowserTab? existing = siblings.FirstOrDefault(bt => bt.Id == before.Id);
                     if (existing != null)
-                        insertIndex = group.Tabs.IndexOf(existing) + 1;
+                        insertIndex = siblings.IndexOf(existing) + 1;
                 }
-                if (insertIndex >= 0 && insertIndex <= group.Tabs.Count)
-                    group.Tabs.Insert(insertIndex, tab);
-                else
-                    group.Tabs.Add(tab);
+                siblings.Insert(insertIndex, tab);
+
+                // And its own nested tabs back under it, unless they have
+                // moved elsewhere since.
+                foreach (long childId in childIds)
+                {
+                    BrowserTab? child = siblings.FirstOrDefault(bt => bt.Id == childId && !bt.IsPinned);
+                    if (child == null)
+                        continue;
+                    _ = siblings.Remove(child);
+                    tab.Children.Add(child);
+                    SaveTabPlace(group, child);
+                }
 
                 _ = LoadCachedFaviconAsync(tab);
                 restored = tab;
@@ -1765,8 +1844,10 @@ namespace Orion
 
             TabGroup group = ActiveGroup.Model;
 
-            // RemoveTab handles setting a new ActiveTab
+            // RemoveTab handles setting a new ActiveTab. Nested tabs stay
+            // behind in this group, in the core as well.
             group.RemoveTab(tab);
+            tab.Children.Clear();
 
             if (group.Tabs.Count == 0)
                 _ = CreateNewTab();
@@ -1912,7 +1993,6 @@ namespace Orion
 
             if (e.PropertyName == nameof(TabGroupViewModel.DisplayName))
             {
-                OnPropertyChanged(nameof(ActiveGroupName));
                 OnPropertyChanged(nameof(SidebarHeaderText));
             }
         }

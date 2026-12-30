@@ -74,12 +74,11 @@ namespace Orion
             UseTabSwitcherCheckBox.IsChecked = OrionBackend.GetBoolSetting(ProfileId,
                 "settings::tabs::use_tab_switcher_ui_for_ctrl_tab", "settings::tabs", "use_tab_switcher_ui_for_ctrl_tab", true);
 
-            // settings::tabs::tab_layout — enum, Windows default: vertical (3, the sidebar layout); standard=1, compact=2, vertical=3
-            int tabLayout = OrionBackend.GetIntSetting(ProfileId,
-                "settings::tabs::tab_layout", "settings::tabs", "tab_layout", 3);
-            StandardTabLayoutRadio.IsChecked = tabLayout == 1;
-            CompactTabLayoutRadio.IsChecked = tabLayout == 2;
-            VerticalTabLayoutRadio.IsChecked = tabLayout == 3;
+            // settings::tabs::tab_layout — enum, Windows default: vertical (3, the sidebar layout); standard=1, compact=2 (shown as standard), vertical=3
+            TabLayout tabLayout = MainWindowViewModel.TabLayoutFromSetting(OrionBackend.GetIntSetting(ProfileId,
+                "settings::tabs::tab_layout", "settings::tabs", "tab_layout", 3));
+            StandardTabLayoutRadio.IsChecked = tabLayout == TabLayout.standard;
+            VerticalTabLayoutRadio.IsChecked = tabLayout == TabLayout.vertical;
 
             // settings::tabs::tab_switch_order — enum, default: tab_order_in_window (1)
             // ComboBox index 0 = most_recently_used_order (2), index 1 = tab_order_in_window (1)
@@ -207,8 +206,6 @@ namespace Orion
             {
                 if (VerticalTabLayoutRadio?.IsChecked == true)
                     MainViewModel.TabLayout = TabLayout.vertical;
-                else if (CompactTabLayoutRadio?.IsChecked == true)
-                    MainViewModel.TabLayout = TabLayout.compact;
                 else
                     MainViewModel.TabLayout = TabLayout.standard;
             }

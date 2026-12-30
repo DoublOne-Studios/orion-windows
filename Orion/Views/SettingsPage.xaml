@@ -32,9 +32,9 @@
                     <SolidColorBrush x:Key="SettingsThumbBarBrush" Color="#33FFFFFF" />
                     <SolidColorBrush x:Key="SettingsThumbBarStrongBrush" Color="#52FFFFFF" />
                     <SolidColorBrush x:Key="SettingsThumbPageBrush" Color="#EAE8E1" />
-                    <!--  NavigationView: let the page surface show through  -->
+                    <!--  NavigationView: let the page surface show through, except where the list opens over the page  -->
                     <SolidColorBrush x:Key="NavigationViewExpandedPaneBackground" Color="Transparent" />
-                    <SolidColorBrush x:Key="NavigationViewDefaultPaneBackground" Color="Transparent" />
+                    <SolidColorBrush x:Key="NavigationViewDefaultPaneBackground" Color="#15161B" />
                     <SolidColorBrush x:Key="NavigationViewContentBackground" Color="Transparent" />
                     <SolidColorBrush x:Key="NavigationViewContentGridBorderBrush" Color="#12FFFFFF" />
                     <SolidColorBrush x:Key="NavigationViewSelectionIndicatorForeground" Color="#B84A62" />
@@ -61,7 +61,7 @@
                     <SolidColorBrush x:Key="SettingsThumbBarStrongBrush" Color="#3D000000" />
                     <SolidColorBrush x:Key="SettingsThumbPageBrush" Color="#FFFFFFFF" />
                     <SolidColorBrush x:Key="NavigationViewExpandedPaneBackground" Color="Transparent" />
-                    <SolidColorBrush x:Key="NavigationViewDefaultPaneBackground" Color="Transparent" />
+                    <SolidColorBrush x:Key="NavigationViewDefaultPaneBackground" Color="#FAFAFB" />
                     <SolidColorBrush x:Key="NavigationViewContentBackground" Color="Transparent" />
                     <SolidColorBrush x:Key="NavigationViewContentGridBorderBrush" Color="#12000000" />
                     <SolidColorBrush x:Key="NavigationViewSelectionIndicatorForeground" Color="#9E2A47" />
@@ -87,13 +87,20 @@
                     <SolidColorBrush x:Key="SettingsThumbBarStrongBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
                     <SolidColorBrush x:Key="SettingsThumbPageBrush" Color="{ThemeResource SystemColorWindowColor}" />
                     <SolidColorBrush x:Key="NavigationViewExpandedPaneBackground" Color="Transparent" />
-                    <SolidColorBrush x:Key="NavigationViewDefaultPaneBackground" Color="Transparent" />
+                    <SolidColorBrush x:Key="NavigationViewDefaultPaneBackground" Color="{ThemeResource SystemColorWindowColor}" />
                     <SolidColorBrush x:Key="NavigationViewContentBackground" Color="Transparent" />
                     <SolidColorBrush x:Key="NavigationViewContentGridBorderBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
                     <SolidColorBrush x:Key="NavigationViewSelectionIndicatorForeground" Color="{ThemeResource SystemColorHighlightColor}" />
                 </ResourceDictionary>
             </ResourceDictionary.ThemeDictionaries>
 
+            <!--  The search box can be narrow: long settings wrap instead of being cut off  -->
+            <DataTemplate x:Key="SettingsFindSuggestionTemplate">
+                <TextBlock
+                    Margin="0,6"
+                    Text="{Binding}"
+                    TextWrapping="Wrap" />
+            </DataTemplate>
             <Thickness x:Key="NavigationViewContentGridBorderThickness">1,0,0,0</Thickness>
             <CornerRadius x:Key="NavigationViewContentGridCornerRadius">0</CornerRadius>
 
@@ -128,13 +135,6 @@
                 <Setter Property="Background" Value="{ThemeResource SettingsDividerBrush}" />
             </Style>
 
-            <!--  A category's content column  -->
-            <Style x:Key="SettingsColumnStyle" TargetType="StackPanel">
-                <Setter Property="MaxWidth" Value="780" />
-                <Setter Property="HorizontalAlignment" Value="Stretch" />
-                <Setter Property="Margin" Value="0,0,24,36" />
-            </Style>
-
             <!--  Settings row: Phosphor icon, title + description, control on the right  -->
             <Style TargetType="models:SettingsRow">
                 <Setter Property="HorizontalContentAlignment" Value="Right" />
@@ -153,6 +153,10 @@
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="*" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
                                 <FontIcon
                                     x:Name="PART_Icon"
                                     VerticalAlignment="Center"
@@ -176,7 +180,9 @@
                                         Text="{TemplateBinding Description}"
                                         TextWrapping="Wrap" />
                                 </StackPanel>
+                                <!--  Moves under the text when the row is narrow (SettingsRow)  -->
                                 <ContentPresenter
+                                    x:Name="PART_Content"
                                     Grid.Column="2"
                                     HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
                                     VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
@@ -450,8 +456,33 @@
     </UserControl.Resources>
 
     <Grid Background="{ThemeResource SettingsPageBackgroundBrush}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+        <!--  Stands in for the search box in the category list, which has no room for it in a narrow window  -->
+        <AutoSuggestBox
+            x:Name="NarrowFindBox"
+            Margin="12,12,12,4"
+            AutomationProperties.Name="Find a setting"
+            CornerRadius="8"
+            ItemTemplate="{StaticResource SettingsFindSuggestionTemplate}"
+            PlaceholderText="Find a setting"
+            QuerySubmitted="SettingsFind_QuerySubmitted"
+            SuggestionChosen="SettingsFind_SuggestionChosen"
+            TextChanged="SettingsFind_TextChanged"
+            UpdateTextOnSelect="False"
+            Visibility="Collapsed">
+            <AutoSuggestBox.QueryIcon>
+                <FontIcon
+                    FontFamily="{StaticResource OrionIconFont}"
+                    FontSize="14"
+                    Glyph="&#xE30C;" />
+            </AutoSuggestBox.QueryIcon>
+        </AutoSuggestBox>
         <NavigationView
             x:Name="SettingsNavigationView"
+            Grid.Row="1"
             IsBackButtonVisible="Collapsed"
             IsPaneToggleButtonVisible="False"
             IsSettingsVisible="False"
@@ -465,6 +496,7 @@
                     Margin="4,12,4,10"
                     AutomationProperties.Name="Find a setting"
                     CornerRadius="8"
+                    ItemTemplate="{StaticResource SettingsFindSuggestionTemplate}"
                     PlaceholderText="Find a setting"
                     QuerySubmitted="SettingsFind_QuerySubmitted"
                     SuggestionChosen="SettingsFind_SuggestionChosen"
@@ -556,7 +588,7 @@
 
                 <!--  Shortcuts Content  -->
                 <ScrollViewer x:Name="ShortcutsContent" Visibility="Collapsed">
-                    <StackPanel Style="{StaticResource SettingsColumnStyle}">
+                    <models:SettingsColumn>
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
@@ -583,12 +615,12 @@
                         <Border Style="{StaticResource SettingsCardStyle}">
                             <StackPanel x:Name="ShortcutsListPanel" />
                         </Border>
-                    </StackPanel>
+                    </models:SettingsColumn>
                 </ScrollViewer>
 
                 <!--  General Content  -->
                 <ScrollViewer x:Name="GeneralContent" Visibility="Collapsed">
-                    <StackPanel Style="{StaticResource SettingsColumnStyle}">
+                    <models:SettingsColumn>
                         <TextBlock Style="{StaticResource SettingsPageTitleStyle}" Text="General" />
 
                         <TextBlock Style="{StaticResource SettingsSectionHeaderStyle}" Text="Startup &amp; new pages" />
@@ -797,12 +829,12 @@
                                 </models:SettingsRow>
                             </StackPanel>
                         </Border>
-                    </StackPanel>
+                    </models:SettingsColumn>
                 </ScrollViewer>
 
                 <!--  Appearance Content  -->
                 <ScrollViewer x:Name="AppearanceContent" Visibility="Collapsed">
-                    <StackPanel Style="{StaticResource SettingsColumnStyle}">
+                    <models:SettingsColumn>
                         <TextBlock Style="{StaticResource SettingsPageTitleStyle}" Text="Appearance" />
 
                         <TextBlock Style="{StaticResource SettingsSectionHeaderStyle}" Text="Look &amp; theme" />
@@ -854,28 +886,25 @@
                         <Border Style="{StaticResource SettingsCardStyle}">
                             <StackPanel>
                                 <models:SettingsRow
-                                    Description="Shown as favourite tiles in Sidebar layout, or a bar in Top tabs"
+                                    Description="Site tiles left of the tabs. The sidebar layout always shows them"
                                     Glyph="&#xE46A;"
-                                    Header="Show bookmarks bar">
+                                    Header="Show favourites next to Top tabs">
+                                    <CheckBox
+                                        x:Name="ShowTopFavoritesCheckBox"
+                                        Checked="ShowTopFavorites_Changed"
+                                        Style="{StaticResource SwitchCheckBoxStyle}"
+                                        Unchecked="ShowTopFavorites_Changed" />
+                                </models:SettingsRow>
+                                <Border Style="{StaticResource SettingsDividerStyle}" />
+                                <models:SettingsRow
+                                    Description="A row for your bookmarks and folders under the address bar"
+                                    Glyph="&#xE0EC;"
+                                    Header="Show bookmarks bar with Top tabs">
                                     <CheckBox
                                         x:Name="ShowBookmarksBarCheckBox"
                                         Checked="ShowBookmarksBar_Changed"
                                         Style="{StaticResource SwitchCheckBoxStyle}"
                                         Unchecked="ShowBookmarksBar_Changed" />
-                                </models:SettingsRow>
-                                <Border Style="{StaticResource SettingsDividerStyle}" />
-                                <models:SettingsRow
-                                    Description="How items appear on the classic horizontal bookmarks bar"
-                                    Glyph="&#xE0EC;"
-                                    Header="Bookmarks bar style">
-                                    <ComboBox
-                                        x:Name="BookmarksBarComboBox"
-                                        SelectionChanged="BookmarksBarStyle_SelectionChanged"
-                                        Style="{StaticResource SettingsComboBoxStyle}">
-                                        <ComboBoxItem Content="Text only" />
-                                        <ComboBoxItem Content="Icon and text" />
-                                        <ComboBoxItem Content="Icon only" />
-                                    </ComboBox>
                                 </models:SettingsRow>
                                 <Border Style="{StaticResource SettingsDividerStyle}" />
                                 <models:SettingsRow
@@ -951,12 +980,12 @@
                             </StackPanel>
                         </Border>
 
-                    </StackPanel>
+                    </models:SettingsColumn>
                 </ScrollViewer>
 
                 <!--  Tabs & layout Content  -->
                 <ScrollViewer x:Name="TabsContent" Visibility="Collapsed">
-                    <StackPanel Style="{StaticResource SettingsColumnStyle}">
+                    <models:SettingsColumn>
                         <TextBlock Style="{StaticResource SettingsPageTitleStyle}" Text="Tabs &amp; layout" />
 
                         <!--  Layout thumbnail picker (Prototype #3)  -->
@@ -964,7 +993,6 @@
                         <Border Padding="20,20,20,16" Style="{StaticResource SettingsCardStyle}">
                             <Grid ColumnSpacing="16">
                                 <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
@@ -1034,76 +1062,30 @@
                                         </Grid.RowDefinitions>
                                         <StackPanel Orientation="Horizontal" Spacing="5">
                                             <Border
-                                                Width="36"
+                                                Width="28"
                                                 Height="7"
                                                 Background="{ThemeResource SettingsThumbBarStrongBrush}"
                                                 CornerRadius="2.5" />
                                             <Border
-                                                Width="32"
+                                                Width="24"
                                                 Height="7"
                                                 Background="{ThemeResource SettingsThumbBarBrush}"
                                                 CornerRadius="2.5" />
                                             <Border
-                                                Width="32"
+                                                Width="24"
                                                 Height="7"
                                                 Background="{ThemeResource SettingsThumbBarBrush}"
                                                 CornerRadius="2.5" />
                                         </StackPanel>
                                         <Border
                                             Grid.Row="1"
-                                            Width="128"
                                             Height="6"
-                                            HorizontalAlignment="Left"
                                             Background="{ThemeResource SettingsThumbBarBrush}"
                                             CornerRadius="2.5" />
                                         <Border
                                             Grid.Row="2"
                                             Background="{ThemeResource SettingsThumbPageBrush}"
                                             CornerRadius="6" />
-                                    </Grid>
-                                </RadioButton>
-
-                                <!--  3. Compact rail (CompactTabLayoutRadio)  -->
-                                <RadioButton
-                                    x:Name="CompactTabLayoutRadio"
-                                    Grid.Column="2"
-                                    AutomationProperties.Name="Compact rail layout"
-                                    Checked="TabLayout_Changed"
-                                    GroupName="TabLayout"
-                                    Style="{StaticResource LayoutThumbRadioStyle}"
-                                    Tag="Compact rail">
-                                    <Grid ColumnSpacing="8">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="14" />
-                                            <ColumnDefinition Width="*" />
-                                        </Grid.ColumnDefinitions>
-                                        <StackPanel
-                                            Grid.Column="0"
-                                            Padding="0,4,0,0"
-                                            Spacing="6">
-                                            <Border
-                                                Width="8"
-                                                Height="8"
-                                                HorizontalAlignment="Left"
-                                                Background="{ThemeResource SettingsThumbBarStrongBrush}"
-                                                CornerRadius="4" />
-                                            <Border
-                                                Width="8"
-                                                Height="8"
-                                                HorizontalAlignment="Left"
-                                                Background="{ThemeResource SettingsThumbBarBrush}"
-                                                CornerRadius="4" />
-                                            <Border
-                                                Width="8"
-                                                Height="8"
-                                                HorizontalAlignment="Left"
-                                                Background="{ThemeResource SettingsThumbBarBrush}"
-                                                CornerRadius="4" />
-                                        </StackPanel>
-                                        <Border
-                                            Grid.Column="1"
-                                            Background="{ThemeResource SettingsThumbPageBrush}"
-                                            CornerRadius="7" />
                                     </Grid>
                                 </RadioButton>
                             </Grid>
@@ -1114,9 +1096,9 @@
                         <Border Style="{StaticResource SettingsCardStyle}">
                             <StackPanel>
                                 <models:SettingsRow
-                                    Description="Pages opened from a tab nest under it"
+                                    Description="Pages you open from a tab line up under it"
                                     Glyph="&#xE046;"
-                                    Header="Show tab trails">
+                                    Header="Show flows">
                                     <CheckBox
                                         x:Name="ShowNestedVerticalTabsCheckBox"
                                         Checked="ShowNestedVerticalTabs_Changed"
@@ -1125,9 +1107,9 @@
                                 </models:SettingsRow>
                                 <Border Style="{StaticResource SettingsDividerStyle}" />
                                 <models:SettingsRow
-                                    Description="How nested child tabs behave when their parent tab closes"
+                                    Description="What happens to the pages opened from it"
                                     Glyph="&#xE00C;"
-                                    Header="When closing an expanded tab">
+                                    Header="When you close a tab that started a flow">
                                     <ComboBox
                                         x:Name="ClosingExpandedTabComboBox"
                                         SelectedIndex="0"
@@ -1315,12 +1297,12 @@
                             Checked="UseMiniToolbar_Changed"
                             Unchecked="UseMiniToolbar_Changed"
                             Visibility="Collapsed" />
-                    </StackPanel>
+                    </models:SettingsColumn>
                 </ScrollViewer>
 
                 <!--  Browsing Content  -->
                 <ScrollViewer x:Name="BrowsingContent" Visibility="Collapsed">
-                    <StackPanel Style="{StaticResource SettingsColumnStyle}">
+                    <models:SettingsColumn>
                         <TextBlock Style="{StaticResource SettingsPageTitleStyle}" Text="Browsing" />
 
                         <TextBlock Style="{StaticResource SettingsSectionHeaderStyle}" Text="Security &amp; addresses" />
@@ -1483,12 +1465,12 @@
                                 </models:SettingsRow>
                             </StackPanel>
                         </Border>
-                    </StackPanel>
+                    </models:SettingsColumn>
                 </ScrollViewer>
 
                 <!--  Sync & data Content  -->
                 <ScrollViewer x:Name="SyncContent" Visibility="Collapsed">
-                    <StackPanel Style="{StaticResource SettingsColumnStyle}">
+                    <models:SettingsColumn>
                         <TextBlock Style="{StaticResource SettingsPageTitleStyle}" Text="Sync &amp; data" />
 
                         <TextBlock Style="{StaticResource SettingsSectionHeaderStyle}" Text="Sync" />
@@ -1545,12 +1527,12 @@
                                 </StackPanel>
                             </StackPanel>
                         </Border>
-                    </StackPanel>
+                    </models:SettingsColumn>
                 </ScrollViewer>
 
                 <!--  Passwords Content  -->
                 <ScrollViewer x:Name="PasswordsContent" Visibility="Collapsed">
-                    <StackPanel Style="{StaticResource SettingsColumnStyle}">
+                    <models:SettingsColumn>
                         <TextBlock Style="{StaticResource SettingsPageTitleStyle}" Text="Passwords" />
 
                         <TextBlock Style="{StaticResource SettingsSectionHeaderStyle}" Text="Autofill &amp; keychain" />
@@ -1615,12 +1597,12 @@
                                 </models:SettingsRow>
                             </StackPanel>
                         </Border>
-                    </StackPanel>
+                    </models:SettingsColumn>
                 </ScrollViewer>
 
                 <!--  Privacy Content  -->
                 <ScrollViewer x:Name="PrivacyContent" Visibility="Collapsed">
-                    <StackPanel Style="{StaticResource SettingsColumnStyle}">
+                    <models:SettingsColumn>
                         <TextBlock Style="{StaticResource SettingsPageTitleStyle}" Text="Privacy" />
 
                         <TextBlock Style="{StaticResource SettingsSectionHeaderStyle}" Text="Tracking &amp; data retention" />
@@ -1754,12 +1736,12 @@
                                 </models:SettingsRow>
                             </StackPanel>
                         </Border>
-                    </StackPanel>
+                    </models:SettingsColumn>
                 </ScrollViewer>
 
                 <!--  Search Content  -->
                 <ScrollViewer x:Name="SearchContent" Visibility="Collapsed">
-                    <StackPanel Style="{StaticResource SettingsColumnStyle}">
+                    <models:SettingsColumn>
                         <TextBlock Style="{StaticResource SettingsPageTitleStyle}" Text="Search" />
 
                         <TextBlock Style="{StaticResource SettingsSectionHeaderStyle}" Text="Search engine" />
@@ -1876,7 +1858,7 @@
                                 </models:SettingsRow>
                             </StackPanel>
                         </Border>
-                    </StackPanel>
+                    </models:SettingsColumn>
                 </ScrollViewer>
 
                 <!--  Websites Content  -->
@@ -2031,7 +2013,7 @@
 
                 <!--  Advanced Content  -->
                 <ScrollViewer x:Name="AdvancedContent" Visibility="Collapsed">
-                    <StackPanel Style="{StaticResource SettingsColumnStyle}">
+                    <models:SettingsColumn>
                         <TextBlock Style="{StaticResource SettingsPageTitleStyle}" Text="Advanced" />
 
                         <TextBlock Style="{StaticResource SettingsSectionHeaderStyle}" Text="Developer &amp; extensions" />
@@ -2072,12 +2054,12 @@
                                 </models:SettingsRow>
                             </StackPanel>
                         </Border>
-                    </StackPanel>
+                    </models:SettingsColumn>
                 </ScrollViewer>
 
                 <!--  Extensions Content  -->
                 <ScrollViewer x:Name="ExtensionsContent" Visibility="Collapsed">
-                    <StackPanel Style="{StaticResource SettingsColumnStyle}">
+                    <models:SettingsColumn>
                         <TextBlock Style="{StaticResource SettingsPageTitleStyle}" Text="Extensions" />
 
                         <!--  Blink only: Chromium's own extension system (ChromeExtensions.cs)  -->
@@ -2198,20 +2180,20 @@
                                 </ListView>
                             </StackPanel>
                         </Border>
-                    </StackPanel>
+                    </models:SettingsColumn>
                 </ScrollViewer>
 
                 <!--  Plus Content (retained for code-behind compatibility)  -->
                 <ScrollViewer x:Name="PlusContent" Visibility="Collapsed">
-                    <StackPanel Style="{StaticResource SettingsColumnStyle}">
+                    <models:SettingsColumn>
                         <TextBlock Style="{StaticResource SettingsPageTitleStyle}" Text="Orion+" />
                         <TextBlock x:Name="PlusStatusText" Text="Not subscribed" />
-                    </StackPanel>
+                    </models:SettingsColumn>
                 </ScrollViewer>
 
                 <!--  About Content  -->
                 <ScrollViewer x:Name="AboutContent" Visibility="Collapsed">
-                    <StackPanel Style="{StaticResource SettingsColumnStyle}">
+                    <models:SettingsColumn>
                         <TextBlock Style="{StaticResource SettingsPageTitleStyle}" Text="About" />
 
                         <Border Padding="24" Style="{StaticResource SettingsCardStyle}">
@@ -2243,7 +2225,7 @@
                                 </StackPanel>
                             </StackPanel>
                         </Border>
-                    </StackPanel>
+                    </models:SettingsColumn>
                 </ScrollViewer>
 
                 <!--  Spaces & Profiles Content  -->
@@ -2385,10 +2367,11 @@
                                         FontSize="13"
                                         Foreground="{ThemeResource SettingsDescriptionBrush}"
                                         Text="Icon" />
-                                    <StackPanel
-                                        VerticalAlignment="Top"
-                                        Orientation="Horizontal"
-                                        Spacing="4">
+                                    <Grid VerticalAlignment="Top" ColumnSpacing="4">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" MaxWidth="400" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
                                         <GridView
                                             x:Name="ProfileColorGridView"
                                             Padding="0"
@@ -2402,6 +2385,7 @@
                                             </GridView.ItemsPanel>
                                         </GridView>
                                         <Button
+                                            Grid.Column="1"
                                             Padding="6"
                                             VerticalAlignment="Center"
                                             Click="OpenEmojiPicker_Click"
@@ -2414,6 +2398,7 @@
                                         </Button>
                                         <TextBox
                                             x:Name="EmojiCaptureTextBox"
+                                            Grid.Column="1"
                                             Width="0"
                                             Height="0"
                                             MinWidth="0"
@@ -2422,7 +2407,7 @@
                                             GotFocus="EmojiCaptureTextBox_GotFocus"
                                             Opacity="0"
                                             TextChanged="EmojiCapture_TextChanged" />
-                                    </StackPanel>
+                                    </Grid>
                                 </StackPanel>
 
                                 <ToggleSwitch

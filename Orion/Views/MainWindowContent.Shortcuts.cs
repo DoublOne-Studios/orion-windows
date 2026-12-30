@@ -232,7 +232,9 @@ namespace Orion
         /// </summary>
         private void OnTabGroupsChangedForShortcuts(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
         {
-            if (e.OldItems?.OfType<TabGroupViewModel>().Any(vm => !string.IsNullOrEmpty(vm.Model.KeyboardShortcut)) == true)
+            // Restoring a snapshot clears the list, and a reset doesn't say what went.
+            if (e.Action == System.Collections.Specialized.NotifyCollectionChangedAction.Reset
+                || e.OldItems?.OfType<TabGroupViewModel>().Any(vm => !string.IsNullOrEmpty(vm.Model.KeyboardShortcut)) == true)
                 _ = DispatcherQueue.TryEnqueue(EntityShortcuts.Refresh);
         }
 

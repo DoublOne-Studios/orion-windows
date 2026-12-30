@@ -689,7 +689,10 @@ namespace Orion
                 LogWarning($"OnOpenURL: refused — HWND {originatingHwnd} is not a {(isPrivate != 0 ? "private" : "regular")} window");
                 return;
             }
-            mainContent.OpenLink(targetUrl, (OrionBackend.OpenDisposition)disposition);
+            // The engine only names the window, and links are clicked in the
+            // tab that shows.
+            mainContent.OpenLink(targetUrl, (OrionBackend.OpenDisposition)disposition,
+                opener: mainContent.ViewModel.ActiveTab);
         }
 
         /// <summary>

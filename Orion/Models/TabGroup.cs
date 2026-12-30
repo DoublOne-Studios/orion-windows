@@ -76,11 +76,7 @@ namespace Orion
         /// </summary>
         public IEnumerable<BrowserTab> FlattenedTabs => FlattenTabs(Tabs);
 
-        /// <summary>
-        /// Flattened collection as IList for TabView binding with drag-drop support.
-        /// TabView requires IList to perform drag-drop reordering — it calls
-        /// RemoveAt/Insert directly on the bound collection.
-        /// </summary>
+        /// <summary>Flattened collection as a bindable, indexable list.</summary>
         public FlattenedTabCollection FlattenedTabCollection { get; }
 
         private static IEnumerable<BrowserTab> FlattenTabs(IEnumerable<BrowserTab> tabs)
@@ -151,6 +147,14 @@ namespace Orion
             return false;
         }
 
+        /// <summary>The top-level tab that <paramref name="tab"/> is nested under, or the tab itself.</summary>
+        public BrowserTab TopLevelTab(BrowserTab tab)
+        {
+            while (TryFindParentTab(tab, out BrowserTab? parent) && parent != null)
+                tab = parent;
+            return tab;
+        }
+
         public void AddTab(BrowserTab tab)
         {
             Tabs.Add(tab);
@@ -168,7 +172,8 @@ namespace Orion
         }
 
         /// <summary>
-        /// Removes a tab from the tree, re-parenting its children to the parent collection.
+        /// Removes a tab from the tree. Its children take its place, in order,
+        /// which is also where the core's delete leaves their saved rows.
         /// Does not handle active tab switching — callers should use
         /// TabGroupViewModel.RemoveTab() for that.
         /// </summary>
@@ -184,12 +189,92 @@ namespace Orion
                 return; // Tab not found
             }
 
-            _ = containingCollection.Remove(tab);
+            int index = containingCollection.IndexOf(tab);
+            containingCollection.RemoveAt(index);
             foreach (BrowserTab child in tab.Children)
+                containingCollection.Insert(index++, child);
+            NotifyTreeChanged();
+        }
+
+        /// <summary>
+        /// Adds a tab as the last one nested under <paramref name="parent"/>.
+        /// </summary>
+        public void AddChildTab(BrowserTab parent, BrowserTab tab)
+        {
+            parent.Children.Add(tab);
+            NotifyTreeChanged();
+        }
+
+        /// <summary>
+        /// Pinned tabs live at the root and nest nothing, as in the core. Lifts
+        /// a tab that was just pinned out of its parent and lets its children
+        /// take its place.
+        /// </summary>
+        public void LiftPinnedTab(BrowserTab tab)
+        {
+            if (!TryFindParentTab(tab, out BrowserTab? parent) || (parent == null && tab.Children.Count == 0))
+                return;
+
+            int rootIndex = Tabs.IndexOf(TopLevelTab(tab));
+
+            BrowserTab[] children = [.. tab.Children];
+            ObservableCollection<BrowserTab> siblings = parent?.Children ?? Tabs;
+            int index = siblings.IndexOf(tab);
+            siblings.RemoveAt(index);
+            tab.Children.Clear();
+            foreach (BrowserTab child in children)
+                siblings.Insert(index++, child);
+            Tabs.Insert(rootIndex, tab);
+            NotifyTreeChanged();
+        }
+
+        /// <summary>
+        /// Moves a tab, with everything nested under it, to just before
+        /// <paramref name="before"/> and next to it in the tree, or to the end
+        /// of the top level when that is null. Pinned tabs stay ahead of the
+        /// others. False when there is nothing to move.
+        /// </summary>
+        public bool MoveTabBefore(BrowserTab tab, BrowserTab? before)
+        {
+            if (!TabExists(tab) || tab == before
+                || (before != null && (!TabExists(before) || FlattenTabs(tab.Children).Contains(before))))
+                return false;
+
+            _ = FindContainingCollection(tab).Remove(tab);
+            if (before != null && before.IsPinned == tab.IsPinned)
             {
-                containingCollection.Add(child);
+                ObservableCollection<BrowserTab> siblings = FindContainingCollection(before);
+                siblings.Insert(siblings.IndexOf(before), tab);
+            }
+            else if (tab.IsPinned)
+            {
+                BrowserTab? lastPinned = Tabs.LastOrDefault(t => t.IsPinned);
+                Tabs.Insert(lastPinned == null ? 0 : Tabs.IndexOf(lastPinned) + 1, tab);
+            }
+            else if (before != null && Tabs.FirstOrDefault(t => !t.IsPinned) is { } firstUnpinned)
+            {
+                Tabs.Insert(Tabs.IndexOf(firstUnpinned), tab);
+            }
+            else
+            {
+                Tabs.Add(tab);
             }
             NotifyTreeChanged();
+            return true;
+        }
+
+        /// <summary>
+        /// The saved tab that follows <paramref name="tab"/> and everything
+        /// nested under it, or 0 at the end: the core's "insert before" row for
+        /// this place in the tree. Pinned tabs don't count, because their rows
+        /// aren't in the group's own order.
+        /// </summary>
+        public long NextSavedTabId(BrowserTab tab)
+        {
+            var nested = new HashSet<BrowserTab>(FlattenTabs(tab.Children)) { tab };
+            return FlattenedTabs
+                .SkipWhile(t => t != tab)
+                .FirstOrDefault(t => !nested.Contains(t) && !t.IsPinned && t.Id != 0)?.Id ?? 0;
         }
 
         /// <summary>
@@ -220,57 +305,6 @@ namespace Orion
             }
 
             NotifyTreeChanged();
-        }
-
-        /// <summary>
-        /// Ensures pinned tabs are at the root level, at the top, and have no children.
-        /// Called after TreeView drag-drop which modifies collections directly.
-        /// </summary>
-        public void EnforcePinnedConstraints()
-        {
-            // Un-nest any pinned tab that was dropped as a child
-            foreach (BrowserTab parent in FlattenedTabs.ToList())
-            {
-                for (int i = parent.Children.Count - 1; i >= 0; i--)
-                {
-                    if (parent.Children[i].IsPinned)
-                    {
-                        BrowserTab pinned = parent.Children[i];
-                        parent.Children.RemoveAt(i);
-                        Tabs.Insert(0, pinned);
-                    }
-                }
-            }
-
-            // Move children off pinned tabs (promote to root after pinned section)
-            for (int i = 0; i < Tabs.Count; i++)
-            {
-                if (Tabs[i].IsPinned && Tabs[i].Children.Count > 0)
-                {
-                    BrowserTab pinned = Tabs[i];
-                    int insertAt = i + 1;
-                    while (pinned.Children.Count > 0)
-                    {
-                        BrowserTab child = pinned.Children[0];
-                        pinned.Children.RemoveAt(0);
-                        Tabs.Insert(insertAt++, child);
-                    }
-                }
-            }
-
-            // Bubble pinned tabs to the top
-            int pinnedInsertIndex = 0;
-            for (int i = 0; i < Tabs.Count; i++)
-            {
-                if (Tabs[i].IsPinned && i != pinnedInsertIndex)
-                {
-                    BrowserTab tab = Tabs[i];
-                    Tabs.RemoveAt(i);
-                    Tabs.Insert(pinnedInsertIndex, tab);
-                }
-                if (pinnedInsertIndex < Tabs.Count && Tabs[pinnedInsertIndex].IsPinned)
-                    pinnedInsertIndex++;
-            }
         }
 
         public bool TabExists(BrowserTab tab)

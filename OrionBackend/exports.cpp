@@ -2264,6 +2264,19 @@ extern "C" __declspec(dllexport) void UpdateTabWindowId(int64_t tab_id, int64_t 
     g_core_api->update_tab(q, [](orion::Error) {});
 }
 
+extern "C" __declspec(dllexport) void SetTabCollapsed(int64_t tab_id, int8_t is_collapsed)
+{
+    if (!g_core_api || tab_id == 0) return;
+    orion::UpdateTabQuery q;
+    q.id                  = orion::TabId(tab_id);
+    q.is_collapsed        = is_collapsed != 0;
+    q.update_is_collapsed = true;
+    g_core_api->update_tab(q, [](orion::Error err) {
+        if (err)
+            orion::log_error("SetTabCollapsed: %s", err.message().c_str());
+    });
+}
+
 extern "C" __declspec(dllexport) void MoveTab(
     int64_t tab_id, int64_t target_window_id, int64_t parent_tab_id,
     int64_t after_tab_id, int8_t is_nested)

@@ -222,6 +222,33 @@ namespace Orion
             return Color.FromArgb(255, Lerp(baseColor.R, accent.R, amount), Lerp(baseColor.G, accent.G, amount), Lerp(baseColor.B, accent.B, amount));
         }
 
+        /// <summary>
+        /// The colour as a text selection highlight. WinUI always draws
+        /// selected text white and ignores the highlight's alpha, so lighter
+        /// colours are darkened (same hue) until white reads well on them:
+        /// 4.5:1, the WCAG AA contrast for normal text.
+        /// </summary>
+        public static Color TextHighlight(Color color)
+        {
+            Color black = Color.FromArgb(255, 0, 0, 0);
+            Color result = Mix(color, black, 0);
+            for (double amount = 0.01; ContrastWithWhite(result) < 4.5; amount += 0.01)
+                result = Mix(color, black, amount);
+            return result;
+        }
+
+        /// <summary>WCAG contrast ratio between white and the colour, from 1 (white) to 21 (black).</summary>
+        public static double ContrastWithWhite(Color color)
+        {
+            static double Linear(byte channel)
+            {
+                double c = channel / 255.0;
+                return c <= 0.04045 ? c / 12.92 : Math.Pow((c + 0.055) / 1.055, 2.4);
+            }
+            double luminance = (0.2126 * Linear(color.R)) + (0.7152 * Linear(color.G)) + (0.0722 * Linear(color.B));
+            return 1.05 / (luminance + 0.05);
+        }
+
         /// <summary>The colour at the given alpha, for washes and selected states.</summary>
         public static Color WithAlpha(Color color, byte alpha) => Color.FromArgb(alpha, color.R, color.G, color.B);
     }

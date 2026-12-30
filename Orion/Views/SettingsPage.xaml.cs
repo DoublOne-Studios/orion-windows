@@ -39,8 +39,15 @@ namespace Orion
             {
                 _isLoadingSettings = true;
                 StandardTabLayoutRadio.IsChecked = MainViewModel!.TabLayout == TabLayout.standard;
-                CompactTabLayoutRadio.IsChecked = MainViewModel!.TabLayout == TabLayout.compact;
                 VerticalTabLayoutRadio.IsChecked = MainViewModel!.TabLayout == TabLayout.vertical;
+                _isLoadingSettings = false;
+            }
+            // The View menu switches these two as well.
+            else if (e.PropertyName is nameof(MainWindowViewModel.ShowTopFavorites) or nameof(MainWindowViewModel.ShowBookmarksBar))
+            {
+                _isLoadingSettings = true;
+                ShowTopFavoritesCheckBox.IsChecked = MainViewModel!.ShowTopFavorites;
+                ShowBookmarksBarCheckBox.IsChecked = MainViewModel!.ShowBookmarksBar;
                 _isLoadingSettings = false;
             }
         }
@@ -54,6 +61,37 @@ namespace Orion
             // rename, delete, ...); keep this page's profile UI truthful.
             Loaded += (_, _) => App.ProfilesChangedRemotely += RefreshProfiles;
             Unloaded += (_, _) => App.ProfilesChangedRemotely -= RefreshProfiles;
+            SizeChanged += (_, e) => UpdatePaneForWidth(e.NewSize.Width);
+        }
+
+        /// <summary>Below this page width, the category list shrinks to icons.</summary>
+        private const double NarrowPageWidth = 760;
+
+        /// <summary>
+        /// Shrinks the category list to icons in a narrow window, so the
+        /// settings themselves keep enough room to show in full. The search
+        /// box moves above the page then.
+        /// </summary>
+        private void UpdatePaneForWidth(double width)
+        {
+            bool narrow = width < NarrowPageWidth;
+            NavigationViewPaneDisplayMode mode = narrow
+                ? NavigationViewPaneDisplayMode.LeftCompact
+                : NavigationViewPaneDisplayMode.Left;
+            if (SettingsNavigationView.PaneDisplayMode == mode)
+                return;
+            SettingsNavigationView.PaneDisplayMode = mode;
+            SettingsNavigationView.IsPaneToggleButtonVisible = narrow;
+            SettingsNavigationView.IsPaneOpen = !narrow;
+            SettingsNavigationView.AutoSuggestBox = narrow ? null : SettingsFindBox;
+            NarrowFindBox.Visibility = narrow ? Visibility.Visible : Visibility.Collapsed;
+
+            // A search in progress carries over to the box that shows now.
+            (AutoSuggestBox from, AutoSuggestBox to) = narrow
+                ? (SettingsFindBox, NarrowFindBox)
+                : (NarrowFindBox, SettingsFindBox);
+            to.Text = from.Text;
+            to.ItemsSource = from.ItemsSource;
         }
 
         /// <summary>

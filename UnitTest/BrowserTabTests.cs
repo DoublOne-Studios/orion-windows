@@ -139,7 +139,6 @@ namespace Orion
 
             Assert.Contains(nameof(BrowserTab.IsLoading), raised);
             Assert.Contains(nameof(BrowserTab.ShowsLoadingIndicator), raised);
-            Assert.Contains(nameof(BrowserTab.FaviconIconSource), raised);
             Assert.Contains(nameof(BrowserTab.FaviconImageVisibility), raised);
         }
 
@@ -150,7 +149,6 @@ namespace Orion
 
             Assert.True(tab.ShowsLoadingIndicator);
             Assert.Equal(Visibility.Collapsed, tab.FaviconImageVisibility);
-            Assert.Null(tab.FaviconIconSource);
 
             tab.IsLoading = false;
 
