@@ -174,17 +174,26 @@ namespace Orion
 
         private static string? _restartArguments;
 
+        // Closing must not save the window's place again after its setting was deleted.
+        private static bool _settingsWereReset;
+
         /// <summary>
         /// Closes this profile's windows like <see cref="ExitAll"/> and starts
         /// it again. Other profiles keep running. An update that is waiting
         /// for this exit needs Orion closed, so then it stays closed.
         /// </summary>
-        internal static void Restart()
+        internal static void Restart(bool settingsWereReset)
         {
+            _settingsWereReset = settingsWereReset;
 #if !PACKAGED
             if (!AppUpdater.IsUpdateStaged)
 #endif
-                _restartArguments = $"--profile={OrionBackend.GetCurrentProfileId()}";
+            {
+                // An engine picked on the command line stays picked.
+                string? engine = LaunchUrl.FlagArgs(System.Environment.GetCommandLineArgs())
+                    .FirstOrDefault(a => a is "--engine=webkit" or "--engine=blink");
+                _restartArguments = $"--profile={OrionBackend.GetCurrentProfileId()} {engine}".TrimEnd();
+            }
             ExitAll();
         }
 

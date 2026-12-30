@@ -27,6 +27,9 @@ namespace Orion
             _instance = null;
         }
 
+        /// <summary>Call after saved passwords are deleted elsewhere: an open Library still holds them.</summary>
+        internal static void ReloadPasswordsIfOpen() => _instance?.LibraryContent.ReloadPasswords();
+
         public static void ShowHistory(string? category = null, long profileId = 0)
         {
             if (_instance == null)

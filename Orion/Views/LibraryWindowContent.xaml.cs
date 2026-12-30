@@ -53,6 +53,13 @@ namespace Orion
             }
         }
 
+        // Also while another category shows: the list keeps the passwords themselves.
+        internal void ReloadPasswords()
+        {
+            InitializePasswordData();
+            RebuildPasswordList(PasswordsSearchBox.Text);
+        }
+
         public void SelectCategory(string tag)
         {
             foreach (NavigationViewItem item in CategoryNavigationView.MenuItems.Cast<NavigationViewItem>())
