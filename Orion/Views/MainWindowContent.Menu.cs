@@ -681,6 +681,13 @@ namespace Orion
             exit.Click += (s, e) => RequestExitAll(quitAllProfiles: true);
             menu.Items.Add(exit);
 
+            // A menu whose item opened a dialog can come back with submenus
+            // that no longer open, so every menu is used once.
+            menu.Closed += (_, _) => DispatcherQueue.TryEnqueue(() =>
+            {
+                if (IsLoaded && MenuButton.Flyout == menu)
+                    BuildMainMenu();
+            });
             MenuButton.Flyout = menu;
         }
 
