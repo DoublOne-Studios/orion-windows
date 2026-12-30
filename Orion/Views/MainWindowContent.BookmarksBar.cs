@@ -1,5 +1,6 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Media;
 using System.Collections.Generic;
 
@@ -63,13 +64,14 @@ namespace Orion
 
             if (node.IsFolder)
             {
-                var flyout = new MenuFlyout();
+                var flyout = new MenuFlyout { Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft };
                 PopulateBookmarkFolderMenu(flyout.Items, node);
                 button.Flyout = flyout;
                 return button;
             }
 
             ToolTipService.SetToolTip(button, label == node.Url ? label : $"{label}\n{node.Url}");
+            ToolTipService.SetPlacement(button, PlacementMode.Bottom);
             button.Click += (_, _) => OpenBookmark(node.Url, node.Title);
             button.PointerPressed += (_, e) =>
             {
