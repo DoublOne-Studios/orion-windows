@@ -7,6 +7,7 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Threading.Tasks;
 using Windows.Storage.Streams;
+using Windows.UI.Text;
 
 namespace Orion
 {
@@ -225,10 +226,25 @@ namespace Orion
         public partial bool IsHibernated { get; set; }
 
         /// <summary>
+        /// Marked as done: still in the list, but crossed out and unloaded.
+        /// MainWindowViewModel.MarkTabDone sets and saves it.
+        /// </summary>
+        [ObservableProperty]
+        [NotifyPropertyChangedFor(nameof(TitleOpacity))]
+        [NotifyPropertyChangedFor(nameof(TitleDecorations))]
+        [NotifyPropertyChangedFor(nameof(BadgeOpacity))]
+        public partial bool IsDone { get; set; }
+
+        /// <summary>
         /// Opacity for the tab title. Dimmed when hibernated so users can
         /// see at a glance which tabs are active vs unloaded.
         /// </summary>
-        public double TitleOpacity => IsHibernated ? 0.5 : 1.0;
+        public double TitleOpacity => IsHibernated || IsDone ? 0.5 : 1.0;
+
+        public TextDecorations TitleDecorations => IsDone ? TextDecorations.Strikethrough : TextDecorations.None;
+
+        /// <summary>Opacity for the site icon, the only sign of a done tab when titles are hidden.</summary>
+        public double BadgeOpacity => IsDone ? 0.5 : 1.0;
 
         partial void OnUrlChanged(string value)
         {

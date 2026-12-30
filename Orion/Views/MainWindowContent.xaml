@@ -126,6 +126,7 @@
                         VerticalAlignment="Center"
                         Background="{x:Bind SiteBadgeBrush, Mode=OneWay}"
                         CornerRadius="5"
+                        Opacity="{x:Bind BadgeOpacity, Mode=OneWay}"
                         Visibility="{x:Bind FaviconVisibility, Mode=OneWay}">
                         <Grid>
                             <TextBlock
@@ -164,6 +165,7 @@
                         FontSize="13"
                         Opacity="{x:Bind TitleOpacity, Mode=OneWay}"
                         Text="{x:Bind Title, Mode=OneWay}"
+                        TextDecorations="{x:Bind TitleDecorations, Mode=OneWay}"
                         TextTrimming="CharacterEllipsis"
                         Visibility="{x:Bind TitleVisibility, Mode=OneWay}" />
                     <Button
@@ -253,6 +255,7 @@
                         VerticalAlignment="Center"
                         Background="{x:Bind SiteBadgeBrush, Mode=OneWay}"
                         CornerRadius="5"
+                        Opacity="{x:Bind BadgeOpacity, Mode=OneWay}"
                         Visibility="{x:Bind FaviconVisibility, Mode=OneWay}">
                         <Grid>
                             <TextBlock
@@ -291,6 +294,7 @@
                         FontSize="13"
                         Opacity="{x:Bind TitleOpacity, Mode=OneWay}"
                         Text="{x:Bind Title, Mode=OneWay}"
+                        TextDecorations="{x:Bind TitleDecorations, Mode=OneWay}"
                         TextTrimming="CharacterEllipsis"
                         Visibility="{x:Bind TitleVisibility, Mode=OneWay}" />
                     <Button

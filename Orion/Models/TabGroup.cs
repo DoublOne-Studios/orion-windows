@@ -76,6 +76,9 @@ namespace Orion
         /// </summary>
         public IEnumerable<BrowserTab> FlattenedTabs => FlattenTabs(Tabs);
 
+        /// <summary>The first tab that isn't marked as done; the first of all when every one is.</summary>
+        public BrowserTab? FirstOpenTab => FlattenedTabs.FirstOrDefault(t => !t.IsDone) ?? FlattenedTabs.FirstOrDefault();
+
         /// <summary>Flattened collection as a bindable, indexable list.</summary>
         public FlattenedTabCollection FlattenedTabCollection { get; }
 

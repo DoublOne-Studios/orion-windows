@@ -254,6 +254,7 @@ namespace Orion
         public void DeleteTabGroup_ReturnsFalse_WhenGroupNotFound()
         {
             var vm = new MainWindowViewModel(TestProfile);
+            _ = vm.CreateTabGroup();
             var foreign = new TabGroup { Id = 9999 };
 
             bool result = vm.DeleteTabGroup(foreign);
@@ -272,6 +273,67 @@ namespace Orion
             _ = vm.DeleteTabGroup(vm2.Model);
 
             Assert.Equal(vm1, vm.ActiveGroup);
+        }
+
+        [Fact]
+        public void DeleteTabGroup_LastGroup_IsRefused()
+        {
+            var vm = new MainWindowViewModel(TestProfile);
+            TabGroupViewModel only = vm.TabGroups[0];
+            Assert.False(vm.CanDeleteTabGroup);
+
+            bool result = vm.DeleteTabGroup(only.Model);
+
+            Assert.False(result);
+            Assert.Equal(only, Assert.Single(vm.TabGroups));
+            Assert.Equal(only, vm.ActiveGroup);
+            Assert.NotNull(vm.ActiveTab);
+        }
+
+        [Fact]
+        public void DeleteTabGroup_EveryGroupInTurn_KeepsTheLastOne()
+        {
+            var vm = new MainWindowViewModel(TestProfile);
+            _ = vm.CreateTabGroup();
+            _ = vm.CreateTabGroup();
+
+            foreach (TabGroupViewModel group in vm.TabGroups.ToArray())
+                _ = vm.DeleteTabGroup(group.Model);
+
+            TabGroupViewModel last = Assert.Single(vm.TabGroups);
+            Assert.Equal(last, vm.ActiveGroup);
+            Assert.NotNull(vm.ActiveTab);
+        }
+
+        [Fact]
+        public void DeleteTabGroup_LastGroupOfAnotherWindow_StartsANewOneThere()
+        {
+            var vm = new MainWindowViewModel(TestProfile);
+            var other = new MainWindowViewModel(TestProfile);
+            TabGroup shared = vm.CreateTabGroup().Model;
+            Assert.True(other.DeleteTabGroup(other.UnsavedTabGroup!));
+            Assert.Equal(shared, Assert.Single(other.TabGroups).Model);
+
+            Assert.True(vm.DeleteTabGroup(shared));
+
+            TabGroupViewModel fresh = Assert.Single(other.TabGroups);
+            Assert.NotEqual(shared, fresh.Model);
+            Assert.Equal(fresh, other.ActiveGroup);
+            Assert.Contains(other.ActiveTab, fresh.Model.Tabs);
+        }
+
+        [Fact]
+        public void DeleteTabGroup_ClosedWindow_DoesNotStartANewGroup()
+        {
+            var vm = new MainWindowViewModel(TestProfile);
+            var closed = new MainWindowViewModel(TestProfile);
+            TabGroup shared = vm.CreateTabGroup().Model;
+            Assert.True(closed.DeleteTabGroup(closed.UnsavedTabGroup!));
+            closed.DestroyAllWebViews();
+
+            Assert.True(vm.DeleteTabGroup(shared));
+
+            Assert.Equal(shared, Assert.Single(closed.TabGroups).Model);
         }
 
         [Fact]
