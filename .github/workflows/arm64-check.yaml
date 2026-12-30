@@ -100,6 +100,11 @@ jobs:
       shell: cmd
       run: call cef.py.cmd switch official ${{ steps.cef.outputs.version }} > cef.log 2>&1 || (type cef.log & exit /b 1)
 
+    - uses: actions/cache@v4
+      with:
+        path: ~\AppData\Local\vcpkg\archives
+        key: arm64-vcpkg-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'MSVC_VERSION') }}
+
     - name: Install vcpkg dependencies
       shell: cmd
       run: call vcpkg.cmd install --x-no-default-features > vcpkg.log 2>&1 || (type vcpkg.log & exit /b 1)
@@ -146,7 +151,7 @@ jobs:
       run: |
         foreach ($log in 'cef.log','vcpkg.log','core.log','build.log','publish.log') {
           if (-not (Test-Path $log)) { continue }
-          $errs = Select-String -Path $log -Pattern '(error [A-Z]+\d+|error:|: error|FAILED|Error MSB|fatal|Downloading|Fetching|https://)' -CaseSensitive:$false |
+          $errs = Select-String -Path $log -Pattern '(error [A-Z]+\d+|error:|: error|FAILED|Error MSB|fatal|LNK\d+)' -CaseSensitive:$false |
             Select-Object -First 8
           foreach ($e in $errs) {
             $msg = $e.Line.Trim() -replace '%','%25' -replace "`r",'' -replace "`n",' '
