@@ -143,37 +143,16 @@ namespace Orion
         internal void StartFind()
         {
             // The page can have just come up in a window that was resized
-            // meanwhile: settle the category list first, or it would shrink
-            // away with the box in it.
+            // meanwhile: find out first which of the two boxes shows.
             UpdateLayout();
             if (ActualWidth > 0)
                 UpdatePaneForWidth(ActualWidth);
-            SettingsFindBox.Text = "";
-            SettingsFindBox.ItemsSource = null;
-            if (SettingsNavigationView.PaneDisplayMode == NavigationViewPaneDisplayMode.LeftCompact
-                && !SettingsNavigationView.IsPaneOpen)
-            {
-                // A narrow window hides the box until the category list opens,
-                // and opening it moves the focus too: again once it has opened.
-                SettingsNavigationView.PaneOpened -= FocusFindBoxOnPaneOpened;
-                SettingsNavigationView.PaneOpened += FocusFindBoxOnPaneOpened;
-                SettingsNavigationView.IsPaneOpen = true;
-                SettingsNavigationView.UpdateLayout();
-            }
-            FocusFindBox();
-        }
-
-        private void FocusFindBoxOnPaneOpened(NavigationView sender, object args)
-        {
-            sender.PaneOpened -= FocusFindBoxOnPaneOpened;
-            FocusFindBox();
-        }
-
-        private void FocusFindBox()
-        {
-            if (FocusManager.FindFirstFocusableElement(SettingsFindBox) is Control box
-                && !ReferenceEquals(FocusManager.GetFocusedElement(XamlRoot), box))
-                _ = box.Focus(FocusState.Programmatic);
+            AutoSuggestBox findBox = NarrowFindBox.Visibility == Visibility.Visible ? NarrowFindBox : SettingsFindBox;
+            findBox.Text = "";
+            findBox.ItemsSource = null;
+            // A box that just became visible can't take the focus before it has a size.
+            UpdateLayout();
+            _ = (FocusManager.FindFirstFocusableElement(findBox) as Control)?.Focus(FocusState.Programmatic);
         }
 
         private void SettingsFind_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)

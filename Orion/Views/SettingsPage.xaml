@@ -449,8 +449,32 @@
     </UserControl.Resources>
 
     <Grid Background="{ThemeResource SettingsPageBackgroundBrush}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+        <!--  Stands in for the search box in the category list, which has no room for it in a narrow window  -->
+        <AutoSuggestBox
+            x:Name="NarrowFindBox"
+            Margin="12,12,12,4"
+            AutomationProperties.Name="Find a setting"
+            CornerRadius="8"
+            PlaceholderText="Find a setting"
+            QuerySubmitted="SettingsFind_QuerySubmitted"
+            SuggestionChosen="SettingsFind_SuggestionChosen"
+            TextChanged="SettingsFind_TextChanged"
+            UpdateTextOnSelect="False"
+            Visibility="Collapsed">
+            <AutoSuggestBox.QueryIcon>
+                <FontIcon
+                    FontFamily="{StaticResource OrionIconFont}"
+                    FontSize="14"
+                    Glyph="&#xE30C;" />
+            </AutoSuggestBox.QueryIcon>
+        </AutoSuggestBox>
         <NavigationView
             x:Name="SettingsNavigationView"
+            Grid.Row="1"
             IsBackButtonVisible="Collapsed"
             IsPaneToggleButtonVisible="False"
             IsSettingsVisible="False"

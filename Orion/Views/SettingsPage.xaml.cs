@@ -69,7 +69,8 @@ namespace Orion
 
         /// <summary>
         /// Shrinks the category list to icons in a narrow window, so the
-        /// settings themselves keep enough room to show in full.
+        /// settings themselves keep enough room to show in full. The search
+        /// box moves above the page then.
         /// </summary>
         private void UpdatePaneForWidth(double width)
         {
@@ -82,6 +83,8 @@ namespace Orion
             SettingsNavigationView.PaneDisplayMode = mode;
             SettingsNavigationView.IsPaneToggleButtonVisible = narrow;
             SettingsNavigationView.IsPaneOpen = !narrow;
+            SettingsNavigationView.AutoSuggestBox = narrow ? null : SettingsFindBox;
+            NarrowFindBox.Visibility = narrow ? Visibility.Visible : Visibility.Collapsed;
         }
 
         /// <summary>
