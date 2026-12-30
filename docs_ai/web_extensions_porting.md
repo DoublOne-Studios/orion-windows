@@ -9,6 +9,70 @@ State as of 2026-07. When updating, re-verify the "current state" claims
 against the code -- especially section 5, which describes core-module
 implementation status that changes independently of this repo.
 
+**Blink is different (2026-12).** Everything below is the WebKit route: the
+core module's extension runtime driven through the WebKit plugin. Under Blink
+that runtime has no engine side. Instead, Blink can run Chromium's own
+extension system, which CEF provides only in Chrome-style browsers (Alloy style
+has none; CEF issues #3685, #3859). `Orion/Services/ChromeExtensions.cs` turns
+it on per profile from
+`settings::advanced::allow_installation_of_3rd_party_chrome_extensions`: it
+sets `ORION_CEF_CHROME_STYLE` before the plugin loads (and clears it when the
+profile has the setting off, since processes started for other profiles inherit
+the environment), and `cef.cpp` (`browserRuntimeStyle`) then creates every tab
+and popup browser Chrome-style. A change applies on the next launch.
+
+- **Chrome extensions only** (no Firefox `.xpi`). chrome://extensions manages
+  them and the Chrome Web Store installs them, with Chromium's own permission
+  prompt, signature check and unpacking; no Orion code handles a package.
+  Chromium stores them in the CEF profile (`data\blink\<uuid>\Default\`).
+- **User agent.** The default user-agent setting leaves Chromium's own UA and
+  client hints in place, because the Web Store refuses a browser that calls
+  itself Safari. A UA the user picked still applies. Going back to the default
+  while Orion runs gives pages Chromium's UA again, but client hints return only
+  on the next launch, so the store may need a restart.
+- **UI.** Settings > Extensions shows the Chrome extensions card under Blink and
+  hides the WebKit catalog and installed list; `IsOtherEngineOnly` in
+  `SettingsPage.Find.cs` keeps "Find a setting" in step. The core runtime's
+  toolbar buttons and menu entries are WebKit-only.
+- **Toolbar buttons and popups** (`MainWindowContent.ChromeExtensions.cs`). CEF
+  has no API for extension actions, so the list comes from the live profile
+  preference `extensions.settings` (`getChromeExtensions` in `cef.cpp`, with a
+  preference observer for changes), and name, icon and popup page from the
+  extension's manifest on disk (`Utilities/ChromeExtensionManifest.cs`). The
+  popup page opens in a small window of its own (`ExtensionPopupClient`). It is
+  Alloy-style on purpose: Chromium doesn't count such a browser as a window, so
+  the popup's query for the current tab is meant to find the user's page.
+- **Windows Chromium opens by itself.** Orion's tabs are popup-type browsers to
+  Chromium, so `chrome.tabs.create` from a background page and the confirmation
+  after a Web Store install each create a normal Chromium window.
+  `EngineWindowClient` (from `CefBrowserProcessHandler::GetDefaultClient`) keeps
+  it cloaked, opens its page in an Orion tab and closes it 5 seconds later. Not
+  at once, because the install confirmation holds a raw pointer to the window.
+  `chrome.windows.create` popups stay windows.
+- **Web Store packages** are left to Chromium's own download handling
+  (`isWebStorePackage`): no location prompt, no entry in Orion's downloads.
+- **Other programs' extensions** (Acrobat, Google Drive: Windows registry,
+  `HKCU\Software\Google\Chrome\Extensions`) are blocked with the profile
+  preference `extensions.block_external_extensions`. Chromium reads it while it
+  loads the profile, so it takes effect on the second launch.
+- **Off means off:** with the setting off the engine starts with
+  `--disable-extensions`, so installed ones don't run in the background. The
+  exception is a developer setting `ORION_CEF_CHROME_STYLE=1` by hand: it forces
+  extensions on, and Orion doesn't clear it.
+- **Private windows** can't open the store or chrome://extensions from Orion's
+  UI: Chromium refuses installs there and moves chrome://extensions to a regular
+  window. Extensions stay off in private windows unless the user allows them.
+- **Chrome's own shortcuts** are swallowed (`OnChromeCommand`), and the
+  save-password scripts skip `chrome-extension://` and `chrome://` pages.
+
+Still missing:
+
+- Badges, and icons or popups an extension sets at run time.
+- A real "clicked the button" event: `activeTab` access is not granted, and
+  `action.onClicked` never fires for extensions without a popup.
+- The tab id `chrome.tabs.create` returns belongs to the hidden window's tab, so
+  an extension can't follow the page after Orion takes it over.
+
 ## 1. Architecture in One Page
 
 Extension state lives in the profile database (`extensions` table). Per

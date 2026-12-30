@@ -339,11 +339,14 @@ namespace Orion
             }
         }
 
-        private void ExtensionsButton_Click(object sender, RoutedEventArgs e) => OpenSettingsTab("Extensions");
-
         internal void RefreshExtensionToolbarItems()
         {
             ExtensionToolbarItems.Children.Clear();
+            if (OrionBackend.IsBlinkEngine)
+            {
+                RefreshChromeExtensionButtons();
+                return;
+            }
             List<ExtensionToolbarItem> actions = OrionBackend.GetExtensionToolbarItems(ViewModel.ActiveProfileId);
             foreach (ExtensionToolbarItem action in actions)
             {

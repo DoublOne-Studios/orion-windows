@@ -2002,7 +2002,17 @@ namespace Orion
                 tab.FaviconImage = await BrowserTab.CreateFaviconImageAsync(result.Data, result.IconUrl);
         }
 
-        private const string DefaultUserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/60.5 Safari/605.1.15";
+        internal const string DefaultUserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/60.5 Safari/605.1.15";
+
+        internal const string ChromeUserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/148.0.0.0 Safari/537.36";
+
+        /// <summary>
+        /// Set at startup when Chrome extensions run on Blink: the default
+        /// user agent setting then leaves the engine's own (Chromium) UA in
+        /// place, because the Chrome Web Store won't install into a browser
+        /// that calls itself Safari. A UA the user picked still applies.
+        /// </summary>
+        public static bool UseEngineDefaultUserAgent { get; set; }
 
         public static string? GetUserAgentString(long profileId)
         {
@@ -2011,10 +2021,11 @@ namespace Orion
                 "settings::websites", "user_agent_setting_for_all_websites", 1);
             return value switch
             {
+                1 when UseEngineDefaultUserAgent => null,
                 2 => OrionBackend.GetStringSetting(profileId,
                     "settings::privacy::custom_user_agent",
                     "settings::privacy", "custom_user_agent", ""),
-                3 => "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/148.0.0.0 Safari/537.36",
+                3 => ChromeUserAgent,
                 4 => "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:150.0) Gecko/20100101 Firefox/150.0",
                 5 => "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15",
                 6 => "Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1",

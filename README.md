@@ -132,7 +132,7 @@ Most features work on both engines. These are the differences.
 | Capability | Blink (CEF) | WebKit |
 |---|---|---|
 | Buildable from this repository | Yes | No, see [known build issues](#known-build-issues) |
-| Web extensions | No | Partial |
+| Web extensions | Chrome extensions, experimental, off by default | Partial |
 | Web notifications (Windows toasts) | No | Yes |
 | Camera, microphone and screen-share prompts | Yes | No |
 | Printing | Yes, with the Windows print dialog | No |
@@ -221,6 +221,11 @@ Most features work on both engines. These are the differences.
 - Import passwords from CSV
 - Credentials encrypted with Windows DPAPI
 
+**Chrome extensions (Blink only, experimental)**
+- Off until you turn them on in Settings > Extensions
+- Install from the Chrome Web Store, manage them in `chrome://extensions`
+- Toolbar buttons and popups
+
 **Web extensions (WebKit only, partial)**
 - Install `.xpi` and `.crx` packages and a popular-extensions catalog
 - Enable, disable, uninstall
@@ -275,12 +280,18 @@ missing or only stubbed today. Many appear in the menu bar as disabled items.
 
 ### Web extension limitations
 
-> [!WARNING]
-> Extensions run only on WebKit, which cannot currently be built from this
-> repository. Under Blink the extension exports exist, but there is no scheme
-> handler or script bridge, so extensions do not function.
+On Blink, Orion runs Chrome extensions with Chromium's own extension system:
 
-Even on WebKit, support is partial:
+- Experimental and off by default. Turning it on or off takes a restart.
+- Chrome extensions only, no Firefox add-ons.
+- An extension's button shows its popup, but no badge. An extension that only
+  gets access to a page when its button is pressed (`activeTab`) doesn't get it.
+- An extension that works with the tab it has just opened loses track of it,
+  because Orion moves the page into a tab of its own.
+- No installs in private windows.
+
+On WebKit, which cannot currently be built from this repository, support is
+partial:
 
 - No content-script injection (manifest `content_scripts` is not applied).
 - No extension background pages or popup windows.

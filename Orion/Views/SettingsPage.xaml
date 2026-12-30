@@ -2058,8 +2058,9 @@
                                         Style="{StaticResource SwitchCheckBoxStyle}"
                                         Unchecked="AllowChromeExtensions_Changed" />
                                 </models:SettingsRow>
-                                <Border Style="{StaticResource SettingsDividerStyle}" />
+                                <Border x:Name="AllowFirefoxExtensionsDivider" Style="{StaticResource SettingsDividerStyle}" />
                                 <models:SettingsRow
+                                    x:Name="AllowFirefoxExtensionsRow"
                                     Description="Permit installing extensions from Firefox Add-ons"
                                     Glyph="&#xE596;"
                                     Header="Allow 3rd-party Firefox extensions">
@@ -2079,6 +2080,54 @@
                     <StackPanel Style="{StaticResource SettingsColumnStyle}">
                         <TextBlock Style="{StaticResource SettingsPageTitleStyle}" Text="Extensions" />
 
+                        <!--  Blink only: Chromium's own extension system (ChromeExtensions.cs)  -->
+                        <Border
+                            x:Name="ChromeExtensionsCard"
+                            Style="{StaticResource SettingsCardStyle}"
+                            Visibility="Collapsed">
+                            <StackPanel>
+                                <models:SettingsRow
+                                    Description="Run extensions from the Chrome Web Store. Experimental. Restart Orion to apply."
+                                    Glyph="&#xE596;"
+                                    Header="Chrome extensions">
+                                    <CheckBox
+                                        x:Name="ChromeExtensionsCheckBox"
+                                        Checked="ChromeExtensions_Changed"
+                                        Style="{StaticResource SwitchCheckBoxStyle}"
+                                        Unchecked="ChromeExtensions_Changed" />
+                                </models:SettingsRow>
+                                <Border Style="{StaticResource SettingsDividerStyle}" />
+                                <models:SettingsRow
+                                    x:Name="ChromeExtensionsStoreRow"
+                                    Description="Find extensions and add them to Orion"
+                                    Glyph="&#xE596;"
+                                    Header="Chrome Web Store">
+                                    <Button
+                                        Click="OpenChromeWebStore_Click"
+                                        Content="Open"
+                                        CornerRadius="8" />
+                                </models:SettingsRow>
+                                <Border Style="{StaticResource SettingsDividerStyle}" />
+                                <models:SettingsRow
+                                    x:Name="ChromeExtensionsManageRow"
+                                    Description="Turn extensions on or off, change their options, or remove them"
+                                    Glyph="&#xE596;"
+                                    Header="Manage extensions">
+                                    <Button
+                                        Click="ManageChromeExtensions_Click"
+                                        Content="Open"
+                                        CornerRadius="8" />
+                                </models:SettingsRow>
+                            </StackPanel>
+                        </Border>
+
+                        <TextBlock
+                            x:Name="ChromeExtensionsPrivateNote"
+                            Foreground="{ThemeResource SettingsDescriptionBrush}"
+                            Text="To add or manage extensions, open Settings in a regular window. They can't be installed in a private one."
+                            TextWrapping="Wrap"
+                            Visibility="Collapsed" />
+
                         <Border x:Name="ExtensionCatalogCard" Style="{StaticResource SettingsCardStyle}">
                             <models:SettingsRow
                                 Description="Install curated WebExtensions compatible with Orion"
@@ -2091,8 +2140,14 @@
                             </models:SettingsRow>
                         </Border>
 
-                        <TextBlock Style="{StaticResource SettingsSectionHeaderStyle}" Text="Installed" />
-                        <Border Padding="12,8" Style="{StaticResource SettingsCardStyle}">
+                        <TextBlock
+                            x:Name="WebKitInstalledHeader"
+                            Style="{StaticResource SettingsSectionHeaderStyle}"
+                            Text="Installed" />
+                        <Border
+                            x:Name="WebKitInstalledCard"
+                            Padding="12,8"
+                            Style="{StaticResource SettingsCardStyle}">
                             <StackPanel Spacing="8">
                                 <TextBlock
                                     x:Name="NoExtensionsText"

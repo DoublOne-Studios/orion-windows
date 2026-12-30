@@ -928,6 +928,26 @@ extern "C" __declspec(dllexport) void SetPrivateSessionOpen(bool open)
         engine->setPrivateSessionOpen(open);
 }
 
+// Chromium's own extensions on Blink (see browser_engine.h). The WebKit
+// runtime's extensions have their own exports further down.
+extern "C" __declspec(dllexport) char* GetChromeExtensions()
+{
+    BrowserEngine* engine = orionLoadedEngine();
+    return ReturnString(engine ? engine->getChromeExtensions() : std::string("[]"));
+}
+
+extern "C" __declspec(dllexport) void SetChromeExtensionsChangedCallback(ChromeExtensionsChangedCallback cb)
+{
+    if (BrowserEngine* engine = orionLoadedEngine())
+        engine->setChromeExtensionsChangedCallback(cb);
+}
+
+extern "C" __declspec(dllexport) void ShowExtensionPopup(HWND mainWindowHwnd, const char* url, int32_t right, int32_t bottom)
+{
+    if (BrowserEngine* engine = orionLoadedEngine())
+        engine->showExtensionPopup(mainWindowHwnd, url, right, bottom);
+}
+
 // Popup/OpenURL callbacks (set once by C# during app init); engines read
 // them via the host_api.h getters.
 static CreatePopupCallback g_createPopupCallback = nullptr;

@@ -100,6 +100,16 @@ public:
     virtual void respondToAuthCredentials(int64_t requestId, bool allow,
         const wchar_t* username, const wchar_t* password) = 0;
 
+    // Chromium's own extensions (Blink with Chrome extensions on; empty
+    // otherwise): a JSON array of {id, path, enabled}, read from the live
+    // profile. Empty too until the first page starts the engine.
+    virtual std::string getChromeExtensions() { return "[]"; }
+    // Called on the UI thread when that list changes.
+    virtual void setChromeExtensionsChangedCallback(ChromeExtensionsChangedCallback /*cb*/) {}
+    // Shows an extension's popup page in a small window that closes when it
+    // loses focus. right/bottom: screen pixels of the button it hangs from.
+    virtual void showExtensionPopup(HWND /*mainWindowHwnd*/, const char* /*url*/, int32_t /*right*/, int32_t /*bottom*/) {}
+
     // The engine's half of the core module's WebExtensions host contract
     // (script_bridge.h; the facade's bridge hosts forward to it). WebKit
     // returns its bridge; CEF returns nullptr (extensions disabled).
