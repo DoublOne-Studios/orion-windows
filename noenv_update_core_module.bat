@@ -25,6 +25,14 @@ if not defined CURRENT_HASH (
     exit /b 1
 )
 
+REM ORION_ARCH=arm64 (Directory.Build.props) configures for Windows on ARM. The
+REM stamp names it, so that switching the architecture reconfigures.
+set ORION_CMAKE_ARCH=x64
+if /i "%ORION_ARCH%"=="arm64" (
+    set ORION_CMAKE_ARCH=ARM64
+    set CURRENT_HASH=!CURRENT_HASH!-arm64
+)
+
 set DIRTY=
 pushd %~dp0external\orion-gtk
 git diff --quiet HEAD || set DIRTY=1
@@ -72,10 +80,10 @@ REM re-searched, breaking reconfigures. We only get here when the submodule
 REM hash changed, so a fresh configure costs little. -C is applied after the
 REM wipe, so the GUID seeds survive it.
 echo Configuring orion deps (common, sync, core_module)...
-cmake --fresh -S "%SOURCE_DIR%" -B "%BUILD_DIR%" -G "Visual Studio 18" ^
+cmake --fresh -S "%SOURCE_DIR%" -B "%BUILD_DIR%" -G "Visual Studio 18" -A %ORION_CMAKE_ARCH% ^
     -C "%GUID_CACHE%" ^
     -DCMAKE_INSTALL_PREFIX="%INSTALL_DIR%" ^
-    -DCMAKE_PREFIX_PATH="%~dp0vcpkg_installed\x64-windows" ^
+    -DCMAKE_PREFIX_PATH="%~dp0vcpkg_installed\%ORION_CMAKE_ARCH%-windows" ^
     -DCMAKE_CXX_FLAGS="/utf-8 /EHsc" ^
     -DCMAKE_C_FLAGS="/utf-8" ^
     -DORION_USE_SYSTEM_DEPS=ON ^

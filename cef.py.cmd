@@ -83,7 +83,10 @@ PROFDATA_ID_FILE = VENDOR_DIR / "PROFDATA_ID"
 VCPKG_EXE = ROOT / "external" / "vcpkg" / "vcpkg.exe"
 
 # Official CEF distribution.
-CEF_PLATFORM = "windows64"
+# ORION_ARCH=arm64 (Directory.Build.props) sets up CEF for Windows on ARM.
+IS_ARM64 = os.environ.get("ORION_ARCH", "").lower() == "arm64"
+CEF_PLATFORM = "windowsarm64" if IS_ARM64 else "windows64"
+CMAKE_ARCH = "ARM64" if IS_ARM64 else "x64"
 INDEX_URL = "https://cef-builds.spotifycdn.com/index.json"
 
 # Source checkout.
@@ -370,6 +373,8 @@ def cmd_setup():
         return
 
     desired_tag = f"{kind}:{value}"
+    if IS_ARM64:
+        desired_tag += " (arm64)"  # vendor/cef holds one architecture at a time
 
     if desired_tag == installed:
         # Check if wrapper libs exist.
@@ -722,7 +727,7 @@ def _build_wrapper_cmake():
         "-S", str(CEF_DIR),
         "-B", str(CEF_DIR / "build"),
         "-G", "Visual Studio 18 2026",
-        "-A", "x64",
+        "-A", CMAKE_ARCH,
         "-T", "host=x64",
         "-DCEF_RUNTIME_LIBRARY_FLAG=/MD",
     ]
@@ -785,7 +790,7 @@ def _build_wrapper_gypi():
         "-S", str(staging),
         "-B", str(cmake_build_dir),
         "-G", "Visual Studio 18 2026",
-        "-A", "x64",
+        "-A", CMAKE_ARCH,
         "-T", "host=x64",
         f"-DCEF_SRC_DIR={CEF_DIR}",
         f"-DGEN_DIR={CEF_DIR}",

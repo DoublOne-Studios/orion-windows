@@ -8,7 +8,7 @@
     <RootNamespace>Orion</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\orion.ico</ApplicationIcon>
-    <Platforms>x64</Platforms>
+    <Platforms>x64;ARM64</Platforms>
     <RuntimeIdentifiers>win-x86;win-x64;win-arm64</RuntimeIdentifiers>
     <UseWinUI>true</UseWinUI>
     <WinUISDKReferences>false</WinUISDKReferences>
@@ -19,6 +19,12 @@
     <Configurations>Debug;LocalDebug;Release;Release-Packaged</Configurations>
     <DefineConstants>$(DefineConstants);DISABLE_XAML_GENERATED_MAIN</DefineConstants>
     <CreateHardLinksForCopyFilesToOutputDirectoryIfPossible>true</CreateHardLinksForCopyFilesToOutputDirectoryIfPossible>
+  </PropertyGroup>
+
+  <!-- NativePlatform: x64, or arm64 when building with ORION_ARCH=arm64. -->
+  <PropertyGroup>
+    <NativePlatform Condition="'$(Platform)' == 'ARM64'">arm64</NativePlatform>
+    <NativePlatform Condition="'$(NativePlatform)' == ''">x64</NativePlatform>
   </PropertyGroup>
 
   <!-- NativeConfiguration: which OrionBackend/OrionEngineB configuration to
@@ -56,7 +62,8 @@
     <WindowsAppSdkDeploymentManagerInitialize>false</WindowsAppSdkDeploymentManagerInitialize>
     <DefineConstants>$(DefineConstants);WINAPPSDKSELFCONTAINED;UNPACKAGED</DefineConstants>
     <SelfContained>true</SelfContained>
-    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <RuntimeIdentifier Condition="'$(Platform)' == 'ARM64'">win-arm64</RuntimeIdentifier>
+    <RuntimeIdentifier Condition="'$(Platform)' != 'ARM64'">win-x64</RuntimeIdentifier>
     <ProjectPriFileName>$(AssemblyName).pri</ProjectPriFileName>
   </PropertyGroup>
 
@@ -151,10 +158,10 @@
 
   <!-- vcpkg-installed binaries (hidden from Solution Explorer) -->
   <PropertyGroup Condition="'$(VcpkgConfiguration)' == 'Debug'">
-    <VcpkgBinDir>..\vcpkg_installed\$(Platform)-windows\debug\bin</VcpkgBinDir>
+    <VcpkgBinDir>..\vcpkg_installed\$(NativePlatform)-windows\debug\bin</VcpkgBinDir>
   </PropertyGroup>
   <PropertyGroup Condition="'$(VcpkgConfiguration)' != 'Debug'">
-    <VcpkgBinDir>..\vcpkg_installed\$(Platform)-windows\bin</VcpkgBinDir>
+    <VcpkgBinDir>..\vcpkg_installed\$(NativePlatform)-windows\bin</VcpkgBinDir>
   </PropertyGroup>
   <!-- vcpkg debug DLLs that carry a 'd' in the file name -->
   <PropertyGroup>
@@ -171,7 +178,7 @@
        engines\webkit\ and engines\blink\ — both engines ship libEGL.dll /
        libGLESv2.dll, so a flat layout would collide. -->
   <ItemGroup>
-    <None Include="..\x64\$(NativeConfiguration)\OrionBackend.dll">
+    <None Include="..\$(NativePlatform)\$(NativeConfiguration)\OrionBackend.dll">
       <CopyToOutputDirectory>IfDifferent</CopyToOutputDirectory>
       <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
       <Link>%(Filename)%(Extension)</Link>
@@ -206,7 +213,7 @@
        on machines with Visual Studio. -->
   <PropertyGroup>
     <_VcRedistVersionFile>$(VsInstallRoot)\VC\Auxiliary\Build\Microsoft.VCRedistVersion.default.txt</_VcRedistVersionFile>
-    <VcRedistCrtDir Condition="Exists('$(_VcRedistVersionFile)')">$(VsInstallRoot)\VC\Redist\MSVC\$([System.IO.File]::ReadAllText('$(_VcRedistVersionFile)').Trim())\x64\</VcRedistCrtDir>
+    <VcRedistCrtDir Condition="Exists('$(_VcRedistVersionFile)')">$(VsInstallRoot)\VC\Redist\MSVC\$([System.IO.File]::ReadAllText('$(_VcRedistVersionFile)').Trim())\$(NativePlatform)\</VcRedistCrtDir>
   </PropertyGroup>
   <ItemGroup Condition="'$(NativeConfiguration)' == 'Release' and '$(VcRedistCrtDir)' != ''">
     <None Include="$(VcRedistCrtDir)Microsoft.VC*.CRT\*.dll">
@@ -218,20 +225,20 @@
   </ItemGroup>
   <Target Name="_CheckVcRedistCrt" BeforeTargets="Build" Condition="'$(NativeConfiguration)' == 'Release'">
     <Error Condition="'$(VcRedistCrtDir)' == '' or !Exists('$(VcRedistCrtDir)')"
-           Text="Visual C++ redistributable not found (looked for $(_VcRedistVersionFile)). Release builds bundle it app-local; install the 'C++ x64/x86 build tools' VS component." />
+           Text="Visual C++ redistributable not found (looked for $(_VcRedistVersionFile)). Release builds bundle it app-local; install the C++ build tools for $(NativePlatform) in the Visual Studio Installer." />
   </Target>
 
   <!-- Engine plugins: plain items, not ProjectReference output injection —
        injected items are invisible to the IDE up-to-date check
        (docs_ai/msbuild_custom_build_steps.md). -->
   <ItemGroup>
-    <None Include="..\x64\$(WkEngineConfiguration)\OrionEngineWK.dll" Condition="'$(OrionNoWebKit)' != 'true'">
+    <None Include="..\$(NativePlatform)\$(WkEngineConfiguration)\OrionEngineWK.dll" Condition="'$(OrionNoWebKit)' != 'true'">
       <CopyToOutputDirectory>IfDifferent</CopyToOutputDirectory>
       <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
       <Link>engines\webkit\%(Filename)%(Extension)</Link>
       <Visible>false</Visible>
     </None>
-    <None Include="..\x64\$(NativeConfiguration)\OrionEngineB.dll">
+    <None Include="..\$(NativePlatform)\$(NativeConfiguration)\OrionEngineB.dll">
       <CopyToOutputDirectory>IfDifferent</CopyToOutputDirectory>
       <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
       <Link>engines\blink\%(Filename)%(Extension)</Link>
@@ -265,7 +272,7 @@
     </None>
   </ItemGroup>
   <ItemGroup Condition="'$(Configuration)' != 'LocalDebug' and '$(OrionNoWebKit)' != 'true'">
-    <None Include="..\vcpkg_installed\$(Platform)-windows\share\webkit\WebKit.resources\**\*">
+    <None Include="..\vcpkg_installed\$(NativePlatform)-windows\share\webkit\WebKit.resources\**\*">
       <CopyToOutputDirectory>IfDifferent</CopyToOutputDirectory>
       <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
       <Link>engines\webkit\WebKit.resources\%(RecursiveDir)%(Filename)%(Extension)</Link>

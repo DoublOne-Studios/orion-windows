@@ -48,6 +48,20 @@
     <ForceImportAfterCppTargets Condition="'$(OrionNoWebKit)' == 'true' and '$(MSBuildProjectName)' == 'OrionEngineWK'">$(MSBuildThisFileDirectory)OrionBackend\OrionEngineWK.NoWebKit.targets</ForceImportAfterCppTargets>
   </PropertyGroup>
 
+  <!-- Windows on ARM: set the environment variable ORION_ARCH=arm64 (Blink only,
+       so with ORION_NO_WEBKIT=1) and build the ARM64 platform. vcpkg, CEF and
+       the core module are then set up for ARM64 in this checkout, so use a
+       separate checkout for each architecture. Build tools (OrionCodeGen)
+       still build and run as x64; they take their headers from the ARM64
+       triplet, the only one installed. -->
+  <PropertyGroup Condition="'$(ORION_ARCH)' == 'arm64'">
+    <VcpkgTriplet>arm64-windows</VcpkgTriplet>
+  </PropertyGroup>
+  <Target Name="_CheckOrionArch" BeforeTargets="PrepareForBuild;VcpkgInstallManifestDependencies"
+          Condition="'$(Platform)' == 'ARM64' and '$(ORION_ARCH)' != 'arm64'">
+    <Error Text="The ARM64 platform needs the environment variable ORION_ARCH=arm64 (see Directory.Build.props)." />
+  </Target>
+
   <!-- vcpkg binary caching and gsutil PATH setup.
        MSBuild blocks System.Environment.SetEnvironmentVariable as a property function,
        so we use an inline task to set env vars in the MSBuild process before vcpkg runs.
@@ -76,6 +90,7 @@
     <_ZVcpkgInstallManifestDependenciesInputs Include="$(MSBuildThisFileDirectory)ports\zlib-ng\portfile.cmake" />
     <_ZVcpkgInstallManifestDependenciesInputs Include="$(MSBuildThisFileDirectory)ports\zlib-ng\vcpkg.json" />
     <_ZVcpkgInstallManifestDependenciesInputs Include="$(MSBuildThisFileDirectory)triplets\x64-windows.cmake" />
+    <_ZVcpkgInstallManifestDependenciesInputs Include="$(MSBuildThisFileDirectory)triplets\arm64-windows.cmake" />
     <_ZVcpkgInstallManifestDependenciesInputs Include="$(MSBuildThisFileDirectory)MSVC_VERSION" />
   </ItemGroup>
 

@@ -6,10 +6,17 @@ call "%~dp0vsenv.bat" || (echo ERROR: vsenv.bat failed & exit /b 1)
 set /p VERSION=<VERSION
 :: msbuild inherits environment variables as properties; a variable named
 :: OUTDIR would override every vcxproj's OutDir
-set PUBLISH_DIR=publish\orion-win-%VERSION%
-set TFM=net10.0-windows10.0.26100.0
+set ORION_PLATFORM=x64
 set RID=win-x64
-set PUB_SRC=Orion\bin\x64\Release\%TFM%\%RID%\publish
+set PUBLISH_NAME=orion-win-%VERSION%
+if /i "%ORION_ARCH%"=="arm64" (
+    set ORION_PLATFORM=ARM64
+    set RID=win-arm64
+    set PUBLISH_NAME=orion-win-arm64-%VERSION%
+)
+set PUBLISH_DIR=publish\%PUBLISH_NAME%
+set TFM=net10.0-windows10.0.26100.0
+set PUB_SRC=Orion\bin\%ORION_PLATFORM%\Release\%TFM%\%RID%\publish
 
 :: 1. NUKE stale build artifacts
 if exist Orion\bin rmdir /s /q Orion\bin || (echo ERROR: rmdir failed & exit /b 1)
@@ -22,13 +29,13 @@ if exist %PUBLISH_DIR% rmdir /s /q %PUBLISH_DIR% || (echo ERROR: rmdir failed & 
 :: 2. Run unit tests
 echo.
 echo === Running unit tests ===
-dotnet test UnitTest --nologo -v quiet || (echo ERROR: Unit tests failed & exit /b 1)
+dotnet test UnitTest -p:Platform=x64 --nologo -v quiet || (echo ERROR: Unit tests failed & exit /b 1)
 
 :: 3. Publish — one Orion.exe; both engines under engines\
 echo.
 echo === Publishing Release ===
-msbuild Orion.slnx /t:Restore /p:Configuration=Release /p:Platform=x64 || (echo ERROR: Restore failed & exit /b 1)
-msbuild Orion.slnx /t:Publish /p:Configuration=Release /p:Platform=x64 /p:SelfContained=true /p:RuntimeIdentifier=%RID% || (echo ERROR: Publish failed & exit /b 1)
+msbuild Orion.slnx /t:Restore /p:Configuration=Release /p:Platform=%ORION_PLATFORM% || (echo ERROR: Restore failed & exit /b 1)
+msbuild Orion.slnx /t:Publish /p:Configuration=Release /p:Platform=%ORION_PLATFORM% /p:SelfContained=true /p:RuntimeIdentifier=%RID% || (echo ERROR: Publish failed & exit /b 1)
 
 :: 4. Copy payload to output
 echo   payload: %PUB_SRC%
@@ -43,7 +50,7 @@ echo.
 echo Creating zip archive...
 if exist %PUBLISH_DIR%.zip del %PUBLISH_DIR%.zip
 pushd publish
-tar -a -cf "orion-win-%VERSION%.zip" "orion-win-%VERSION%"
+tar -a -cf "%PUBLISH_NAME%.zip" "%PUBLISH_NAME%"
 popd
 if not exist %PUBLISH_DIR%.zip (echo ERROR: Zip failed & exit /b 1)
 
