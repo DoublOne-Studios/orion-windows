@@ -1,5 +1,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
+using System;
 using System.ComponentModel;
+using System.Linq;
 
 namespace Orion
 {
@@ -48,22 +50,37 @@ namespace Orion
         }
 
         /// <summary>
+        /// The tab to show once <paramref name="tab"/> goes away: with
+        /// returnToLastActive the previously active one, otherwise (or when it
+        /// no longer exists) the next in display order, falling back to the
+        /// one before. Skips tabs marked as done; null when no other is left.
+        /// </summary>
+        internal BrowserTab? NextOpenTab(BrowserTab tab, bool returnToLastActive)
+        {
+            // _previouslyActiveTab can be gone: closed in the background,
+            // by a bulk close, or moved to another group.
+            if (returnToLastActive && _previouslyActiveTab is { IsDone: false } previous
+                && previous != tab && Model.TabExists(previous))
+                return previous;
+
+            BrowserTab[] tabs = [.. Model.FlattenedTabs];
+            int i = Array.IndexOf(tabs, tab);
+            return tabs.Skip(i + 1).FirstOrDefault(t => !t.IsDone)
+                ?? tabs.Take(Math.Max(i, 0)).LastOrDefault(t => !t.IsDone);
+        }
+
+        /// <summary>
         /// Removes a tab, switching active tab after removal so the collection
         /// is stable when OnActiveTabChanged fires (avoids TreeView crash).
-        /// With returnToLastActive the previously active tab is activated;
-        /// otherwise (or when it no longer exists) the next tab in display
-        /// order, falling back to the previous one at the end of the strip.
+        /// <see cref="NextOpenTab"/> picks the new one. When only done tabs
+        /// are left, that is the next of those, or the last one.
         /// </summary>
         public void RemoveTab(BrowserTab tab, bool returnToLastActive)
         {
             BrowserTab? newActive = null;
             if (tab == ActiveTab)
             {
-                // _previouslyActiveTab can be gone: closed in the background,
-                // by a bulk close, or moved to another group.
-                if (returnToLastActive && _previouslyActiveTab is { } previous && Model.TabExists(previous))
-                    newActive = previous;
-
+                newActive = NextOpenTab(tab, returnToLastActive);
                 if (newActive == null)
                 {
                     FlattenedTabCollection tabs = Model.FlattenedTabCollection;

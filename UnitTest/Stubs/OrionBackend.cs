@@ -45,7 +45,20 @@ namespace Orion
         public static int GetIntSetting(long profileId, string key, string realm, string keyName, int defaultValue) =>
             IntSettingOverrides.Value != null && IntSettingOverrides.Value.TryGetValue(key, out int v) ? v : defaultValue;
 
-        public static string GetStringSetting(long profileId, string key, string realm, string keyName, string defaultValue) => defaultValue;
+        /// <summary>
+        /// Per-test store for string settings, written by SetStringSetting. A
+        /// test installs its own; without one nothing is saved.
+        /// </summary>
+        public static readonly AsyncLocal<Dictionary<string, string>?> StringSettings = new();
+
+        public static string GetStringSetting(long profileId, string key, string realm, string keyName, string defaultValue) =>
+            StringSettings.Value != null && StringSettings.Value.TryGetValue(key, out string? v) ? v : defaultValue;
+
+        public static void SetStringSetting(long profileId, string key, string realm, string keyName, string value, string defaultValue)
+        {
+            if (StringSettings.Value != null)
+                StringSettings.Value[key] = value;
+        }
 
         public static void LogDebug(string message) => Console.WriteLine($"[DEBUG] {message}");
         public static void LogWarning(string message) => Console.WriteLine($"[WARN] {message}");

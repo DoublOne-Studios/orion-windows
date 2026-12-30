@@ -152,6 +152,7 @@ namespace Orion
             _undoStepOrder.Clear();
             _redoStepOrder.Clear();
             _closedTabChildren.Clear();
+            _doneTabIdsByProfile.Clear();
             SharedTabResetToStartPage = null;
             BrowserTab.ResetUnpinnedSubscribers();
         }
@@ -452,7 +453,7 @@ namespace Orion
                 // RemoveTab picks a replacement only when one exists, so the
                 // selection can still point at the removed copy.
                 if (groupVm.ActiveTab is not { } active || !groupVm.Model.TabExists(active))
-                    groupVm.ActiveTab = groupVm.Model.FlattenedTabs.FirstOrDefault();
+                    groupVm.ActiveTab = groupVm.Model.FirstOpenTab;
 
                 // Never leave the shown space without tabs: the initiating
                 // window's last-tab policy (close the window) does not apply
@@ -543,12 +544,12 @@ namespace Orion
                     if (g.SelectedTabId != 0)
                     {
                         BrowserTab? selected = shared.FlattenedTabs
-                            .FirstOrDefault(t => t.Id == g.SelectedTabId);
-                        vm.ActiveTab = selected ?? shared.FlattenedTabs.FirstOrDefault();
+                            .FirstOrDefault(t => t.Id == g.SelectedTabId && !t.IsDone);
+                        vm.ActiveTab = selected ?? shared.FirstOpenTab;
                     }
-                    else if (shared.FlattenedTabs.Any())
+                    else
                     {
-                        vm.ActiveTab = shared.FlattenedTabs.First();
+                        vm.ActiveTab = shared.FirstOpenTab;
                     }
 
                     return vm;
@@ -572,6 +573,7 @@ namespace Orion
                     IsPinned = t.IsPinned,
                     GroupId = g.Id,
                     IsCollapsed = t.IsCollapsed,
+                    IsDone = !t.IsPinned && DoneTabIds.Contains(t.Id),
                     IsHibernated = true, // Don't load WebKit until activated
                 };
                 tabMap[t.Id] = tab;
@@ -589,10 +591,9 @@ namespace Orion
             group.NotifyTreeChanged();
 
             // Restore selected tab
-            if (g.SelectedTabId != 0 && tabMap.TryGetValue(g.SelectedTabId, out BrowserTab? selectedTab))
-                newVm.ActiveTab = selectedTab;
-            else if (group.FlattenedTabs.Any())
-                newVm.ActiveTab = group.FlattenedTabs.First();
+            newVm.ActiveTab = tabMap.GetValueOrDefault(g.SelectedTabId) is { IsDone: false } selectedTab
+                ? selectedTab
+                : group.FirstOpenTab;
 
             foreach (BrowserTab tab in tabMap.Values)
                 _ = LoadCachedFaviconAsync(tab);
@@ -643,8 +644,7 @@ namespace Orion
         {
             var vm = new TabGroupViewModel(shared);
             TabGroups.Add(vm);
-            if (shared.FlattenedTabs.Any())
-                vm.ActiveTab = shared.FlattenedTabs.First();
+            vm.ActiveTab = shared.FirstOpenTab;
             return vm;
         }
 
@@ -801,6 +801,7 @@ namespace Orion
                     {
                         value.IsSelected = true;
                         value.PropertyChanged += OnActiveGroupPropertyChanged;
+                        ReviveActiveTab();
                     }
                     OnPropertyChanged(nameof(SidebarHeaderText));
                     OnPropertyChanged(nameof(ActiveTab));
@@ -1030,6 +1031,7 @@ namespace Orion
         private BrowserTab CopyTabTree(BrowserTab source, long groupId, long parentId = 0)
         {
             long dbId = OrionBackend.CreateTab(groupId, source.Url, source.Title, source.IsPinned);
+            ForgetDoneTabs(dbId);
             // Copies are created in display order, so the new row is already in
             // the right place, at the end.
             if (dbId != 0 && parentId != 0)
@@ -1143,6 +1145,7 @@ namespace Orion
             long dbId = IsPrivate || group.Id == 0
                 ? 0
                 : OrionBackend.CreateTab(group.Id, url, title ?? "", isPinned: false);
+            ForgetDoneTabs(dbId);
             BrowserTab tab = new()
             {
                 Id = dbId,
@@ -1398,6 +1401,7 @@ namespace Orion
                 OrionBackend.CreateRecentlyClosedTab(_profileId, tab.Title, tab.Url);
 
             DisposeTabViewModel(tab);
+            ForgetDoneTabs(tab.Id);
 
             bool onlyPinnedRemain = group.Tabs.Count > 0 && group.Tabs.All(t => t.IsPinned);
             bool noTabsRemain = group.Tabs.Count == 0;
@@ -1510,6 +1514,7 @@ namespace Orion
             }
             if (dbIds.Length > 0)
                 OrionBackend.DeleteTabs(dbIds);
+            ForgetDoneTabs(dbIds);
 
             ActiveGroup.ActiveTab = tab;
         }
@@ -1542,6 +1547,7 @@ namespace Orion
             }
             if (dbIds.Length > 0)
                 OrionBackend.DeleteTabs(dbIds);
+            ForgetDoneTabs(dbIds);
 
             // The selected tab's view was just disposed: select the tab the
             // command was run on, which survives.
@@ -1947,6 +1953,7 @@ namespace Orion
             if (group.IsSaved)
                 OrionBackend.UpdateTabGroupIsTabGroup(group.Id, true);
             OrionBackend.DeleteTabGroup(group.Id);
+            ForgetDoneTabs(group.FlattenedTabs.Select(t => t.Id));
             // A private space has no saved style to forget, and must not write.
             if (!IsPrivate && !SpaceColors.RemoveOverrides(group.Id))
                 OrionBackend.LogWarning($"DeleteTabGroup: could not remove style overrides for group {group.Id}");
@@ -2007,6 +2014,7 @@ namespace Orion
         {
             if (e.PropertyName == nameof(TabGroupViewModel.ActiveTab))
             {
+                ReviveActiveTab();
                 OnPropertyChanged(nameof(ActiveTab));
                 OnPropertyChanged(nameof(ActiveTabViewModel));
 
@@ -2170,6 +2178,8 @@ namespace Orion
             // The snapshot decides which pins exist now: a pin closed before
             // the restore must not come back on top of it.
             _ = _closedPinsByProfile.Remove(_profileId);
+            // A snapshot doesn't say which tabs were done.
+            ForgetDoneTabs([.. DoneTabIds]);
 
             var groups = OrionBackend.GetTabGroups(_profileId)
                 .Where(g => g.HasUiWindow).ToList();

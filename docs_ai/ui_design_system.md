@@ -92,6 +92,21 @@ This note covers where that lives and the rules for extending it.
   window region (`SetWindowRgn`); `IsContentCornerRadiusSuppressed` squares it
   for element (video) fullscreen.
 
+## Mark as Done
+
+A done tab (`BrowserTab.IsDone`) stays in its list, crossed out and with its
+page unloaded. The code is in `MainWindowViewModel.DoneTabs.cs`.
+
+- **Coming back:** showing a tab clears the mark (`ReviveActiveTab`), so the
+  active tab is never a done one. Anything that picks a tab for the user
+  (closing, restoring, Ctrl+Tab) skips done tabs: use `NextOpenTab` or
+  `FirstOpenTab`.
+- **Saving:** the core has no field for it, so the tab IDs are in the setting
+  `settings::tabs::done_tab_ids`. The database reuses the IDs of deleted rows:
+  code that deletes or creates tab rows must call `ForgetDoneTabs`.
+- **Closed instead:** built-in and empty pages, and favourites' tabs, which
+  have no row.
+
 ## Nested tabs ("flows")
 
 Users see the name "flows" (Settings, README); code says nested tabs. The

@@ -209,7 +209,8 @@ namespace Orion
             if (ViewModel.ActiveGroup is not { } activeGroup)
                 return;
 
-            BrowserTab[] tabs = DisplayedTabs(activeGroup.Model);
+            // Done tabs are skipped: landing on one would bring it back.
+            BrowserTab[] tabs = [.. DisplayedTabs(activeGroup.Model).Where(t => !t.IsDone)];
             int count = tabs.Length;
             if (count <= 1)
                 return;
@@ -275,11 +276,19 @@ namespace Orion
 
         private void MarkTabDone(BrowserTab tab)
         {
-            // Like SigmaOS's "Done" workflow: archive the unpinned tab into
-            // recently closed (undoable via Ctrl+Shift+T). Pinned tabs stay put.
-            if (tab.IsPinned)
+            // Like SigmaOS's "Done" workflow: the tab stays in the list, crossed
+            // out, until it is opened again or closed. Pinned tabs stay put.
+            if (tab.IsPinned || tab.IsDone)
                 return;
 
+            if (!tab.IsInternalPage && !BrowserTab.IsNewTabUrl(tab.Url) && !IsOwnedFavorite(tab))
+            {
+                ViewModel.MarkTabDone(tab);
+                return;
+            }
+
+            // There is nothing to keep of an empty or built-in page, and a
+            // favourite's tab has no row to cross out: its tile stays.
             string archivedTitle = tab.Title;
             string archivedUrl = tab.Url;
             CloseTab(tab, force: false, onParentPreserved: () =>
@@ -405,6 +414,8 @@ namespace Orion
             {
                 tab.IsPinned = !tab.IsPinned;
                 if (tab.IsPinned)
+                    ViewModel.UnmarkTabDone(tab);
+                if (tab.IsPinned)
                     ViewModel.ActiveGroup?.Model.LiftPinnedTab(tab);
                 // The tab lists only watch the active tab, so a pin change on
                 // any other tab must refresh them here.
@@ -429,8 +440,17 @@ namespace Orion
 
             if (!tab.IsPinned)
             {
-                var markDone = new MenuFlyoutItem { Text = "Mark as Done", KeyboardAcceleratorTextOverride = ShortcutText("MarkTabDone") };
-                markDone.Click += (s, e) => MarkTabDone(tab);
+                var markDone = new MenuFlyoutItem { Text = tab.IsDone ? "Mark as Not Done" : "Mark as Done" };
+                // The shortcut marks the active tab, and that is never a done one.
+                if (!tab.IsDone)
+                    markDone.KeyboardAcceleratorTextOverride = ShortcutText("MarkTabDone");
+                markDone.Click += (s, e) =>
+                {
+                    if (tab.IsDone)
+                        ViewModel.UnmarkTabDone(tab);
+                    else
+                        MarkTabDone(tab);
+                };
                 flyout.Items.Add(markDone);
             }
 
@@ -458,6 +478,13 @@ namespace Orion
             };
             closeRight.Click += (s, e) => ViewModel.CloseTabsToTheRight(tab, listed);
             flyout.Items.Add(closeRight);
+
+            if (allTabs.Any(t => t.IsDone))
+            {
+                var closeDone = new MenuFlyoutItem { Text = "Close Done Tabs" };
+                closeDone.Click += (s, e) => ViewModel.CloseDoneTabs();
+                flyout.Items.Add(closeDone);
+            }
 
             return flyout;
         }
