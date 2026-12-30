@@ -38,11 +38,16 @@ namespace Orion
     {
         private static string PendingKey(long profileId) => $"settings::privacy::pending_site_data_reset_{profileId}";
 
-        /// <summary>Notes what the profile's next launch deletes.</summary>
-        internal static void Schedule(long profileId, SiteData kinds)
+        /// <summary>
+        /// Notes what the profile's next launch deletes. False when the note
+        /// couldn't be saved, so nothing will be deleted.
+        /// </summary>
+        internal static bool Schedule(long profileId, SiteData kinds)
         {
-            if (kinds != SiteData.None)
-                OrionBackend.SetAppSetting(PendingKey(profileId), ((uint)(kinds | Pending(profileId))).ToString());
+            if (kinds == SiteData.None)
+                return true;
+            OrionBackend.SetAppSetting(PendingKey(profileId), ((uint)(kinds | Pending(profileId))).ToString());
+            return (Pending(profileId) & kinds) == kinds;
         }
 
         /// <summary>Call after core init and before the first web view.</summary>

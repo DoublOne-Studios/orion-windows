@@ -89,6 +89,13 @@
                         <ComboBoxItem Content="Older than one month" />
                         <ComboBoxItem Content="Older than one year" />
                     </ComboBox>
+                    <TextBlock
+                        x:Name="ChromiumHistoryNote"
+                        Margin="0,4,0,0"
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                        Text="Chromium keeps a history of its own. All of it is deleted the next time Orion starts, whatever age you pick."
+                        TextWrapping="Wrap"
+                        Visibility="Collapsed" />
                 </StackPanel>
 
                 <!--  Site data  -->

@@ -56,6 +56,9 @@ namespace Orion
         {
             ResetButton.IsEnabled = SelectedItems != ResetItems.None || SelectedSiteData != SiteData.None;
             RestartNote.Visibility = NeedsRestart ? Visibility.Visible : Visibility.Collapsed;
+            ChromiumHistoryNote.Visibility = ClearHistoryCheck.IsChecked == true && OrionBackend.IsBlinkEngine
+                ? Visibility.Visible
+                : Visibility.Collapsed;
         }
 
         private void CancelButton_Click(object sender, RoutedEventArgs e) => ParentWindow?.Close();
@@ -66,7 +69,6 @@ namespace Orion
             long profileId = OrionBackend.GetCurrentProfileId();
             ResetItems items = SelectedItems;
             SiteData siteData = SelectedSiteData;
-            bool restart = NeedsRestart;
             ResetButton.IsEnabled = false;
             CancelButton.IsEnabled = false;
 
@@ -75,27 +77,34 @@ namespace Orion
             // Chromium keeps its own list of visited pages next to Orion's.
             if ((items & ResetItems.History) != 0 && OrionBackend.IsBlinkEngine)
                 siteData |= SiteData.History;
-            SiteDataCleanup.Schedule(profileId, siteData);
+            bool scheduled = SiteDataCleanup.Schedule(profileId, siteData);
+            bool restart = (items & ResetItems.Settings) != 0 || (scheduled && (siteData & ~SiteData.History) != 0);
 
             HistoryChanged.Notify();
             BookmarksChanged.Notify();
             ReadingListChanged.Notify();
+            if ((items & ResetItems.Passwords) != 0)
+                LibraryWindow.ReloadPasswordsIfOpen();
 
-            if (failed != ResetItems.None)
+            List<string> left = Describe(failed);
+            if (!scheduled)
+                left.Add(siteData == SiteData.History ? "Chromium's copy of the history" : "site data");
+            if (left.Count > 0)
             {
                 _ = await PopupDialog.ShowMessageAsync(this, "Some items couldn't be deleted",
-                    $"Orion couldn't delete: {Describe(failed)}. Try again after a restart.");
+                    $"Orion couldn't delete: {string.Join(", ", left)}. Try again after a restart.");
             }
 
             if (restart)
             {
                 // The search engine is a setting, and its default isn't one
                 // the user picked, so ask again like a new profile does.
-                if ((items & ~failed & ResetItems.Settings) != 0)
+                bool settingsWereReset = (items & ~failed & ResetItems.Settings) != 0;
+                if (settingsWereReset)
                     MainWindowContent.MarkSearchChoicePending(profileId);
                 // Once this click is over: quitting closes this window, and WinUI
                 // can crash when a window goes away under its own click.
-                _ = DispatcherQueue.TryEnqueue(MainWindow.Restart);
+                _ = DispatcherQueue.TryEnqueue(() => MainWindow.Restart(settingsWereReset));
             }
             else
             {
@@ -103,7 +112,7 @@ namespace Orion
             }
         }
 
-        private static string Describe(ResetItems items)
+        private static List<string> Describe(ResetItems items)
         {
             var names = new List<string>();
             foreach ((ResetItems item, string name) in new[]
@@ -120,7 +129,7 @@ namespace Orion
                 if ((items & item) != 0)
                     names.Add(name);
             }
-            return string.Join(", ", names);
+            return names;
         }
     }
 }
