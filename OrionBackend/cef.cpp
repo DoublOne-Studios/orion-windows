@@ -91,6 +91,19 @@ static cef_runtime_style_t browserRuntimeStyle()
     return style;
 }
 
+// Destroys a tab's browser window. With Chrome style CEF answers that by
+// posting WM_CLOSE to the top-level window around it
+// (ChromeBrowserHostImpl::WindowDestroyed), which would close Orion's own
+// window along with the tab. Take the browser window out of it first.
+static void destroyBrowserWindow(HWND hwnd)
+{
+    if (browserRuntimeStyle() == CEF_RUNTIME_STYLE_CHROME) {
+        ShowWindow(hwnd, SW_HIDE);
+        SetParent(hwnd, nullptr);
+    }
+    DestroyWindow(hwnd);
+}
+
 // Client for browsers Chromium creates by itself (see EngineWindowClient).
 static CefRefPtr<CefClient> createEngineWindowClient();
 
@@ -1287,7 +1300,7 @@ public:
         if (g_shutting_down) {
             m_entry->closeInitiated = true;
             browser->GetHost()->CloseBrowser(true);
-            DestroyWindow(browser->GetHost()->GetWindowHandle());
+            destroyBrowserWindow(browser->GetHost()->GetWindowHandle());
             return;
         }
 
@@ -2274,7 +2287,7 @@ void destroyBrowserView(HWND hwnd)
             // DoClose returns true (client-managed window): we must destroy
             // the browser HWND ourselves or destruction never reaches
             // OnBeforeClose.
-            DestroyWindow(hwnd);
+            destroyBrowserWindow(hwnd);
         }
         bool wasPrivate = it->second->isPrivate;
         g_browsers.erase(it);
@@ -2306,7 +2319,7 @@ void cleanBrowserEngine()
             entry->browser->GetHost()->CloseBrowser(true);
             // See destroyBrowserView: client-managed browser windows must be
             // destroyed by us for the close to reach OnBeforeClose.
-            DestroyWindow(hwnd);
+            destroyBrowserWindow(hwnd);
         }
     }
 
