@@ -46,5 +46,6 @@
              Link="Utilities/%(Filename)%(Extension)" />
     <Compile Include="../Orion/Interop/Generated/NativeTypes.cs" Link="Generated/NativeTypes.cs" />
     <Compile Include="../Orion/Utilities/LaunchUrl.cs" Link="Utilities/LaunchUrl.cs" />
+    <Compile Include="../Orion/Utilities/ChromeExtensionManifest.cs" Link="Utilities/ChromeExtensionManifest.cs" />
   </ItemGroup>
 </Project>

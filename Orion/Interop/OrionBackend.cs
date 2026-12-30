@@ -352,6 +352,9 @@ namespace Orion
             NewWindow = 2,
         }
 
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        public delegate void ChromeExtensionsChangedCallback();
+
         // Called when a navigation should open outside the current view: a
         // modifier-clicked link (Ctrl/Shift/middle) or a featureless
         // window.open / target=_blank that CEF routes to a tab. The
@@ -441,6 +444,17 @@ namespace Orion
 
             [DllImport(OrionDll)]
             public static extern void SetPrivateSessionOpen([MarshalAs(UnmanagedType.U1)] bool open);
+
+            [DllImport(OrionDll)]
+            [return: MarshalAs(UnmanagedType.LPUTF8Str)]
+            public static extern string GetChromeExtensions();
+
+            [DllImport(OrionDll)]
+            public static extern void SetChromeExtensionsChangedCallback(ChromeExtensionsChangedCallback cb);
+
+            [DllImport(OrionDll)]
+            public static extern void ShowExtensionPopup(Win32.HWND mainWindowHwnd,
+                [MarshalAs(UnmanagedType.LPUTF8Str)] string url, int right, int bottom);
 
             [DllImport(OrionDll)]
             public static extern void ForgetMainWindow(Win32.HWND mainWindowHwnd);
@@ -777,6 +791,9 @@ namespace Orion
 
             [DllImport(OrionDll)]
             public static extern void UpdateTabWindowId(long tabId, long windowId);
+
+            [DllImport(OrionDll)]
+            public static extern void SetTabCollapsed(long tabId, sbyte isCollapsed);
 
             [DllImport(OrionDll)]
             public static extern void MoveTab(long tabId, long targetWindowId, long parentTabId, long afterTabId, sbyte isNested);
@@ -1197,6 +1214,27 @@ namespace Orion
         public static void SetPrivateSessionOpen(bool open) => Dll.SetPrivateSessionOpen(open);
 
         /// <summary>
+        /// The extensions Chromium has installed, as JSON: an array of
+        /// {id, path, enabled}. Empty on WebKit, with Chrome extensions off, and
+        /// until the first page starts the engine.
+        /// </summary>
+        public static string GetChromeExtensions() => Dll.GetChromeExtensions();
+
+        /// <summary>Calls back on the UI thread when that list changes.</summary>
+        public static void SetChromeExtensionsChangedCallback(ChromeExtensionsChangedCallback cb)
+        {
+            s_chromeExtensionsChangedCallback = cb;
+            Dll.SetChromeExtensionsChangedCallback(cb);
+        }
+
+        /// <summary>
+        /// Shows an extension's popup page under a toolbar button, whose
+        /// bottom-right corner is given in screen pixels.
+        /// </summary>
+        public static void ShowExtensionPopup(Win32.HWND mainWindowHwnd, string url, int right, int bottom) =>
+            Dll.ShowExtensionPopup(mainWindowHwnd, url, right, bottom);
+
+        /// <summary>
         /// Tells the engine a main window closed, so popups opened from it stop
         /// routing to its handle (Windows can reuse it for another window).
         /// </summary>
@@ -1208,6 +1246,7 @@ namespace Orion
         private static CreatePopupCallback? s_createPopupCallback;
         private static PopupReadyCallback? s_popupReadyCallback;
         private static OpenURLCallback? s_openURLCallback;
+        private static ChromeExtensionsChangedCallback? s_chromeExtensionsChangedCallback;
 #pragma warning restore IDE0052
 
         public static void SetCreatePopupCallback(CreatePopupCallback cb)
@@ -1869,6 +1908,10 @@ namespace Orion
         }
 
         public static void UpdateTabGroupId(long tabId, long tabGroupId) => Dll.UpdateTabWindowId(tabId, tabGroupId);
+
+        /// <summary>Saves whether the tabs nested under this one are folded away.</summary>
+        public static void SetTabCollapsed(long tabId, bool isCollapsed) =>
+            Dll.SetTabCollapsed(tabId, (sbyte)(isCollapsed ? 1 : 0));
 
         /// <summary>
         /// Moves a tab using the core's move_tab API.

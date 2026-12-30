@@ -110,7 +110,7 @@ namespace Orion
                 ViewModel.ActiveTab, initialText ?? "", opensInNewTab: !replaceCurrentTab,
                 history: cachedHistory, bookmarks: cachedBookmarks);
 
-            _commandPalette.Accent = CommandPaletteAccent();
+            _commandPalette.Accent = SpaceAccent();
             _commandPalette.Open(XamlRoot, initialText ?? "");
 
             if (fresh)
@@ -149,11 +149,11 @@ namespace Orion
         }
 
         /// <summary>The active space colour, falling back to the profile colour or default violet.</summary>
-        private Windows.UI.Color CommandPaletteAccent()
+        private Windows.UI.Color SpaceAccent()
         {
             if (ViewModel.IsPrivate)
                 return Windows.UI.Color.FromArgb(255, 0x8B, 0x7C, 0xFF);
-            if (IsSidebarLayout && ViewModel.ActiveGroup is { } activeGroup)
+            if (ViewModel.ActiveGroup is { } activeGroup)
                 return SpaceColors.For(activeGroup.Model.Id);
             Windows.UI.Color color = ViewModel.ActiveProfile.IconForeground is SolidColorBrush brush
                 ? brush.Color
@@ -224,6 +224,9 @@ namespace Orion
                 action(CommandPaletteAction.AddBookmark, "Bookmark this page", PhosphorIcons.Star, "add star favorite save", "AddBookmark"),
                 action(CommandPaletteAction.FindInPage, "Find in page", PhosphorIcons.MagnifyingGlass, "search text", "Find"),
                 action(CommandPaletteAction.NewWindow, "New window", PhosphorIcons.AppWindow, "open", "NewWindow"),
+#if !PACKAGED
+                action(CommandPaletteAction.CheckForUpdates, "Check for updates", PhosphorIcons.ArrowsClockwise, "upgrade new version release", null),
+#endif
             };
 
             if (OrionBackend.IsBlinkEngine)
@@ -417,6 +420,11 @@ namespace Orion
                 case CommandPaletteAction.FindInPage:
                     OpenFindBar();
                     break;
+#if !PACKAGED
+                case CommandPaletteAction.CheckForUpdates:
+                    _ = CheckForUpdatesAsync();
+                    break;
+#endif
                 default:
                     RestoreFocusAfterCommandPalette();
                     break;
@@ -529,9 +537,19 @@ namespace Orion
                     _commandPalettePendingPage = null;
                 if (afterCommandPalette && (session != _commandPaletteSession || IsCommandPaletteOpen))
                     return;
-                NativeWebView? webView = ViewModel.ActiveTabViewModel?.NativeWebView;
-                if (webView != null && Win32.IsWindow(webView.Hwnd))
+                if (ActivePageView is { } webView && Win32.IsWindow(webView.Hwnd))
+                {
                     _ = Win32.SetFocus(webView.Hwnd);
+                }
+                else if (AddressBarTextBox.FocusState != FocusState.Unfocused)
+                {
+                    // The address bar hides its text box when not in use, so
+                    // typing there would go unseen.
+                    FrameworkElement? page = new FrameworkElement[] { SettingsPageContent, DownloadsPageContent, StartPageContent }
+                        .FirstOrDefault(p => p.Visibility == Visibility.Visible);
+                    if (page != null && FocusManager.FindFirstFocusableElement(page) is Control first)
+                        _ = first.Focus(FocusState.Programmatic);
+                }
             });
         }
     }

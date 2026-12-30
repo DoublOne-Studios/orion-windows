@@ -45,19 +45,50 @@ namespace Orion
 
         private FrameworkElement? _icon;
         private FrameworkElement? _description;
+        private FrameworkElement? _content;
+
+        /// <summary>Below this row width, a wide control moves under the text.</summary>
+        private const double NarrowRowWidth = 440;
+
+        /// <summary>Controls up to this width (switches) always stay on the right.</summary>
+        private const double SmallControlWidth = 120;
+
+        public SettingsRow()
+        {
+            SizeChanged += (_, _) => UpdateContentPosition();
+        }
 
         protected override void OnApplyTemplate()
         {
             base.OnApplyTemplate();
             _icon = GetTemplateChild("PART_Icon") as FrameworkElement;
             _description = GetTemplateChild("PART_Description") as FrameworkElement;
+            _content = GetTemplateChild("PART_Content") as FrameworkElement;
             UpdatePartVisibility();
+            UpdateContentPosition();
+        }
+
+        /// <summary>
+        /// A text box or button group next to the text would run past the edge
+        /// of a narrow row, so it gets a line of its own there.
+        /// </summary>
+        private void UpdateContentPosition()
+        {
+            if (_content == null || ActualWidth == 0)
+                return;
+            bool below = ActualWidth < NarrowRowWidth && _content.DesiredSize.Width > SmallControlWidth;
+            if (Grid.GetRow(_content) == (below ? 1 : 0))
+                return;
+            Grid.SetRow(_content, below ? 1 : 0);
+            Grid.SetColumn(_content, below ? 1 : 2);
+            Grid.SetColumnSpan(_content, below ? 2 : 1);
+            _content.Margin = below ? new Thickness(0, 10, 0, 0) : new Thickness(0);
         }
 
         /// <summary>
         /// The row's control (a switch, combo box, ...) has no label of its own:
         /// the visible label is Header. Give the control Header as its accessible
-        /// name so screen readers announce "Show tab trails, check box, on"
+        /// name so screen readers announce "Show flows, check box, on"
         /// instead of an unnamed check box. An explicit AutomationProperties.Name
         /// set on the control in XAML is kept.
         /// </summary>

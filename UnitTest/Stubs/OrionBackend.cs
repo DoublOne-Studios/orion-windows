@@ -103,7 +103,21 @@ namespace Orion
         public static void UpdateTabGroupId(long tabId, long tabGroupId) { }
         public static void MoveTab(long tabId, long targetWindowId, long parentTabId = 0,
             long afterTabId = 0, bool isNested = false)
-        { }
+        {
+            if (_tabStore.TryGetValue(tabId, out PersistedTab? tab))
+                _tabStore[tabId] = tab with { TabGroupId = targetWindowId, ParentTabId = parentTabId };
+            TabMoves.Add((tabId, parentTabId, afterTabId));
+        }
+
+        /// <summary>Every MoveTab call since the last reset.</summary>
+        public static readonly List<(long TabId, long ParentTabId, long AfterTabId)> TabMoves = [];
+
+        public static void SetTabCollapsed(long tabId, bool isCollapsed)
+        {
+            if (_tabStore.TryGetValue(tabId, out PersistedTab? tab))
+                _tabStore[tabId] = tab with { IsCollapsed = isCollapsed };
+        }
+
         /// <summary>Makes UpdateTabPinned report a failed write.</summary>
         public static readonly AsyncLocal<bool> FailUpdateTabPinned = new();
 
@@ -136,7 +150,11 @@ namespace Orion
         {
             foreach (long id in ids)
             {
-                _ = _tabStore.Remove(id);
+                // Like the core: a deleted tab's children move up to its parent.
+                if (!_tabStore.Remove(id, out PersistedTab? tab))
+                    continue;
+                foreach (PersistedTab child in _tabStore.Values.Where(t => t.ParentTabId == id).ToList())
+                    _tabStore[child.Id] = child with { ParentTabId = tab.ParentTabId };
             }
         }
 
@@ -222,6 +240,7 @@ namespace Orion
         {
             _nextId = 1;
             _tabStore.Clear();
+            TabMoves.Clear();
             _undoStack.Clear();
             _undoPosition = 0;
         }

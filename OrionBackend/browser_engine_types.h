@@ -220,6 +220,9 @@ namespace OpenDisposition {
     constexpr int32_t NewWindow        = 2;
 }
 
+// Called when an extension was installed, removed, updated, enabled or disabled.
+typedef void (__cdecl *ChromeExtensionsChangedCallback)();
+
 // Called when a navigation should open outside the current view: a
 // modifier-clicked link (Ctrl/Shift/middle, both engines) or a featureless
 // window.open / target=_blank that CEF routes to a tab. C# opens a tab or
@@ -227,7 +230,8 @@ namespace OpenDisposition {
 // to targetUrl.  The resulting view is standalone (no opener link).
 // isPrivate: 1 when the request comes from a private view. C# opens it only
 // in a window of the same mode: originatingHwnd can be stale (a popup's
-// opener closed and Windows reused its handle).
+// opener closed and Windows reused its handle). A null originatingHwnd means
+// any window of that mode.
 typedef void (__cdecl *OpenURLCallback)(HWND originatingHwnd, const wchar_t* targetUrl, int32_t disposition, int8_t isPrivate);
 
 // Privacy settings the engine enforces (BrowserEngine::setPrivacyOptions).

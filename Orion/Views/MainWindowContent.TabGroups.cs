@@ -8,28 +8,12 @@ namespace Orion
 {
     public sealed partial class MainWindowContent
     {
-        private bool _switcherEventsWired;
-
         /// <summary>
         /// Wires the ContextFlyoutFactory on the sidebar tab groups panel.
         /// Called once during construction (after InitializeComponent).
         /// </summary>
         private void InitializeTabGroupContextMenus() => SidebarTabGroupsPanel.ContextFlyoutFactory =
                 group => CreateTabGroupContextMenu(group, g => _ = ShowEditGroupDialog(g));
-
-        private void GroupHeader_Click(object sender, RoutedEventArgs e)
-        {
-            if (sender is Button button && button.Tag is TabGroupViewModel vm)
-                ViewModel.SelectTabGroup(vm.Model);
-        }
-
-        private void NewTabGroup_Click(object sender, RoutedEventArgs e) => _ = ViewModel.CreateTabGroup();
-
-        private void TabGroupButton_Loaded(object sender, RoutedEventArgs e)
-        {
-            if (sender is Button button && button.Tag is TabGroupViewModel vm)
-                button.ContextFlyout = CreateTabGroupContextMenu(vm.Model, g => _ = ShowEditGroupDialog(g));
-        }
 
         private MenuFlyout CreateTabGroupContextMenu(TabGroup group, Action<TabGroup> onEdit)
         {
@@ -180,34 +164,6 @@ namespace Orion
                 confirmButton: "Delete");
             return confirmed && ViewModel.DeleteTabGroup(group);
         }
-
-        // --- Tab Group Switcher Popover ---
-
-        private void TabGroupSwitcherButton_Click(object sender, RoutedEventArgs e)
-        {
-            if (!_switcherEventsWired)
-            {
-                TabGroupSwitcher.SetDataSource(ViewModel.UnsavedTabGroup, ViewModel.SavedTabGroups);
-                TabGroupSwitcher.ContextFlyoutFactory =
-                    group => CreateTabGroupContextMenu(group, g => _ = ShowEditGroupDialog(g));
-                TabGroupSwitcher.GroupSelected += OnSwitcherGroupSelected;
-                TabGroupSwitcher.NewGroupRequested += OnSwitcherNewGroup;
-                TabGroupSwitcher.GroupRenamed += OnSwitcherGroupRenamed;
-                _switcherEventsWired = true;
-            }
-
-            TabGroupSwitcher.ShowBelow(TabGroupSwitcherButton, ViewModel.UnsavedTabGroup, ViewModel.ActiveGroup?.Model);
-        }
-
-        private void OnSwitcherGroupSelected(object? sender, TabGroup group)
-        {
-            ViewModel.SelectTabGroup(group);
-            TabGroupSwitcher.Close();
-        }
-
-        private void OnSwitcherNewGroup(object? sender, EventArgs e) => _ = ViewModel.CreateTabGroup();
-
-        private void OnSwitcherGroupRenamed(object? sender, GroupRenamedEventArgs args) => ApplyGroupRename(args.Group, args.NewName);
 
         // --- Sidebar Tab Groups Panel ---
 

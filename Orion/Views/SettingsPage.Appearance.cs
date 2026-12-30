@@ -32,18 +32,17 @@ namespace Orion
             AutoShowSidebarCheckBox.IsChecked = OrionBackend.GetBoolSetting(ProfileId,
                 "settings::appearance::auto_show_sidebar_in_fullscreen", "settings::appearance", "auto_show_sidebar_in_fullscreen", true);
 
-            // settings::appearance::bookmarks_bar_style — enum, default: text_only (1)
-            int bookmarksBarStyle = OrionBackend.GetIntSetting(ProfileId,
-                "settings::appearance::bookmarks_bar_style", "settings::appearance", "bookmarks_bar_style", 1);
-            BookmarksBarComboBox.SelectedIndex = Math.Clamp(bookmarksBarStyle - 1, 0, 2);
-
             // settings::appearance::always_show_toolbar_in_fullscreen — bool, default: true
             AlwaysShowToolbarCheckBox.IsChecked = OrionBackend.GetBoolSetting(ProfileId,
                 "settings::appearance::always_show_toolbar_in_fullscreen", "settings::appearance", "always_show_toolbar_in_fullscreen", true);
 
-            // settings::appearance::show_bookmarks_bar — bool, default: true
+            // settings::appearance::show_top_tabs_favorites — bool, default: true
+            ShowTopFavoritesCheckBox.IsChecked = OrionBackend.GetBoolSetting(ProfileId,
+                "settings::appearance::show_top_tabs_favorites", "settings::appearance", "show_top_tabs_favorites", true);
+
+            // settings::appearance::show_top_tabs_bookmarks_bar — bool, default: false
             ShowBookmarksBarCheckBox.IsChecked = OrionBackend.GetBoolSetting(ProfileId,
-                "settings::appearance::show_bookmarks_bar", "settings::appearance", "show_bookmarks_bar", true);
+                "settings::appearance::show_top_tabs_bookmarks_bar", "settings::appearance", "show_top_tabs_bookmarks_bar", false);
 
             // settings::appearance::display_rss_feeds_indicator — bool, default: true
             DisplayRssFeedsCheckBox.IsChecked = OrionBackend.GetBoolSetting(ProfileId,
@@ -93,23 +92,22 @@ namespace Orion
                 "auto_show_sidebar_in_fullscreen", AutoShowSidebarCheckBox.IsChecked == true, true);
         }
 
-        private void BookmarksBarStyle_SelectionChanged(object _sender, SelectionChangedEventArgs _e)
-        {
-            // enum value = index + 1 (text_only=1, icon_and_text=2, icon_only=3)
-            SaveInt("settings::appearance::bookmarks_bar_style", "settings::appearance", "bookmarks_bar_style",
-                BookmarksBarComboBox.SelectedIndex + 1, 1);
-        }
-
         private void AlwaysShowToolbar_Changed(object _sender, RoutedEventArgs _e)
         {
             SaveBool("settings::appearance::always_show_toolbar_in_fullscreen", "settings::appearance",
                 "always_show_toolbar_in_fullscreen", AlwaysShowToolbarCheckBox.IsChecked == true, true);
         }
 
+        private void ShowTopFavorites_Changed(object _sender, RoutedEventArgs _e)
+        {
+            if (!_isLoadingSettings && MainViewModel != null)
+                MainViewModel.ShowTopFavorites = ShowTopFavoritesCheckBox.IsChecked == true;
+        }
+
         private void ShowBookmarksBar_Changed(object _sender, RoutedEventArgs _e)
         {
             if (!_isLoadingSettings && MainViewModel != null)
-                MainViewModel.ShowBookmarkBar = ShowBookmarksBarCheckBox.IsChecked == true;
+                MainViewModel.ShowBookmarksBar = ShowBookmarksBarCheckBox.IsChecked == true;
         }
 
         private void DisplayRssFeeds_Changed(object _sender, RoutedEventArgs _e)

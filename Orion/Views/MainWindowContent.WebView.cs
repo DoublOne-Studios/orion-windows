@@ -77,6 +77,8 @@ namespace Orion
         /// </summary>
         private void WireWebViewEvents(NativeWebView webView, BrowserTab tab)
         {
+            // Set while the view shows our error page for an address that failed.
+            bool showsErrorPage = false;
             webView.TitleChanged += title =>
             {
                 if (tab.IsCrashed) return;
@@ -89,15 +91,24 @@ namespace Orion
                 tab.Title = title;
                 if (!string.IsNullOrEmpty(tab.Url) && !string.IsNullOrEmpty(title))
                 {
-                    if (!_historyDisabled && !ViewModel.IsPrivate)
+                    if (!_historyDisabled && !ViewModel.IsPrivate && !showsErrorPage)
                         OrionBackend.AddHistoryEntry(ViewModel.ActiveProfileId, tab.Url, title);
                     if (tab.Id != 0)
                         OrionBackend.UpdateTabName(tab.Id, title);
                 }
             };
+            bool hasLeftBlank = false;
             webView.ActiveURLChanged += url =>
             {
+                showsErrorPage = false;
                 if (tab.IsCrashed) return;
+                // A new view starts on about:blank, and may say so only after
+                // it was told to load the tab's page. A page that then fails to
+                // load never reports its own address, so the tab would lose it.
+                if (url != "about:blank")
+                    hasLeftBlank = true;
+                else if (!hasLeftBlank && !string.IsNullOrEmpty(tab.Url))
+                    return;
                 // A tab showing an internal page (orion://) parks its native
                 // view on about:blank; that load must not replace the tab's
                 // URL, or the tab would reopen on a blank page.
@@ -124,6 +135,7 @@ namespace Orion
                 _ = DownloadAndStoreFaviconAsync(tab, pageUrl, iconUrls.Split('\n'));
             webView.NavigationError += (category, rawCode, failingUrl, description) =>
             {
+                showsErrorPage = true;
                 ErrorPageType type = Enum.IsDefined(typeof(ErrorPageType), category)
                     ? (ErrorPageType)category : ErrorPageType.Unknown;
                 return ErrorPageProvider.GetErrorPage(type, failingUrl, description);
@@ -208,15 +220,16 @@ namespace Orion
                 }
                 else
                 {
-                    PermissionPromptControl.HandleRequest(WebsiteSettingsButton, webView,
+                    // The address bar is hidden with the sidebar; ask from its toggle then.
+                    FrameworkElement anchor = IsSidebarLayout && !ViewModel.ShowSidebar
+                        ? FlatSidebarToggleButton : AddressInlineIconButton;
+                    PermissionPromptControl.HandleRequest(anchor, webView,
                         ViewModel.ActiveProfileId, pageUrl, types, requestId);
                 }
             };
 
 
-            string? ua = MainWindowViewModel.GetUserAgentString(ViewModel.ActiveProfileId);
-            if (ua != null)
-                webView.SetUserAgent(ua);
+            webView.SetUserAgent(MainWindowViewModel.GetUserAgentString(ViewModel.ActiveProfileId));
         }
 
         private NativeWebView CreateNativeWebView(BrowserTab tab)
@@ -239,7 +252,8 @@ namespace Orion
             if (ParentWindow == null || ViewModel.WebViewFactory == null)
                 return null;
 
-            BrowserTab? tab = ViewModel.CreateNewTab("about:blank", insertAfterActive: true);
+            BrowserTab? tab = ViewModel.CreateNewTab("about:blank", insertAfterActive: true,
+                opener: NestingOpener(ViewModel.ActiveTab));
             if (tab == null)
                 return null;
 
@@ -259,9 +273,11 @@ namespace Orion
         /// active. Falls back to lazy loading (first activation navigates via
         /// OnActiveTabChanged) when the host panel isn't ready.
         /// </summary>
-        internal void OpenNewBackgroundTab(string url, bool insertAfterActive, string? title = null)
+        internal void OpenNewBackgroundTab(string url, bool insertAfterActive, string? title = null,
+            BrowserTab? opener = null)
         {
-            BrowserTab? tab = ViewModel.CreateNewTab(url, title, insertAfterActive: insertAfterActive, activate: false);
+            BrowserTab? tab = ViewModel.CreateNewTab(url, title, insertAfterActive: insertAfterActive, activate: false,
+                opener: opener);
             if (tab == null || ParentWindow == null || ViewModel.WebViewFactory == null)
                 return;
 
@@ -428,9 +444,10 @@ namespace Orion
             }
 
             using var request = new HttpRequestMessage(HttpMethod.Get, iconUrl);
-            string? ua = MainWindowViewModel.GetUserAgentString(ViewModel.ActiveProfileId);
-            if (ua != null)
-                _ = request.Headers.TryAddWithoutValidation("User-Agent", ua);
+            // Some hosts refuse a request without a User-Agent.
+            // Null means pages get Chromium's own, so look like Chrome here too.
+            string ua = MainWindowViewModel.GetUserAgentString(ViewModel.ActiveProfileId) ?? MainWindowViewModel.ChromeUserAgent;
+            _ = request.Headers.TryAddWithoutValidation("User-Agent", ua);
             using HttpResponseMessage response = await s_faviconHttpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
             if (!response.IsSuccessStatusCode)
                 return null;

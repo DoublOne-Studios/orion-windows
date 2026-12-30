@@ -71,6 +71,7 @@ namespace Orion
                 OrionBackend.LogWarning($"Unknown browser engine '{requested}' — using '{DefaultBrowserEngine}'");
                 requested = DefaultBrowserEngine;
             }
+            ChromeExtensions.ApplyBeforeEngineLoad(profile.Id, requested);
             try
             {
                 OrionBackend.LoadBrowserEngine(requested);
@@ -191,6 +192,8 @@ namespace Orion
             SiteDataCleanup.Run(currentProfile.Id);
 
             OrionBackend.SetupDownloadCallbacks();
+            if (ChromeExtensions.IsActive)
+                OrionBackend.SetChromeExtensionsChangedCallback(ExtensionsChanged.Notify);
             NotificationService.Initialize(DispatcherQueue.GetForCurrentThread(), currentProfile.Id);
             ErrorPageProvider.Initialize();
             ThemeService.Initialize(currentProfile.Id);
@@ -670,7 +673,11 @@ namespace Orion
 
         private void OnOpenURL(Win32.HWND originatingHwnd, string targetUrl, int disposition, sbyte isPrivate)
         {
-            MainWindowContent? mainContent = FindMainWindowByHwnd(originatingHwnd);
+            // No window: the engine opened the page by itself (an extension's
+            // welcome page) and no window of that mode has a page open.
+            MainWindowContent? mainContent = originatingHwnd == Win32.HWND.Zero
+                ? MainWindow.AllWindows.LastOrDefault(w => w.IsPrivate == (isPrivate != 0))?.MainWindowContent
+                : FindMainWindowByHwnd(originatingHwnd);
             if (mainContent == null)
             {
                 LogError($"OnOpenURL: no MainWindow for HWND {originatingHwnd}");
@@ -683,7 +690,10 @@ namespace Orion
                 LogWarning($"OnOpenURL: refused — HWND {originatingHwnd} is not a {(isPrivate != 0 ? "private" : "regular")} window");
                 return;
             }
-            mainContent.OpenLink(targetUrl, (OrionBackend.OpenDisposition)disposition);
+            // The engine only names the window, and links are clicked in the
+            // tab that shows.
+            mainContent.OpenLink(targetUrl, (OrionBackend.OpenDisposition)disposition,
+                opener: mainContent.ViewModel.ActiveTab);
         }
 
         /// <summary>

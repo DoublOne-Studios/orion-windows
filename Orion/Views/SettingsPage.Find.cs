@@ -1,5 +1,6 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -46,7 +47,9 @@ namespace Orion
             {
                 string name = CategoryDisplayName(tag);
                 index.Add(new SettingsFindEntry(name, tag, name));
-                IEnumerable<string> texts = CollectSearchableText(panel);
+                // Without the category's own name, which is listed above.
+                IEnumerable<string> texts = CollectSearchableText(panel)
+                    .Where(t => !t.Equals(name, StringComparison.OrdinalIgnoreCase));
                 // The engine combo boxes fill only when Search first opens;
                 // index the engine names from the table instead.
                 if (tag == "Search")
@@ -72,6 +75,10 @@ namespace Orion
             switch (node)
             {
                 case null:
+                    yield break;
+                // Settings for the other engine, hidden by the time the page
+                // opens but maybe not yet.
+                case FrameworkElement { Name: string name } when IsOtherEngineOnly(name):
                     yield break;
                 case SettingsRow row:
                     if (!string.IsNullOrWhiteSpace(row.Header))
@@ -115,9 +122,6 @@ namespace Orion
                             yield return text;
                     }
                     yield break;
-                // Hidden on Blink (LoadExtensionsSettings), maybe not yet.
-                case Border { Name: "ExtensionCatalogCard" } when OrionBackend.IsBlinkEngine:
-                    yield break;
                 case Border border:
                     foreach (string text in CollectSearchableText(border.Child))
                         yield return text;
@@ -132,9 +136,30 @@ namespace Orion
             }
         }
 
+        // Matches the visibility LoadExtensionsSettings and LoadAdvancedSettings set.
+        private static bool IsOtherEngineOnly(string name) => OrionBackend.IsBlinkEngine
+            ? name is "ExtensionCatalogCard" or "WebKitInstalledHeader" or "WebKitInstalledCard" or "AllowFirefoxExtensionsRow"
+            : name is "ChromeExtensionsCard" or "ChromeExtensionsPrivateNote";
+
         // Skips blanks and long prose (help paragraphs) that would flood results.
         private static bool IsSearchableLabel(string? text) =>
             !string.IsNullOrWhiteSpace(text) && text.Length is > 2 and < 80;
+
+        /// <summary>Puts the keyboard focus in the search box, emptied of an earlier search.</summary>
+        internal void StartFind()
+        {
+            // The page can have just come up in a window that was resized
+            // meanwhile: find out first which of the two boxes shows.
+            UpdateLayout();
+            if (ActualWidth > 0)
+                UpdatePaneForWidth(ActualWidth);
+            AutoSuggestBox findBox = NarrowFindBox.Visibility == Visibility.Visible ? NarrowFindBox : SettingsFindBox;
+            findBox.Text = "";
+            findBox.ItemsSource = null;
+            // A box that just became visible can't take the focus before it has a size.
+            UpdateLayout();
+            _ = (FocusManager.FindFirstFocusableElement(findBox) as Control)?.Focus(FocusState.Programmatic);
+        }
 
         private void SettingsFind_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
         {

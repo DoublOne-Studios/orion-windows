@@ -176,71 +176,6 @@ namespace Orion
                 Windows.System.VirtualKey.Shift).HasFlag(
                 Windows.UI.Core.CoreVirtualKeyStates.Down) ? Windows.System.VirtualKeyModifiers.Shift : 0);
 
-        private void ProfileButton_Click(object sender, RoutedEventArgs e)
-        {
-            var flyout = new MenuFlyout { Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.BottomEdgeAlignedLeft };
-            System.Collections.Generic.List<Profile> profiles = OrionBackend.GetProfiles();
-
-            // All profiles — each switches to that profile: focuses its
-            // existing window (or process), opening one only if none exists.
-            // Matches Mac; a new window is Ctrl+N / File > New Window.
-            foreach (Profile profile in profiles)
-            {
-                MenuFlyoutItem item = CreateProfileMenuItem(profile);
-                Profile capturedProfile = profile;
-                item.Click += (_, _) => MainWindow.FocusOrOpenForProfile(capturedProfile);
-                flyout.Items.Add(item);
-            }
-
-            // Actions
-            flyout.Items.Add(new MenuFlyoutSeparator());
-            var newProfileItem = new MenuFlyoutItem { Text = "New Profile" };
-            newProfileItem.Click += (_, _) =>
-            {
-                long newId = SettingsPage.CreateProfileLike(ViewModel.ActiveProfileId);
-                OpenSettingsTab("Profiles");
-                if (newId != 0)
-                    SettingsPageContent.SelectProfile(newId);
-            };
-            flyout.Items.Add(newProfileItem);
-
-            var manageItem = new MenuFlyoutItem { Text = "Manage Profiles" };
-            manageItem.Click += (_, _) => OpenSettingsTab("Profiles");
-            flyout.Items.Add(manageItem);
-
-            // Display mode options
-            flyout.Items.Add(new MenuFlyoutSeparator());
-
-            var iconOnly = new RadioMenuFlyoutItem
-            {
-                Text = "Show Icon Only",
-                GroupName = "ProfileDisplay",
-                IsChecked = ViewModel.ProfileDisplayMode == ProfileDisplayMode.IconOnly,
-            };
-            iconOnly.Click += (_, _) => ViewModel.ProfileDisplayMode = ProfileDisplayMode.IconOnly;
-            flyout.Items.Add(iconOnly);
-
-            var nameOnly = new RadioMenuFlyoutItem
-            {
-                Text = "Show Name Only",
-                GroupName = "ProfileDisplay",
-                IsChecked = ViewModel.ProfileDisplayMode == ProfileDisplayMode.NameOnly,
-            };
-            nameOnly.Click += (_, _) => ViewModel.ProfileDisplayMode = ProfileDisplayMode.NameOnly;
-            flyout.Items.Add(nameOnly);
-
-            var iconAndName = new RadioMenuFlyoutItem
-            {
-                Text = "Show Icon and Name",
-                GroupName = "ProfileDisplay",
-                IsChecked = ViewModel.ProfileDisplayMode == ProfileDisplayMode.IconAndName,
-            };
-            iconAndName.Click += (_, _) => ViewModel.ProfileDisplayMode = ProfileDisplayMode.IconAndName;
-            flyout.Items.Add(iconAndName);
-
-            flyout.ShowAt(ProfileButton);
-        }
-
         private static MenuFlyoutItem CreateProfileMenuItem(Profile profile)
         {
             var icon = new FontIcon
@@ -315,7 +250,7 @@ namespace Orion
 
         private void AddressBarTextBox_KeyDown(object sender, KeyRoutedEventArgs e)
         {
-            if (e.Key == Windows.System.VirtualKey.Escape && IsSidebarLayout)
+            if (e.Key == Windows.System.VirtualKey.Escape)
             {
                 _isEditingAddressBar = false;
                 AddressBarTextBox.Text = BrowserTab.AddressBarTextForUrl(ViewModel.ActiveTab?.Url ?? "");
@@ -342,15 +277,33 @@ namespace Orion
         /// TextBox's internal OnKeyDown sends WM_KEYDOWN to RichEdit, which handles
         /// VK_TAB by inserting a tab character and marking the event as handled — our
         /// KeyDown handler never fires. PreviewKeyDown runs before that, so we can
-        /// intercept Ctrl+Tab and dispatch it as a shortcut instead. Ctrl+- (Zoom Out)
-        /// too: RichEdit replaces the selected address with an invisible hyphen.
+        /// intercept Ctrl+Tab and dispatch it as a shortcut instead.
         /// </summary>
         private void AddressBarTextBox_PreviewKeyDown(object sender, KeyRoutedEventArgs e)
         {
-            if (e.Key is not (Windows.System.VirtualKey.Tab or VK_OEM_MINUS))
+            if (e.Key != Windows.System.VirtualKey.Tab)
                 return;
 
             if (DispatchShortcut(e.Key, GetCurrentCtrlShiftModifiers()))
+                e.Handled = true;
+        }
+
+        /// <summary>
+        /// Text fields keep Ctrl with a punctuation key for themselves: Ctrl+,
+        /// waits for a letter to put a cedilla on, Ctrl+- inserts an invisible
+        /// hyphen. An Orion shortcut on such a key (Settings, zoom) goes first.
+        /// </summary>
+        private void OnTextFieldPreviewKeyDown(object sender, KeyRoutedEventArgs e)
+        {
+            // AltGr counts as Ctrl+Alt, and types characters.
+            if (e.OriginalSource is not (TextBox or PasswordBox)
+                || (int)e.Key is not ((>= 0xBA and <= 0xC0) or (>= 0xDB and <= 0xDF) or 0xE2)
+                || Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(Windows.System.VirtualKey.Menu)
+                    .HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down))
+                return;
+
+            Windows.System.VirtualKeyModifiers modifiers = GetCurrentCtrlShiftModifiers();
+            if (modifiers.HasFlag(Windows.System.VirtualKeyModifiers.Control) && DispatchShortcut(e.Key, modifiers))
                 e.Handled = true;
         }
 
@@ -378,14 +331,11 @@ namespace Orion
 
         private void AddressPill_Tapped(object sender, TappedRoutedEventArgs e)
         {
-            if (IsSidebarLayout)
-            {
-                _isEditingAddressBar = true;
-                RevealEditableAddressBar();
-                _ = AddressBarTextBox.Focus(FocusState.Pointer);
-                AddressBarTextBox.SelectAll();
-                e.Handled = true;
-            }
+            _isEditingAddressBar = true;
+            RevealEditableAddressBar();
+            _ = AddressBarTextBox.Focus(FocusState.Pointer);
+            AddressBarTextBox.SelectAll();
+            e.Handled = true;
         }
 
         private void AddressBarTextBox_GotFocus(object sender, RoutedEventArgs e)
@@ -393,7 +343,7 @@ namespace Orion
             HideAddressBarClearButton();
             // Any focus (Tab key, focus restore, Ctrl+L, pointer) means
             // editing: the box must never take typing while it is hidden
-            // under the sidebar layout's display overlay.
+            // under the display overlay.
             _isEditingAddressBar = true;
             RevealEditableAddressBar();
             AddressBarTextBox.SelectAll();
@@ -440,7 +390,7 @@ namespace Orion
             if (url.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
                 || url.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
             {
-                WebsiteSettingsButton.Flyout?.ShowAt(AddressPill);
+                Microsoft.UI.Xaml.Controls.Primitives.FlyoutBase.ShowAttachedFlyout(AddressPill);
             }
             else
             {

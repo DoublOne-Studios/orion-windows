@@ -8,8 +8,17 @@ namespace {
 class CefEngine final : public ForwardingEngine {
 public:
     EngineId engineId() const override { return EngineId::Blink; }
-    // The CEF port has no extension runtime yet; the host treats a null
-    // bridge as "extensions unsupported" (NullScriptBridge).
+    std::string getChromeExtensions() override { return ::getChromeExtensions(); }
+    void setChromeExtensionsChangedCallback(ChromeExtensionsChangedCallback cb) override
+    {
+        ::setChromeExtensionsChangedCallback(cb);
+    }
+    void showExtensionPopup(HWND mainWindowHwnd, const char* url, int32_t right, int32_t bottom) override
+    {
+        ::showExtensionPopup(mainWindowHwnd, url, right, bottom);
+    }
+    // Blink runs Chromium's own extensions, not the core module's; the host
+    // treats a null bridge as "extensions unsupported" (NullScriptBridge).
     orion::ScriptBridge* createScriptBridge() override { return nullptr; }
 };
 

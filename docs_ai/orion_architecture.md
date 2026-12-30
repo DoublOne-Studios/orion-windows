@@ -133,8 +133,8 @@ An Adapter is not data itself. It wraps, projects, or reshapes existing data for
 ### Examples
 
 ```csharp
-// Adapts a tree structure (TabGroup) into a flat IList for TabView
-public class FlattenedTabCollection : IList, INotifyCollectionChanged { ... }
+// Adapts a tree structure (TabGroup) into a flat list that item controls can bind to
+public class FlattenedTabCollection : IReadOnlyList<BrowserTab>, IList, INotifyCollectionChanged { ... }
 
 // Adapts a plain database model for UI binding
 public class ObservableUser : ObservableObject
@@ -444,7 +444,7 @@ URL validation (is valid URL?)    ViewModel       Model                    Busin
 "Invalid URL" error message       Model           ViewModel                Presentation of a business rule
 IsSelected state for a tab        Model           ViewModel                Only exists because of UI
 Collection of all open tabs       ViewModel       Service                  Multiple ViewModels may need it
-Flattened view of tab tree        Model           Adapter                  Reshapes data for TabView
+Flattened view of tab tree        Model           Adapter                  Reshapes data for flat lists
 Button enabled/disabled           Code-behind     ViewModel (CanExecute)   Testable, declarative
 Focus the address bar             ViewModel       Code-behind              Requires direct control access
 Bool to Visibility                ViewModel       Converter (or VM prop)   Keep bindings clean

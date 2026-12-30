@@ -132,7 +132,7 @@ Most features work on both engines. These are the differences.
 | Capability | Blink (CEF) | WebKit |
 |---|---|---|
 | Buildable from this repository | Yes | No, see [known build issues](#known-build-issues) |
-| Web extensions | No | Partial |
+| Web extensions | Chrome extensions, experimental, off by default | Partial |
 | Web notifications (Windows toasts) | No | Yes |
 | Camera, microphone and screen-share prompts | Yes | No |
 | Printing | Yes, with the Windows print dialog | No |
@@ -149,12 +149,12 @@ Most features work on both engines. These are the differences.
 | Command Bar | `Ctrl+T` / `Ctrl+K` quick launcher searching open tabs, history, bookmarks, and browser actions |
 | Profiles | Separate data per profile, launch shortcuts, snapshots, one process per profile |
 | Navigation | Two-tone address pill, search engine picked on first launch, page zoom, Start Page (`orion://newtab`), per-site user agent, custom error pages, PDF viewing |
-| History and bookmarks | History library with search, bookmark tree and bar, folders |
+| History and bookmarks | History library with search, bookmark tree, favourites, folders |
 | Reading list | Add, mark read, library and sidebar |
 | Downloads | Download manager with progress, cancel, restart and history |
 | Passwords | Password manager, save prompts, autofill, CSV import, encrypted with Windows DPAPI |
 | Web platform | Find in page, authentication prompts, popup blocking, context menus |
-| Appearance | Light, dark, system and High Contrast themes, bundled Phosphor icons, rounded page frame, layout picker (Sidebar / Top tabs / Compact rail), Settings search |
+| Appearance | Light, dark, system and High Contrast themes, bundled Phosphor icons, rounded page frame, layout picker (Sidebar / Top tabs), Settings search |
 | Privacy | Third-party cookie blocking, automatic cookie deletion, tracker removal from links, HTTPS upgrades, Reset Orion, profile data export and import |
 | Updates | Installs made with the installer update in the background from GitHub Releases |
 
@@ -165,7 +165,7 @@ Most features work on both engines. These are the differences.
 
 **Tabs and windows**
 - Multiple windows, each with its own tab group
-- Open, close, reorder and drag tabs; nested tab tree and tab groups
+- Open, close, reorder and drag tabs; flows (pages you open from a tab line up under it) and tab groups
 - Pinned tabs (persisted per profile)
 - Tab hover previews and tab thumbnails
 - Tab overview (all-tabs grid)
@@ -199,7 +199,8 @@ Most features work on both engines. These are the differences.
 
 **Bookmarks**
 - Bookmark tree with folders (create, rename, move, delete)
-- Bookmarks bar (toggle)
+- Bookmarks bar sites as favourites, in the sidebar or next to Top tabs (toggle)
+- Bookmarks bar under the Top tabs address bar (toggle, off by default)
 - Add bookmark and folder from the current page
 - Recently bookmarked menu
 
@@ -220,6 +221,11 @@ Most features work on both engines. These are the differences.
 - "Never save for this site"
 - Import passwords from CSV
 - Credentials encrypted with Windows DPAPI
+
+**Chrome extensions (Blink only, experimental)**
+- Off until you turn them on in Settings > Extensions
+- Install from the Chrome Web Store, manage them in `chrome://extensions`
+- Toolbar buttons and popups
 
 **Web extensions (WebKit only, partial)**
 - Install `.xpi` and `.crx` packages and a popular-extensions catalog
@@ -284,12 +290,18 @@ missing or only stubbed today. Many appear in the menu bar as disabled items.
 
 ### Web extension limitations
 
-> [!WARNING]
-> Extensions run only on WebKit, which cannot currently be built from this
-> repository. Under Blink the extension exports exist, but there is no scheme
-> handler or script bridge, so extensions do not function.
+On Blink, Orion runs Chrome extensions with Chromium's own extension system:
 
-Even on WebKit, support is partial:
+- Experimental and off by default. Turning it on or off takes a restart.
+- Chrome extensions only, no Firefox add-ons.
+- An extension's button shows its popup, but no badge. An extension that only
+  gets access to a page when its button is pressed (`activeTab`) doesn't get it.
+- An extension that works with the tab it has just opened loses track of it,
+  because Orion moves the page into a tab of its own.
+- No installs in private windows.
+
+On WebKit, which cannot currently be built from this repository, support is
+partial:
 
 - No content-script injection (manifest `content_scripts` is not applied).
 - No extension background pages or popup windows.

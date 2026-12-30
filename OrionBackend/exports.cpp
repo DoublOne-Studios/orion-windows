@@ -1124,6 +1124,26 @@ extern "C" __declspec(dllexport) void SetPrivateSessionOpen(bool open)
         engine->setPrivateSessionOpen(open);
 }
 
+// Chromium's own extensions on Blink (see browser_engine.h). The WebKit
+// runtime's extensions have their own exports further down.
+extern "C" __declspec(dllexport) char* GetChromeExtensions()
+{
+    BrowserEngine* engine = orionLoadedEngine();
+    return ReturnString(engine ? engine->getChromeExtensions() : std::string("[]"));
+}
+
+extern "C" __declspec(dllexport) void SetChromeExtensionsChangedCallback(ChromeExtensionsChangedCallback cb)
+{
+    if (BrowserEngine* engine = orionLoadedEngine())
+        engine->setChromeExtensionsChangedCallback(cb);
+}
+
+extern "C" __declspec(dllexport) void ShowExtensionPopup(HWND mainWindowHwnd, const char* url, int32_t right, int32_t bottom)
+{
+    if (BrowserEngine* engine = orionLoadedEngine())
+        engine->showExtensionPopup(mainWindowHwnd, url, right, bottom);
+}
+
 // Popup/OpenURL callbacks (set once by C# during app init); engines read
 // them via the host_api.h getters.
 static CreatePopupCallback g_createPopupCallback = nullptr;
@@ -2455,6 +2475,19 @@ extern "C" __declspec(dllexport) void UpdateTabWindowId(int64_t tab_id, int64_t 
     q.window_id        = orion::WindowId(window_id);
     q.update_window_id = true;
     g_core_api->update_tab(q, [](orion::Error) {});
+}
+
+extern "C" __declspec(dllexport) void SetTabCollapsed(int64_t tab_id, int8_t is_collapsed)
+{
+    if (!g_core_api || tab_id == 0) return;
+    orion::UpdateTabQuery q;
+    q.id                  = orion::TabId(tab_id);
+    q.is_collapsed        = is_collapsed != 0;
+    q.update_is_collapsed = true;
+    g_core_api->update_tab(q, [](orion::Error err) {
+        if (err)
+            orion::log_error("SetTabCollapsed: %s", err.message().c_str());
+    });
 }
 
 extern "C" __declspec(dllexport) void MoveTab(

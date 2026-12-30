@@ -188,5 +188,26 @@ namespace Orion
             CommandPaletteGroupResult only = Assert.Single(groups);
             Assert.Equal(CommandPaletteKind.Bookmark, only.Kind);
         }
+
+        [Theory]
+        [InlineData("check for updates")]
+        [InlineData("update")]
+        [InlineData("upgrade")]
+        public void CheckForUpdates_IsFoundByName(string query)
+        {
+            var actions = new List<CommandPaletteCandidate>
+            {
+                new(CommandPaletteKind.Action, "Check for updates", "")
+                {
+                    Action = CommandPaletteAction.CheckForUpdates,
+                    Keywords = "upgrade new version release",
+                },
+            };
+
+            IReadOnlyList<CommandPaletteGroupResult> groups = CommandPaletteSearch.Rank(
+                query, [], [], [], actions, new CommandPaletteRankOptions());
+
+            Assert.Equal(CommandPaletteAction.CheckForUpdates, groups[0].Matches[0].Candidate.Action);
+        }
     }
 }

@@ -1,5 +1,6 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
 using System.Threading.Tasks;
 
 namespace Orion
@@ -67,7 +68,29 @@ namespace Orion
             }
         }
 
-        public PopupDialog() => InitializeComponent();
+        /// <summary>
+        /// Moves the keyboard focus to the close button, so that Escape closes
+        /// the dialog. For dialogs the user asked for: others can open while
+        /// they are typing in a page.
+        /// </summary>
+        public bool TakesFocus { get; set; }
+
+        public PopupDialog()
+        {
+            InitializeComponent();
+            OverlayGrid.KeyDown += (_, e) =>
+            {
+                if (!TakesFocus || e.Key != Windows.System.VirtualKey.Escape)
+                    return;
+                e.Handled = true;
+                CloseWithResult(PopupDialogResult.Close);
+            };
+            CloseButton.Loaded += (_, _) =>
+            {
+                if (TakesFocus)
+                    _ = CloseButton.Focus(FocusState.Programmatic);
+            };
+        }
 
         /// <summary>
         /// Shows the dialog as a modal popup over the specified parent element.
@@ -81,11 +104,31 @@ namespace Orion
             UpdateOverlaySize();
             parent.SizeChanged += OnParentSizeChanged;
 
+            // The popup isn't in the parent's tree, so text fields in here
+            // don't find the window's highlight colour by themselves.
+            if (FindTextHighlight(parent) is { } highlight)
+                OverlayGrid.Resources[TextHighlightKey] = highlight;
+            else
+                _ = OverlayGrid.Resources.Remove(TextHighlightKey);
+
             // Show popup
             DialogPopup.XamlRoot = parent.XamlRoot;
             DialogPopup.IsOpen = true;
 
             return _tcs.Task;
+        }
+
+        /// <summary>The WinUI resource text fields take their selection highlight from.</summary>
+        internal const string TextHighlightKey = "TextControlSelectionHighlightColor";
+
+        private static object? FindTextHighlight(DependencyObject? element)
+        {
+            for (; element != null; element = VisualTreeHelper.GetParent(element))
+            {
+                if (element is FrameworkElement { Resources: { } resources } && resources.ContainsKey(TextHighlightKey))
+                    return resources[TextHighlightKey];
+            }
+            return null;
         }
 
         private void UpdateOverlaySize()

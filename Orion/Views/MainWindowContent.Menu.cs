@@ -52,7 +52,10 @@ namespace Orion
                 orion.Items.Add(new MenuFlyoutItem { Text = "Popular Extensions..." });
                 ((MenuFlyoutItem)orion.Items[^1]).Click += PopularExtensions_Click;
             }
-            orion.Items.Add(Disabled(new MenuFlyoutItem { Text = "Check for Updates..." }));
+#if !PACKAGED
+            orion.Items.Add(new MenuFlyoutItem { Text = "Check for Updates..." });
+            ((MenuFlyoutItem)orion.Items[^1]).Click += CheckForUpdates_Click;
+#endif
             orion.Items.Add(new MenuFlyoutSeparator());
             orion.Items.Add(new MenuFlyoutItem { Text = "Settings...", KeyboardAcceleratorTextOverride = ShortcutText("Settings") });
             ((MenuFlyoutItem)orion.Items[^1]).Click += Settings_Click;
@@ -110,16 +113,20 @@ namespace Orion
             activeProfile.Items.Add(colorPickerItem);
             profiles.Items.Add(activeProfile);
             profiles.Items.Add(new MenuFlyoutSeparator());
-            // TODO: add profile selection list
-            profiles.Items.Add(Disabled(new MenuFlyoutItem { Text = "Some Other Placeholder Profile" }));
+            int profileListIndex = profiles.Items.Count;
+            var profileList = new List<MenuFlyoutItem>();
+            menu.Opening += (s, e) => FillProfileList(profiles, profileListIndex, profileList);
             profiles.Items.Add(new MenuFlyoutSeparator());
-            profiles.Items.Add(Disabled(new MenuFlyoutItem { Text = "New Profile..." }));
-            profiles.Items.Add(Disabled(new MenuFlyoutItem { Text = "Manage Profiles..." }));
-            profiles.Items.Add(new MenuFlyoutSeparator());
-            profiles.Items.Add(new RadioMenuFlyoutItem { Text = "Show Icon Only", GroupName = "ProfileShowPreference" });
-            ((RadioMenuFlyoutItem)profiles.Items[^1]).IsChecked = true;
-            profiles.Items.Add(new RadioMenuFlyoutItem { Text = "Show Name Only", GroupName = "ProfileShowPreference" });
-            profiles.Items.Add(new RadioMenuFlyoutItem { Text = "Show Icon and Name", GroupName = "ProfileShowPreference" });
+            profiles.Items.Add(new MenuFlyoutItem { Text = "New Profile" });
+            ((MenuFlyoutItem)profiles.Items[^1]).Click += (s, e) =>
+            {
+                long newId = SettingsPage.CreateProfileLike(ViewModel.ActiveProfileId);
+                OpenSettingsTab("Profiles");
+                if (newId != 0)
+                    SettingsPageContent.SelectProfile(newId);
+            };
+            profiles.Items.Add(new MenuFlyoutItem { Text = "Manage Profiles..." });
+            ((MenuFlyoutItem)profiles.Items[^1]).Click += (s, e) => OpenSettingsTab("Profiles");
             file.Items.Add(profiles);
 
             file.Items.Add(new MenuFlyoutSeparator());
@@ -255,10 +262,20 @@ namespace Orion
             view.Items.Add(customizeToolbar);
             view.Items.Add(new MenuFlyoutSeparator());
             view.Items.Add(Disabled(new ToggleMenuFlyoutItem { Text = "Always Show Tab Bar" }));
-            var showBookmarkBar = new ToggleMenuFlyoutItem { Text = "Show Bookmarks Bar", KeyboardAcceleratorTextOverride = "Ctrl+Shift+B" };
-            showBookmarkBar.Click += (s, e) => ViewModel.ShowBookmarkBar = showBookmarkBar.IsChecked;
-            menu.Opening += (s, e) => showBookmarkBar.IsChecked = ViewModel.ShowBookmarkBar;
-            view.Items.Add(showBookmarkBar);
+            var showBookmarksBar = new ToggleMenuFlyoutItem { Text = "Show Bookmarks Bar Under Top Tabs" };
+            showBookmarksBar.Click += (s, e) => ViewModel.ShowBookmarksBar = showBookmarksBar.IsChecked;
+            view.Items.Add(showBookmarksBar);
+            var showTopFavorites = new ToggleMenuFlyoutItem { Text = "Show Favourites Next to Top Tabs" };
+            showTopFavorites.Click += (s, e) => ViewModel.ShowTopFavorites = showTopFavorites.IsChecked;
+            view.Items.Add(showTopFavorites);
+            menu.Opening += (s, e) =>
+            {
+                showBookmarksBar.IsChecked = ViewModel.ShowBookmarksBar;
+                showTopFavorites.IsChecked = ViewModel.ShowTopFavorites;
+                // The sidebar has a place of its own for both.
+                showBookmarksBar.IsEnabled = !IsSidebarLayout;
+                showTopFavorites.IsEnabled = !IsSidebarLayout;
+            };
             view.Items.Add(Disabled(new ToggleMenuFlyoutItem { Text = "Show Status Bar" }));
             view.Items.Add(new MenuFlyoutSeparator());
             // TODO: the shortcuts with Super in them are straight from OrionGtk, which I assume copied them from macOS.
@@ -289,7 +306,11 @@ namespace Orion
             menu.Opening += (s, e) =>
             {
                 for (int i = 0; i < sidebarPages.Length; i++)
+                {
                     sidebarRadios[i].IsChecked = ViewModel.ShowSidebar && sidebarPages[i] == ViewModel.SelectedSidebarPage;
+                    if (sidebarPages[i] == SidebarPage.tabs)
+                        sidebarRadios[i].Visibility = IsSidebarLayout ? Visibility.Visible : Visibility.Collapsed;
+                }
             };
             view.Items.Add(new MenuFlyoutSeparator());
             view.Items.Add(Disabled(new MenuFlyoutItem { Text = "Show Reader", KeyboardAcceleratorTextOverride = "Shift+Super+R" }));
@@ -459,7 +480,7 @@ namespace Orion
                     if (node.IsFolder)
                     {
                         var folderSub = new MenuFlyoutSubItem { Text = node.Title };
-                        PopulateBookmarkFolderMenu(folderSub, node);
+                        PopulateBookmarkFolderMenu(folderSub.Items, node);
                         bookmarks.Items.Add(folderSub);
                     }
                     else
@@ -484,11 +505,21 @@ namespace Orion
             // Dynamic extension list inserted here on menu open
             int extDynamicStart = extensions.Items.Count;
             extensions.Items.Add(new MenuFlyoutSeparator());
-            extensions.Items.Add(Disabled(new MenuFlyoutItem { Text = "Install from Firefox Store" }));
-            extensions.Items.Add(Disabled(new MenuFlyoutItem { Text = "Install from Chrome Store" }));
-            extensions.Items.Add(Disabled(new MenuFlyoutItem { Text = "Install from Disk..." }));
-            if (!OrionBackend.IsBlinkEngine)
+            if (OrionBackend.IsBlinkEngine)
             {
+                // Chrome extensions only, and none of the WebKit runtime's.
+                extensions.Items.Add(new MenuFlyoutItem
+                {
+                    Text = "Install from Chrome Store",
+                    IsEnabled = ChromeExtensions.CanManageIn(ViewModel),
+                });
+                ((MenuFlyoutItem)extensions.Items[^1]).Click += (_, _) => _ = ViewModel.CreateNewTab(ChromeExtensions.WebStoreUrl);
+            }
+            else
+            {
+                extensions.Items.Add(Disabled(new MenuFlyoutItem { Text = "Install from Firefox Store" }));
+                extensions.Items.Add(Disabled(new MenuFlyoutItem { Text = "Install from Chrome Store" }));
+                extensions.Items.Add(Disabled(new MenuFlyoutItem { Text = "Install from Disk..." }));
                 extensions.Items.Add(new MenuFlyoutSeparator());
                 extensions.Items.Add(new MenuFlyoutItem { Text = "Popular Extensions" });
                 ((MenuFlyoutItem)extensions.Items[^1]).Click += PopularExtensions_Click;
@@ -499,6 +530,8 @@ namespace Orion
                 for (int i = 0; i < extDynamicCount; i++)
                     extensions.Items.RemoveAt(extDynamicStart);
                 extDynamicCount = 0;
+                if (OrionBackend.IsBlinkEngine)
+                    return;
 
                 List<ExtensionEntry> installed = OrionBackend.GetInstalledExtensions(ViewModel.ActiveProfileId);
                 foreach (ExtensionEntry ext in installed)
@@ -774,11 +807,11 @@ namespace Orion
                 _ = vm.CloseTab(blankTab);
         }
 
-        private void PopulateBookmarkFolderMenu(MenuFlyoutSubItem parent, BookmarkTreeNode folder)
+        private void PopulateBookmarkFolderMenu(IList<MenuFlyoutItemBase> items, BookmarkTreeNode folder)
         {
             if (folder.Children.Count == 0)
             {
-                parent.Items.Add(Disabled(new MenuFlyoutItem { Text = "(Empty)" }));
+                items.Add(Disabled(new MenuFlyoutItem { Text = "(Empty)" }));
                 return;
             }
             foreach (BookmarkTreeNode child in folder.Children)
@@ -786,8 +819,8 @@ namespace Orion
                 if (child.IsFolder)
                 {
                     var sub = new MenuFlyoutSubItem { Text = child.Title };
-                    PopulateBookmarkFolderMenu(sub, child);
-                    parent.Items.Add(sub);
+                    PopulateBookmarkFolderMenu(sub.Items, child);
+                    items.Add(sub);
                 }
                 else
                 {
@@ -795,7 +828,7 @@ namespace Orion
                     string url = child.Url;
                     string title = child.Title;
                     item.Click += (s, e) => OpenBookmark(url, title);
-                    parent.Items.Add(item);
+                    items.Add(item);
                     _ = LoadMenuFlyoutFaviconAsync(child, item);
                 }
             }
@@ -900,6 +933,25 @@ namespace Orion
         /// <summary>
         /// Helper to mark a menu item as disabled (not yet implemented).
         /// </summary>
+        /// <summary>
+        /// Lists all profiles in the Profiles menu. Each switches to that
+        /// profile: focuses its existing window (or process), opening one only
+        /// if none exists. Matches Mac; a new window is Ctrl+N.
+        /// </summary>
+        private static void FillProfileList(MenuFlyoutSubItem menu, int index, List<MenuFlyoutItem> shown)
+        {
+            foreach (MenuFlyoutItem item in shown)
+                _ = menu.Items.Remove(item);
+            shown.Clear();
+            foreach (Profile profile in OrionBackend.GetProfiles())
+            {
+                MenuFlyoutItem item = CreateProfileMenuItem(profile);
+                item.Click += (_, _) => MainWindow.FocusOrOpenForProfile(profile);
+                menu.Items.Insert(index++, item);
+                shown.Add(item);
+            }
+        }
+
         private static T Disabled<T>(T item) where T : MenuFlyoutItemBase
         {
             item.IsEnabled = false;
