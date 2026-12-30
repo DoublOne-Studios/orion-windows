@@ -322,7 +322,14 @@
   </PropertyGroup>
   <ItemGroup>
     <!-- DLLs -->
-    <None Include="$(CefSourceDir)libcef.dll;$(CefSourceDir)chrome_elf.dll;$(CefSourceDir)d3dcompiler_47.dll;$(CefSourceDir)dxcompiler.dll;$(CefSourceDir)vk_swiftshader.dll;$(CefSourceDir)vulkan-1.dll">
+    <None Include="$(CefSourceDir)libcef.dll;$(CefSourceDir)chrome_elf.dll;$(CefSourceDir)d3dcompiler_47.dll;$(CefSourceDir)vk_swiftshader.dll;$(CefSourceDir)vulkan-1.dll">
+      <CopyToOutputDirectory>IfDifferent</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+      <Link>engines\blink\%(Filename)%(Extension)</Link>
+      <Visible>false</Visible>
+    </None>
+    <!-- ARM64 distributions may come without it. -->
+    <None Include="$(CefSourceDir)dxcompiler.dll" Condition="'$(Platform)' != 'ARM64' or Exists('$(CefSourceDir)dxcompiler.dll')">
       <CopyToOutputDirectory>IfDifferent</CopyToOutputDirectory>
       <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
       <Link>engines\blink\%(Filename)%(Extension)</Link>
