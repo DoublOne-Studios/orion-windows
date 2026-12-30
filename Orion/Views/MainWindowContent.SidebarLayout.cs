@@ -811,15 +811,18 @@ namespace Orion
                 btn.Click += (_, _) => SwitchToTab(captured);
                 // Built when asked for: what it closes and can reload changes
                 // while this button stays.
+                MenuFlyout? menu = null;
                 btn.ContextRequested += (_, e) =>
                 {
-                    MenuFlyout menu = BuildTabContextMenu(captured);
+                    menu = BuildTabContextMenu(captured);
                     if (e.TryGetPosition(btn, out Point position))
                         menu.ShowAt(btn, new FlyoutShowOptions { Position = position });
                     else
                         menu.ShowAt(btn);
                     e.Handled = true;
                 };
+                // Press and hold that turns into a drag.
+                btn.ContextCanceled += (_, _) => menu?.Hide();
                 PinnedTabsPanel.Children.Add(btn);
             }
 

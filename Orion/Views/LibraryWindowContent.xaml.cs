@@ -840,6 +840,7 @@ namespace Orion
                     BookmarkTreeNode.PersistMove(moved, siblings, idx, parentFolderId);
                 }
             }
+            InitializeBookmarksData();
             BookmarksChanged.Notify();
         }
     }
