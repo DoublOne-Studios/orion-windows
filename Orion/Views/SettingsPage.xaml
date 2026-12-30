@@ -32,9 +32,9 @@
                     <SolidColorBrush x:Key="SettingsThumbBarBrush" Color="#33FFFFFF" />
                     <SolidColorBrush x:Key="SettingsThumbBarStrongBrush" Color="#52FFFFFF" />
                     <SolidColorBrush x:Key="SettingsThumbPageBrush" Color="#EAE8E1" />
-                    <!--  NavigationView: let the page surface show through  -->
+                    <!--  NavigationView: let the page surface show through, except where the list opens over the page  -->
                     <SolidColorBrush x:Key="NavigationViewExpandedPaneBackground" Color="Transparent" />
-                    <SolidColorBrush x:Key="NavigationViewDefaultPaneBackground" Color="Transparent" />
+                    <SolidColorBrush x:Key="NavigationViewDefaultPaneBackground" Color="#15161B" />
                     <SolidColorBrush x:Key="NavigationViewContentBackground" Color="Transparent" />
                     <SolidColorBrush x:Key="NavigationViewContentGridBorderBrush" Color="#12FFFFFF" />
                     <SolidColorBrush x:Key="NavigationViewSelectionIndicatorForeground" Color="#B84A62" />
@@ -61,7 +61,7 @@
                     <SolidColorBrush x:Key="SettingsThumbBarStrongBrush" Color="#3D000000" />
                     <SolidColorBrush x:Key="SettingsThumbPageBrush" Color="#FFFFFFFF" />
                     <SolidColorBrush x:Key="NavigationViewExpandedPaneBackground" Color="Transparent" />
-                    <SolidColorBrush x:Key="NavigationViewDefaultPaneBackground" Color="Transparent" />
+                    <SolidColorBrush x:Key="NavigationViewDefaultPaneBackground" Color="#FAFAFB" />
                     <SolidColorBrush x:Key="NavigationViewContentBackground" Color="Transparent" />
                     <SolidColorBrush x:Key="NavigationViewContentGridBorderBrush" Color="#12000000" />
                     <SolidColorBrush x:Key="NavigationViewSelectionIndicatorForeground" Color="#9E2A47" />
@@ -87,13 +87,20 @@
                     <SolidColorBrush x:Key="SettingsThumbBarStrongBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
                     <SolidColorBrush x:Key="SettingsThumbPageBrush" Color="{ThemeResource SystemColorWindowColor}" />
                     <SolidColorBrush x:Key="NavigationViewExpandedPaneBackground" Color="Transparent" />
-                    <SolidColorBrush x:Key="NavigationViewDefaultPaneBackground" Color="Transparent" />
+                    <SolidColorBrush x:Key="NavigationViewDefaultPaneBackground" Color="{ThemeResource SystemColorWindowColor}" />
                     <SolidColorBrush x:Key="NavigationViewContentBackground" Color="Transparent" />
                     <SolidColorBrush x:Key="NavigationViewContentGridBorderBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
                     <SolidColorBrush x:Key="NavigationViewSelectionIndicatorForeground" Color="{ThemeResource SystemColorHighlightColor}" />
                 </ResourceDictionary>
             </ResourceDictionary.ThemeDictionaries>
 
+            <!--  The search box can be narrow: long settings wrap instead of being cut off  -->
+            <DataTemplate x:Key="SettingsFindSuggestionTemplate">
+                <TextBlock
+                    Margin="0,6"
+                    Text="{Binding}"
+                    TextWrapping="Wrap" />
+            </DataTemplate>
             <Thickness x:Key="NavigationViewContentGridBorderThickness">1,0,0,0</Thickness>
             <CornerRadius x:Key="NavigationViewContentGridCornerRadius">0</CornerRadius>
 
@@ -459,6 +466,7 @@
             Margin="12,12,12,4"
             AutomationProperties.Name="Find a setting"
             CornerRadius="8"
+            ItemTemplate="{StaticResource SettingsFindSuggestionTemplate}"
             PlaceholderText="Find a setting"
             QuerySubmitted="SettingsFind_QuerySubmitted"
             SuggestionChosen="SettingsFind_SuggestionChosen"
@@ -488,6 +496,7 @@
                     Margin="4,12,4,10"
                     AutomationProperties.Name="Find a setting"
                     CornerRadius="8"
+                    ItemTemplate="{StaticResource SettingsFindSuggestionTemplate}"
                     PlaceholderText="Find a setting"
                     QuerySubmitted="SettingsFind_QuerySubmitted"
                     SuggestionChosen="SettingsFind_SuggestionChosen"
