@@ -148,6 +148,12 @@ namespace Orion
         /// <summary>Puts the keyboard focus in the search box, emptied of an earlier search.</summary>
         internal void StartFind()
         {
+            // The page can have just come up in a window that was resized
+            // meanwhile: settle the category list first, or it would shrink
+            // away with the box in it.
+            UpdateLayout();
+            if (ActualWidth > 0)
+                UpdatePaneForWidth(ActualWidth);
             SettingsFindBox.Text = "";
             SettingsFindBox.ItemsSource = null;
             if (SettingsNavigationView.PaneDisplayMode == NavigationViewPaneDisplayMode.LeftCompact
