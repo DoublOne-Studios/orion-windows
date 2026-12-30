@@ -53,6 +53,27 @@ namespace Orion
             }
         }
 
+        // Also while another category shows: the lists keep the deleted items.
+        // The reading list has ReadingListChanged for this.
+        internal void Reload(ResetItems items)
+        {
+            if ((items & ResetItems.History) != 0)
+            {
+                InitializeHistoryData();
+                RebuildTree(SearchBox.Text);
+            }
+            if ((items & ResetItems.Bookmarks) != 0)
+            {
+                InitializeBookmarksData();
+                RebuildBookmarksTree(BookmarksSearchBox.Text);
+            }
+            if ((items & ResetItems.Passwords) != 0)
+            {
+                InitializePasswordData();
+                RebuildPasswordList(PasswordsSearchBox.Text);
+            }
+        }
+
         public void SelectCategory(string tag)
         {
             foreach (NavigationViewItem item in CategoryNavigationView.MenuItems.Cast<NavigationViewItem>())
@@ -210,11 +231,8 @@ namespace Orion
             }
         }
 
-        private void ClearAll_Click(object sender, RoutedEventArgs e)
-        {
-            _allEntries.Clear();
-            RebuildTree();
-        }
+        private async void ClearAll_Click(object sender, RoutedEventArgs e) =>
+            await MainWindowContent.ConfirmAndClearHistoryAsync(this, ProfileId);
 
         // --- Bookmarks ---
 

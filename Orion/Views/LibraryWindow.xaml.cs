@@ -13,7 +13,7 @@ namespace Orion
         {
             InitializeComponent();
             Title = "Library";
-            AppWindow.Resize(new Windows.Graphics.SizeInt32(900, 600));
+            Utils.ResizeWindow(this, 900, 600);
 
             LibraryContent.ParentWindow = this;
             ExtendsContentIntoTitleBar = true;
@@ -26,6 +26,9 @@ namespace Orion
             _instance?.Close();
             _instance = null;
         }
+
+        /// <summary>Call after items are deleted elsewhere: an open Library still holds them.</summary>
+        internal static void ReloadIfOpen(ResetItems items) => _instance?.LibraryContent.Reload(items);
 
         public static void ShowHistory(string? category = null, long profileId = 0)
         {

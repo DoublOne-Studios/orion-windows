@@ -10,7 +10,7 @@ namespace Orion
         {
             InitializeComponent();
             Title = "Reset Orion";
-            AppWindow.Resize(new Windows.Graphics.SizeInt32(500, 700));
+            Utils.ResizeWindow(this, 500, 700);
 
             ResetContent.ParentWindow = this;
             ExtendsContentIntoTitleBar = true;

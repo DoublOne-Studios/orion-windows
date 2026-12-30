@@ -91,7 +91,7 @@ namespace Orion
         private void SavePlacement(long profileId)
         {
             AppWindow.Changed -= OnAppWindowChangedForPlacement;
-            if (IsPrivate)
+            if (IsPrivate || _settingsWereReset)
                 return;
             string value = _lastNormalBounds is RectInt32 b
                 ? string.Create(CultureInfo.InvariantCulture,

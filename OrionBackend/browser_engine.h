@@ -54,6 +54,10 @@ public:
     // reaches the CreatePopupCallback gate. No-op on WebKit (no native
     // blocker).
     virtual void setNativePopupBlocking(bool enabled) = 0;
+    // Privacy settings of the profile. Call before the first view and again
+    // on every change; repeated calls also re-run the cookie age limit.
+    // No-op on WebKit.
+    virtual void setPrivacyOptions(const PrivacyOptions& options) = 0;
     // Returns false when no browser could start the download.
     virtual bool startDownload(const char* url) = 0;
     // Asks the page to leave HTML5 element fullscreen (UI-initiated exit,

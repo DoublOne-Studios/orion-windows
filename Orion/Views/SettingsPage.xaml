@@ -1309,7 +1309,7 @@
                         <Border Style="{StaticResource SettingsCardStyle}">
                             <StackPanel>
                                 <models:SettingsRow
-                                    Description="Upgrade HTTP navigations to HTTPS whenever supported"
+                                    Description="Try the secure version of a site first"
                                     Glyph="&#xE308;"
                                     Header="Automatic HTTPS upgrade">
                                     <CheckBox
@@ -1576,17 +1576,6 @@
                                 </models:SettingsRow>
                                 <Border Style="{StaticResource SettingsDividerStyle}" />
                                 <models:SettingsRow
-                                    Description="Sign in immediately after choosing a saved credential"
-                                    Glyph="&#xE06C;"
-                                    Header="Submit form automatically">
-                                    <CheckBox
-                                        x:Name="SubmitFormAutomaticallyCheckBox"
-                                        Checked="SubmitFormAutomatically_Changed"
-                                        Style="{StaticResource SwitchCheckBoxStyle}"
-                                        Unchecked="SubmitFormAutomatically_Changed" />
-                                </models:SettingsRow>
-                                <Border Style="{StaticResource SettingsDividerStyle}" />
-                                <models:SettingsRow
                                     Description="View, copy, or remove saved logins"
                                     Glyph="&#xE2F0;"
                                     Header="Saved passwords">
@@ -1624,6 +1613,17 @@
                                 </models:SettingsRow>
                                 <Border Style="{StaticResource SettingsDividerStyle}" />
                                 <models:SettingsRow
+                                    Description="Keeps other sites from following you with cookies. Always on in private windows"
+                                    Glyph="&#xE40A;"
+                                    Header="Block third-party cookies">
+                                    <CheckBox
+                                        x:Name="BlockThirdPartyCookiesCheckBox"
+                                        Checked="BlockThirdPartyCookies_Changed"
+                                        Style="{StaticResource SwitchCheckBoxStyle}"
+                                        Unchecked="BlockThirdPartyCookies_Changed" />
+                                </models:SettingsRow>
+                                <Border Style="{StaticResource SettingsDividerStyle}" />
+                                <models:SettingsRow
                                     Description="How long visited pages stay in browsing history"
                                     Glyph="&#xE1A0;"
                                     Header="Remove history items">
@@ -1652,7 +1652,7 @@
                                 </models:SettingsRow>
                                 <Border Style="{StaticResource SettingsDividerStyle}" />
                                 <models:SettingsRow
-                                    Description="Schedule automatic cleanup of stored site cookies"
+                                    Description="Signs you out of websites when it runs"
                                     Glyph="&#xE6CA;"
                                     Header="Automatically delete cookies">
                                     <ComboBox
@@ -1666,73 +1666,6 @@
                                         <ComboBoxItem Content="After one week" />
                                         <ComboBoxItem Content="After one month" />
                                     </ComboBox>
-                                </models:SettingsRow>
-                            </StackPanel>
-                        </Border>
-
-                        <TextBlock Style="{StaticResource SettingsSectionHeaderStyle}" Text="Content blocker &amp; diagnostics" />
-                        <Border Style="{StaticResource SettingsCardStyle}">
-                            <StackPanel>
-                                <models:SettingsRow
-                                    Description="Filter lists blocking ads and trackers across pages"
-                                    Glyph="&#xE40A;"
-                                    Header="Content blocker">
-                                    <StackPanel HorizontalAlignment="Right" Spacing="4">
-                                        <StackPanel
-                                            HorizontalAlignment="Right"
-                                            Orientation="Horizontal"
-                                            Spacing="12">
-                                            <TextBlock
-                                                x:Name="ContentBlockerLastUpdatedText"
-                                                FontSize="12"
-                                                Foreground="{ThemeResource SettingsDescriptionBrush}"
-                                                Text="Last updated: Never" />
-                                            <TextBlock
-                                                x:Name="ContentBlockerRuleCountText"
-                                                FontSize="12"
-                                                Foreground="{ThemeResource SettingsDescriptionBrush}"
-                                                Text="Active rules: 0" />
-                                        </StackPanel>
-                                    </StackPanel>
-                                </models:SettingsRow>
-                                <Border Style="{StaticResource SettingsDividerStyle}" />
-                                <models:SettingsRow
-                                    Description="Override the browser User-Agent header sent to websites"
-                                    Glyph="&#xE288;"
-                                    Header="Custom user agent">
-                                    <TextBox
-                                        x:Name="CustomUserAgentTextBox"
-                                        MinWidth="240"
-                                        CornerRadius="8"
-                                        PlaceholderText="Leave empty for default"
-                                        TextChanged="CustomUserAgent_TextChanged" />
-                                </models:SettingsRow>
-                                <Border Style="{StaticResource SettingsDividerStyle}" />
-                                <models:SettingsRow
-                                    Description="Crash dumps are saved on this PC only; sending them is not available yet"
-                                    Glyph="&#xE2CE;"
-                                    Header="Share crash reports">
-                                    <StackPanel Orientation="Horizontal" Spacing="12">
-                                        <RadioButton
-                                            x:Name="CrashReportsAskRadio"
-                                            MinWidth="0"
-                                            Checked="ShareCrashReports_Changed"
-                                            Content="Ask"
-                                            GroupName="CrashReports"
-                                            IsChecked="True" />
-                                        <RadioButton
-                                            x:Name="CrashReportsAlwaysRadio"
-                                            MinWidth="0"
-                                            Checked="ShareCrashReports_Changed"
-                                            Content="Always"
-                                            GroupName="CrashReports" />
-                                        <RadioButton
-                                            x:Name="CrashReportsNeverRadio"
-                                            MinWidth="0"
-                                            Checked="ShareCrashReports_Changed"
-                                            Content="Never"
-                                            GroupName="CrashReports" />
-                                    </StackPanel>
                                 </models:SettingsRow>
                             </StackPanel>
                         </Border>
@@ -1901,46 +1834,21 @@
                             Padding="4"
                             Style="{StaticResource SettingsCardStyle}">
                             <ListView x:Name="WebsiteSettingsListView" SelectionChanged="WebsiteSettingsListView_SelectionChanged">
-                                <ListViewItem Content="Reader Mode" />
-                                <ListViewItem Content="Auto-Play" />
-                                <ListViewItem Content="Page Zoom" />
                                 <ListViewItem Content="Pop-up Windows" />
-                                <ListViewItem Content="Notifications" />
-                                <ListViewItem Content="Downloads" />
                                 <ListViewItem Content="Camera" />
                                 <ListViewItem Content="Microphone" />
                                 <ListViewItem Content="Screen Sharing" />
-                                <ListViewItem Content="Location" />
-                                <ListViewItem Content="Content Blockers" />
-                                <ListViewItem Content="Tracking Prevention" />
-                                <ListViewItem Content="Cookies" />
                                 <ListViewItem Content="JavaScript" />
-                                <ListViewItem Content="Web Fonts" />
-                                <ListViewItem Content="SSL Certificate Check" />
                                 <ListViewItem Content="User Agent" />
-                                <ListViewItem Content="Compatibility Mode" />
-                                <ListViewItem Content="External Apps" />
-                                <ListViewItem Content="Picture in Picture" />
-                                <ListViewItem Content="Clipboard" />
-                                <ListViewItem Content="Device Info" />
-                                <ListViewItem Content="Media Key System" />
-                                <ListViewItem Content="Pointer Lock" />
-                                <ListViewItem Content="Website Data Access" />
                             </ListView>
                         </Border>
                     </Grid>
 
                     <!--  Website Setting Detail (Right)  -->
                     <Grid Grid.Column="1" Padding="24,48,0,0">
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="*" />
-                        </Grid.RowDefinitions>
-
                         <Border
-                            Grid.Row="0"
                             Padding="20"
+                            VerticalAlignment="Top"
                             Style="{StaticResource SettingsCardStyle}">
                             <Grid>
                                 <TextBlock
@@ -1984,30 +1892,6 @@
                                 </StackPanel>
                             </Grid>
                         </Border>
-
-                        <!--  Configured Websites  -->
-                        <TextBlock
-                            x:Name="ConfiguredWebsitesHeader"
-                            Grid.Row="1"
-                            Style="{StaticResource SettingsSectionHeaderStyle}"
-                            Text="Per-site overrides"
-                            Visibility="Collapsed" />
-                        <Grid
-                            x:Name="ConfiguredWebsitesPanel"
-                            Grid.Row="2"
-                            Visibility="Collapsed">
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="*" />
-                                <RowDefinition Height="Auto" />
-                            </Grid.RowDefinitions>
-                            <ListView x:Name="ConfiguredWebsitesListView" Grid.Row="0" />
-                            <Button
-                                Grid.Row="1"
-                                Margin="0,8,0,0"
-                                Click="AddConfiguredWebsite_Click"
-                                Content="Add website..."
-                                CornerRadius="8" />
-                        </Grid>
                     </Grid>
                 </Grid>
 

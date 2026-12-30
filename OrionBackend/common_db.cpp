@@ -150,6 +150,9 @@ bool CommonDb::open()
     m_db = openSqlite(path);
     if (!m_db)
         return false;
+    // Every running profile's process writes here. Wait for the other one
+    // instead of dropping the write.
+    sqlite3_busy_timeout(m_db, 1000);
     if (!apply_schema()) {
         sqlite3_close(m_db);
         m_db = nullptr;

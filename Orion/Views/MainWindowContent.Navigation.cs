@@ -197,20 +197,7 @@ namespace Orion
             return item;
         }
 
-        private void WebsiteInfo_Click(object sender, RoutedEventArgs e)
-        {
-            // TODO: Show site information
-        }
-
-        private void WebsitePermissions_Click(object sender, RoutedEventArgs e)
-        {
-            // TODO: Show website permissions
-        }
-
-        private void WebsiteCookies_Click(object sender, RoutedEventArgs e)
-        {
-            // TODO: Show website cookies
-        }
+        private void WebsiteSettings_Click(object sender, RoutedEventArgs e) => OpenSettingsTab("Websites");
 
         private void PageZoom_Click(object sender, RoutedEventArgs e)
         {

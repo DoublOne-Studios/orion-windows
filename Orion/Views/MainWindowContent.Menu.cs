@@ -13,6 +13,30 @@ namespace Orion
     public sealed partial class MainWindowContent
     {
         /// <summary>
+        /// Asks first, then clears the profile's history, Chromium's own
+        /// included, and updates an open Library.
+        /// </summary>
+        internal static async Task ConfirmAndClearHistoryAsync(FrameworkElement parent, long profileId)
+        {
+            string message = "Are you sure you want to clear all browsing history? This cannot be undone.";
+            if (OrionBackend.IsBlinkEngine)
+                message += " Chromium keeps a history of its own, which is deleted the next time Orion starts.";
+            bool confirmed = await PopupDialog.ShowConfirmAsync(parent, "Clear History", message, confirmButton: "Clear");
+            if (!confirmed)
+                return;
+
+            OrionBackend.ClearHistory(profileId);
+            bool scheduled = !OrionBackend.IsBlinkEngine || SiteDataCleanup.Schedule(profileId, SiteData.History);
+            HistoryChanged.Notify();
+            LibraryWindow.ReloadIfOpen(ResetItems.History);
+            if (!scheduled)
+            {
+                _ = await PopupDialog.ShowMessageAsync(parent, "Some history couldn't be deleted",
+                    "Orion's history is cleared, but Chromium's copy of it couldn't be deleted. Try again after a restart.");
+            }
+        }
+
+        /// <summary>
         /// Builds the main hamburger menu flyout.
         /// </summary>
         private void BuildMainMenu()
@@ -40,7 +64,7 @@ namespace Orion
             ((MenuFlyoutItem)orion.Items[^1]).Click += Settings_Click;
             orion.Items.Add(Disabled(new MenuFlyoutItem { Text = "Settings for This Website...", KeyboardAcceleratorTextOverride = "Ctrl+Alt+," }));
             orion.Items.Add(new MenuFlyoutSeparator());
-            orion.Items.Add(new MenuFlyoutItem { Text = "Reset Orion...", KeyboardAcceleratorTextOverride = "Shift+Ctrl+Backspace" });
+            orion.Items.Add(new MenuFlyoutItem { Text = "Reset Orion..." });
             ((MenuFlyoutItem)orion.Items[^1]).Click += (s, e) => ResetWindow.Show();
             var services = new MenuFlyoutSubItem { Text = "Services" };
             orion.Items.Add(services);
@@ -328,18 +352,7 @@ namespace Orion
             ((MenuFlyoutItem)history.Items[^1]).Click += History_Click;
             var clearHistory = new MenuFlyoutItem { Text = "Clear History..." };
             clearHistory.Click += async (s, e) =>
-            {
-                bool confirmed = await PopupDialog.ShowConfirmAsync(
-                    this,
-                    "Clear History",
-                    "Are you sure you want to clear all browsing history? This cannot be undone.",
-                    confirmButton: "Clear");
-                if (confirmed)
-                {
-                    OrionBackend.ClearHistory(ViewModel.ActiveProfileId);
-                    HistoryChanged.Notify();
-                }
-            };
+                await ConfirmAndClearHistoryAsync(this, ViewModel.ActiveProfileId);
             history.Items.Add(clearHistory);
             history.Items.Add(new MenuFlyoutSeparator());
             var backItem = new MenuFlyoutItem { Text = "Back" };

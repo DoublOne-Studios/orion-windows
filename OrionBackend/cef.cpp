@@ -1,6 +1,7 @@
 #include "pch.h"
 #include "engine_impl.h"
 #include "host_api.h"
+#include "url_trackers.h"
 #include "utils.h"
 #include "common/src/log.h"
 #include <src/file_system.h>
@@ -10,6 +11,7 @@
 #include "include/cef_client.h"
 #include "include/cef_command_handler.h"
 #include "include/cef_command_line.h"
+#include "include/cef_cookie.h"
 #include "include/cef_task.h"
 #include "include/cef_parser.h"
 #include "include/cef_values.h"
@@ -30,6 +32,7 @@
 #include "window/orion_webview_tabview_widgets/scripts/autofill_scripts.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <commctrl.h>
 #include <dwmapi.h>
@@ -266,8 +269,26 @@ static cef::logging::ScopedEarlySupport::Config g_cef_log_config = {
 };
 static cef::logging::ScopedEarlySupport g_cef_early_logging(g_cef_log_config);
 
+// Undoes the COM setup .NET did on this thread before Main. Chromium's child
+// processes choose the threading model themselves: the one that hands a
+// finished download to Windows' security check needs the opposite of .NET's,
+// and crashed on it.
+static void leaveComApartment()
+{
+    for (int i = 0; i < 8; ++i) {
+        APTTYPE type;
+        APTTYPEQUALIFIER qualifier;
+        // Not initialized; "implicit" means that only other threads are.
+        if (FAILED(CoGetApartmentType(&type, &qualifier))
+            || qualifier == APTTYPEQUALIFIER_IMPLICIT_MTA)
+            return;
+        CoUninitialize();
+    }
+}
+
 int checkBrowserSubprocess()
 {
+    leaveComApartment();
     CefMainArgs main_args(GetModuleHandle(nullptr));
     if (!g_cef_app) g_cef_app = new OrionCefApp();
     int exit_code = CefExecuteProcess(main_args, g_cef_app, nullptr);
@@ -516,6 +537,13 @@ static bool g_javascript_enabled = true;
 // (the app's popup setting owns the policy), 1 = enabled.
 static int g_native_popup_blocking = -1;
 static void applyEnginePreferences();
+static void deleteOldCookies();
+static void deleteCookiesOnQuit();
+
+// Set by setPrivacyOptions. The tracker mode has an atomic copy because
+// requests read it on CEF's IO thread.
+static PrivacyOptions g_privacy;
+static std::atomic<int32_t> g_remove_trackers_mode{PrivacyOptions::RemoveTrackersNever};
 
 // Process-default user agent (CefSettings.user_agent: User-Agent header and
 // navigator.userAgent for every view). Resolved from the profile's setting
@@ -604,8 +632,10 @@ static void applyUserAgentOverride(BrowserEntry& entry)
 
 
 // ---------------------------------------------------------------------------
-// Per-request header pass: overrides the User-Agent header when a custom UA
-// is set, and always strips Sec-CH-UA* client-hint headers — their brand
+// Per-request pass: removes tracking parameters from page addresses when the
+// privacy setting asks for it, overrides the User-Agent header when a custom
+// UA is set, and strips Sec-CH-UA* client-hint headers unless the view keeps
+// Chromium's own UA — their brand
 // metadata comes from Chromium's version, not the configured UA, so they
 // would contradict it.
 // ---------------------------------------------------------------------------
@@ -613,31 +643,45 @@ static void applyUserAgentOverride(BrowserEntry& entry)
 class UserAgentRequestHandler : public CefResourceRequestHandler
 {
 public:
-    explicit UserAgentRequestHandler(const std::string& ua)
-        : m_ua(ua) {}
+    UserAgentRequestHandler(const std::string& ua, bool removeTrackers, bool keepClientHints)
+        : m_ua(ua), m_removeTrackers(removeTrackers), m_keepClientHints(keepClientHints) {}
 
     cef_return_value_t OnBeforeResourceLoad(
         CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>,
         CefRefPtr<CefRequest> request, CefRefPtr<CefCallback>) override
     {
-        CefRequest::HeaderMap headers;
-        request->GetHeaderMap(headers);
-        for (auto it = headers.begin(); it != headers.end();) {
-            if (_wcsnicmp(it->first.ToWString().c_str(), L"sec-ch-ua", 9) == 0)
-                it = headers.erase(it);
-            else
-                ++it;
+        if (!m_keepClientHints) {
+            CefRequest::HeaderMap headers;
+            request->GetHeaderMap(headers);
+            for (auto it = headers.begin(); it != headers.end();) {
+                if (_wcsnicmp(it->first.ToWString().c_str(), L"sec-ch-ua", 9) == 0)
+                    it = headers.erase(it);
+                else
+                    ++it;
+            }
+            if (!m_ua.empty()) {
+                headers.erase("User-Agent");
+                headers.insert(std::make_pair("User-Agent", m_ua));
+            }
+            request->SetHeaderMap(headers);
         }
-        if (!m_ua.empty()) {
-            headers.erase("User-Agent");
-            headers.insert(std::make_pair("User-Agent", m_ua));
+
+        // Only the page itself: a changed URL becomes a redirect, and page
+        // resources can depend on their exact address.
+        if (m_removeTrackers && request->GetResourceType() == RT_MAIN_FRAME
+            && request->GetMethod() == "GET") {
+            const std::string url = request->GetURL().ToString();
+            const std::string clean = removeTrackingParameters(url);
+            if (clean != url)
+                request->SetURL(clean);
         }
-        request->SetHeaderMap(headers);
         return RV_CONTINUE;
     }
 
 private:
     std::string m_ua;
+    bool m_removeTrackers;
+    bool m_keepClientHints;
     IMPLEMENT_REFCOUNTING(UserAgentRequestHandler);
 };
 
@@ -1429,12 +1473,18 @@ public:
         CefRefPtr<CefRequest>, bool, bool,
         const CefString&, bool&) override
     {
+        // Runs on CEF's IO thread.
+        const int32_t mode = g_remove_trackers_mode.load();
+        const bool removeTrackers = mode == PrivacyOptions::RemoveTrackersAlways
+            || (mode == PrivacyOptions::RemoveTrackersInPrivate && m_entry->isPrivate);
         // In Chrome-extensions mode with no custom UA, pages see Chromium's
         // own UA and client hints, which agree with each other: the Chrome
         // Web Store reads them to decide whether it can install here.
-        if (browserRuntimeStyle() == CEF_RUNTIME_STYLE_CHROME && m_entry->customUserAgent.empty())
+        const bool ownUserAgent = browserRuntimeStyle() == CEF_RUNTIME_STYLE_CHROME
+            && m_entry->customUserAgent.empty();
+        if (ownUserAgent && !removeTrackers)
             return nullptr;
-        return new UserAgentRequestHandler(m_entry->customUserAgent);
+        return new UserAgentRequestHandler(m_entry->customUserAgent, removeTrackers, ownUserAgent);
     }
 
 
@@ -2008,10 +2058,16 @@ static void ensureCefInitialized(int64_t profileId)
     settings.external_message_pump = true;
     settings.no_sandbox = false;
 
+#ifdef _DEBUG
     // Verbose logging to diagnose crashes. Log file goes next to the exe.
     settings.log_severity = LOGSEVERITY_VERBOSE;
     std::wstring logPath = exeDir + L"\\cef_debug.log";
     CefString(&settings.log_file) = logPath;
+#else
+    // Chromium's log names the pages that were open, private windows
+    // included, so release builds don't write one.
+    settings.log_severity = LOGSEVERITY_DISABLE;
+#endif
 
     // Per-profile user data dir: root_cache_path and cache_path are equal, so
     // browsers use the default disk profile (<root>\Default) and need no
@@ -2049,6 +2105,7 @@ static void ensureCefInitialized(int64_t profileId)
     if (g_cef_initialized) {
         applyEnginePreferences();
         observeChromeExtensions();
+        deleteOldCookies();
         CefDoMessageLoopWork();
     }
 }
@@ -2074,7 +2131,7 @@ void pumpCefMessageLoop()
 // browser_engine.h implementation
 // ---------------------------------------------------------------------------
 
-static void applyPreferencesToContext(CefRefPtr<CefRequestContext> context);
+static void applyPreferencesToContext(CefRefPtr<CefRequestContext> context, bool isPrivate);
 
 static HWND createBrowserViewInternal(HWND parentHwnd, BrowserCallbacks callbacks, int64_t profileId, const char* initialUrl, bool isPrivate)
 {
@@ -2105,7 +2162,7 @@ static HWND createBrowserViewInternal(HWND parentHwnd, BrowserCallbacks callback
                 orion::log_error("CEF: Failed to create private CefRequestContext");
                 return nullptr;
             }
-            applyPreferencesToContext(g_private_context);
+            applyPreferencesToContext(g_private_context, /*isPrivate=*/true);
             orion::log_info("CEF: Created in-memory private CefRequestContext");
         }
         requestContext = g_private_context;
@@ -2285,6 +2342,8 @@ void cleanBrowserEngine()
         g_private_context = nullptr;
         g_private_view_count = 0;
 
+        deleteCookiesOnQuit();
+
         // No CefDoMessageLoopWork after this point (pumpCefMessageLoop
         // self-gates on g_cef_initialized). CefShutdown drains remaining
         // tasks and tears down the Chrome profile, flushing cookies and
@@ -2390,7 +2449,7 @@ static void setBoolPreference(CefRefPtr<CefRequestContext> context, const char* 
 // minimum font size, the JavaScript content default); CefBrowserSettings'
 // equivalent fields are NOT honored under the Chrome bootstrap, while these
 // apply immediately, open tabs included.
-static void applyPreferencesToContext(CefRefPtr<CefRequestContext> context)
+static void applyPreferencesToContext(CefRefPtr<CefRequestContext> context, bool isPrivate)
 {
     if (!context)
         return;
@@ -2412,6 +2471,32 @@ static void applyPreferencesToContext(CefRefPtr<CefRequestContext> context)
     jsEnabled->SetBool(g_javascript_enabled);
     setPref("webkit.webprefs.javascript_enabled", jsEnabled);
 
+    // Chromium's CookieControlsMode: 0 allows third-party cookies, 1 blocks
+    // them. Its own private-window default (2) doesn't recognize CEF's
+    // in-memory contexts, so private windows ask for the block themselves.
+    CefRefPtr<CefValue> cookieControls = CefValue::Create();
+    cookieControls->SetInt(isPrivate || g_privacy.blockThirdPartyCookies ? 1 : 0);
+    setPref("profile.cookie_controls_mode", cookieControls);
+
+    CefRefPtr<CefValue> httpsUpgrades = CefValue::Create();
+    httpsUpgrades->SetBool(g_privacy.httpsUpgrades != 0);
+    setPref("https_upgrades.policy.upgrades_enabled", httpsUpgrades);
+
+    // Chromium's HTTPS-First balanced mode is on by default and upgrades
+    // pages whatever the preference above says, so it goes off with it.
+    // A null value puts Chromium's own default back.
+    CefRefPtr<CefValue> httpsFirst;
+    if (g_privacy.httpsUpgrades == 0) {
+        httpsFirst = CefValue::Create();
+        httpsFirst->SetBool(false);
+    }
+    setPref("https_first_balanced_mode_enabled", httpsFirst);
+
+    // Chromium keeps a history of its own (visited link colours use it).
+    CefRefPtr<CefValue> historyDisabled = CefValue::Create();
+    historyDisabled->SetBool(g_privacy.saveHistory == 0);
+    setPref("history.saving_disabled", historyDisabled);
+
     // Empty URLs set the profile-default content setting. ALLOW stands
     // Chromium's own popup blocker down so every window.open reaches
     // OnBeforePopup and the app-side gesture gate decides.
@@ -2428,9 +2513,9 @@ static void applyEnginePreferences()
     if (!g_cef_initialized)
         return;  // applied after CefInitialize instead
     CefRefPtr<CefRequestContext> globalContext = CefRequestContext::GetGlobalContext();
-    applyPreferencesToContext(globalContext);
+    applyPreferencesToContext(globalContext, /*isPrivate=*/false);
     if (g_private_context)
-        applyPreferencesToContext(g_private_context);
+        applyPreferencesToContext(g_private_context, /*isPrivate=*/true);
 
     // Programs such as Acrobat and Google Drive register extensions for Chrome
     // in the Windows registry, and Chromium would pick them up too. It reads
@@ -2461,6 +2546,75 @@ void setNativePopupBlocking(bool enabled)
 {
     g_native_popup_blocking = enabled ? 1 : 0;
     applyEnginePreferences();
+}
+
+// Deletes the cookies older than the age limit, counted from their creation.
+class OldCookieVisitor : public CefCookieVisitor
+{
+public:
+    explicit OldCookieVisitor(int64_t maxAgeSeconds)
+        : m_cutoff(CefBaseTime::Now().val - maxAgeSeconds * 1000000) {}
+
+    bool Visit(const CefCookie& cookie, int, int, bool& deleteCookie) override
+    {
+        deleteCookie = cookie.creation.val < m_cutoff;
+        return true;
+    }
+
+private:
+    const int64_t m_cutoff;  // microseconds, like cef_basetime_t
+    IMPLEMENT_REFCOUNTING(OldCookieVisitor);
+};
+
+static void deleteOldCookies()
+{
+    if (!g_cef_initialized || g_privacy.cookieMaxAgeSeconds <= 0)
+        return;
+    if (CefRefPtr<CefCookieManager> manager = CefCookieManager::GetGlobalManager(nullptr))
+        manager->VisitAllCookies(new OldCookieVisitor(g_privacy.cookieMaxAgeSeconds));
+}
+
+class CookiesDeletedCallback : public CefDeleteCookiesCallback
+{
+public:
+    explicit CookiesDeletedCallback(std::shared_ptr<bool> done) : m_done(std::move(done)) {}
+    void OnComplete(int num_deleted) override
+    {
+        orion::log_info("CEF: deleted %d cookies on quit", num_deleted);
+        *m_done = true;
+    }
+
+private:
+    std::shared_ptr<bool> m_done;
+    IMPLEMENT_REFCOUNTING(CookiesDeletedCallback);
+};
+
+// "Automatically delete cookies: On quit". Runs once every page is closed, so
+// none can set a new one. The next launch deletes the cookie files as well
+// (SiteDataCleanup.cs), which covers a crash and a timeout here.
+static void deleteCookiesOnQuit()
+{
+    if (g_privacy.cookieMaxAgeSeconds != PrivacyOptions::CookiesUntilQuit)
+        return;
+    CefRefPtr<CefCookieManager> manager = CefCookieManager::GetGlobalManager(nullptr);
+    auto done = std::make_shared<bool>(false);
+    if (!manager || !manager->DeleteCookies(CefString(), CefString(), new CookiesDeletedCallback(done)))
+        return;
+    const ULONGLONG deadline = GetTickCount64() + 3000;
+    while (!*done && GetTickCount64() < deadline) {
+        CefDoMessageLoopWork();
+        Sleep(1);
+    }
+    if (!*done)
+        orion::log_warning("CEF: deleting cookies on quit timed out");
+}
+
+void setPrivacyOptions(const PrivacyOptions& options)
+{
+    g_privacy = options;
+    g_remove_trackers_mode = options.removeTrackersMode;
+    applyEnginePreferences();
+    deleteOldCookies();
 }
 
 void setCustomUserAgent(HWND hwnd, const wchar_t* userAgent)

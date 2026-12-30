@@ -25,11 +25,6 @@ namespace Orion
                 "settings::passwords::offer_to_save_passwords_to_orion_keychain", "settings::passwords",
                 "offer_to_save_passwords_to_orion_keychain", true);
 
-            // settings::passwords::submit_form_automatically — bool, default: true
-            SubmitFormAutomaticallyCheckBox.IsChecked = OrionBackend.GetBoolSetting(ProfileId,
-                "settings::passwords::submit_form_automatically", "settings::passwords",
-                "submit_form_automatically", true);
-
             // settings::passwords::use_touch_id — Apple-specific, no control on Windows
 
             _isLoadingSettings = false;
@@ -51,12 +46,6 @@ namespace Orion
         {
             SaveBool("settings::passwords::offer_to_save_passwords_to_orion_keychain", "settings::passwords",
                 "offer_to_save_passwords_to_orion_keychain", OfferSavePasswordsCheckBox.IsChecked == true, true);
-        }
-
-        private void SubmitFormAutomatically_Changed(object _sender, RoutedEventArgs _e)
-        {
-            SaveBool("settings::passwords::submit_form_automatically", "settings::passwords",
-                "submit_form_automatically", SubmitFormAutomaticallyCheckBox.IsChecked == true, true);
         }
 
         private void ManagePasswords_Click(object _sender, RoutedEventArgs _e)

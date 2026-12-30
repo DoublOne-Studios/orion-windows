@@ -587,6 +587,202 @@ extern "C" __declspec(dllexport) void DeleteHistoryEntries(const int64_t* ids, i
     while (!done) orion::tls_run_loop()->pump();
 }
 
+// ---------------------------------------------------------------------------
+// Reset Orion
+// ---------------------------------------------------------------------------
+
+// What ResetProfileData deletes. Keep in sync with C# ResetItems.
+namespace ResetKind {
+    constexpr uint32_t History     = 1 << 0;  // with recently closed tabs and windows
+    constexpr uint32_t Bookmarks   = 1 << 1;
+    constexpr uint32_t ReadingList = 1 << 2;
+    constexpr uint32_t Snapshots   = 1 << 3;
+    constexpr uint32_t Downloads   = 1 << 4;  // the list; the files stay
+    constexpr uint32_t Settings    = 1 << 5;  // with the per-website settings
+    constexpr uint32_t Passwords   = 1 << 6;
+}
+
+// Runs one core call and pumps the run loop until its reply is in.
+template <typename Reply, typename Call>
+static Reply awaitReply(Call&& call)
+{
+    std::optional<Reply> result;
+    call([&](Reply reply) { result = std::move(reply); });
+    while (!result) orion::tls_run_loop()->pump();
+    return std::move(*result);
+}
+
+// Each function returns whether everything was deleted. |before|: only what
+// is older than this Unix time; 0 deletes all of it.
+
+static bool resetHistory(orion::ProfileId profile, int64_t before)
+{
+    bool ok = true;
+    if (before == 0) {
+        orion::ProfileHistoryQuery query;
+        query.profile_id = profile;
+        ok = !awaitReply<orion::Error>([&](auto cb) { g_core_api->clear_history_entries(query, cb); });
+    } else {
+        orion::GetHistoryEntryIdsQuery query;
+        query.profile_id = profile;
+        query.visited_before = orion::UnixTimeUtc64(before);
+        auto reply = awaitReply<orion::GetHistoryEntryIdsReply>(
+            [&](auto cb) { g_core_api->get_history_entry_ids(query, cb); });
+        ok = !reply.err;
+        if (ok && !reply.ids.empty())
+            ok = !awaitReply<orion::Error>([&](auto cb) { g_core_api->delete_history_entries(reply.ids, cb); });
+    }
+
+    orion::GetRecentlyClosedTabIdsQuery tabQuery;
+    tabQuery.profile_id = profile;
+    auto tabIds = awaitReply<orion::GetRecentlyClosedTabIdsReply>(
+        [&](auto cb) { g_core_api->get_recently_closed_tab_ids(tabQuery, cb); });
+    ok = ok && !tabIds.err;
+    if (!tabIds.ids.empty()) {
+        auto tabs = awaitReply<orion::GetRecentlyClosedTabsReply>(
+            [&](auto cb) { g_core_api->get_recently_closed_tabs(tabIds.ids, cb); });
+        ok = ok && !tabs.err;
+        orion::DeleteRecentlyClosedTabsQuery query;
+        for (const auto& tab : tabs.tabs) {
+            if (before == 0 || tab.closed_at.value < before)
+                query.ids.push_back(tab.id);
+        }
+        if (!query.ids.empty())
+            ok = !awaitReply<orion::Error>([&](auto cb) { g_core_api->delete_recently_closed_tabs(query, cb); }) && ok;
+    }
+
+    auto windows = awaitReply<orion::GetRecentlyClosedWindowsReply>(
+        [&](auto cb) { g_core_api->get_recently_closed_windows_by_query(profile, cb); });
+    ok = ok && !windows.err;
+    std::vector<orion::RecentlyClosedWindowId> windowIds;
+    for (const auto& window : windows.windows) {
+        if (before == 0 || window.closed_at.value < before)
+            windowIds.push_back(window.id);
+    }
+    if (!windowIds.empty())
+        ok = !awaitReply<orion::Error>([&](auto cb) { g_core_api->delete_recently_closed_windows(windowIds, cb); }) && ok;
+    return ok;
+}
+
+static bool resetBookmarks(orion::ProfileId profile, int64_t before)
+{
+    orion::GetBookmarkIdsQuery query;
+    query.profile_id = profile;
+    if (before != 0)
+        query.created_before = orion::UnixTimeUtc64(before);
+    auto reply = awaitReply<orion::GetBookmarkIdsReply>(
+        [&](auto cb) { g_core_api->get_bookmark_ids(query, cb); });
+    bool ok = !reply.err;
+    if (ok && !reply.ids.empty())
+        ok = !awaitReply<orion::Error>([&](auto cb) { g_core_api->delete_bookmarks(reply.ids, cb); });
+    // Folders have no date, so a partial reset keeps them.
+    if (!ok || before != 0)
+        return ok;
+
+    auto folderIds = awaitReply<orion::GetBookmarkFolderIdsReply>(
+        [&](auto cb) { g_core_api->get_bookmark_folder_ids(profile, cb); });
+    if (folderIds.err)
+        return false;
+    if (folderIds.ids.empty())
+        return true;
+    auto folders = awaitReply<orion::GetBookmarkFoldersReply>(
+        [&](auto cb) { g_core_api->get_bookmark_folders(folderIds.ids, cb); });
+    if (folders.err)
+        return false;
+    std::vector<orion::BookmarkFolderId> ids;
+    for (const auto& folder : folders.folders) {
+        if (!folder.is_internal)
+            ids.push_back(folder.id);
+    }
+    return ids.empty()
+        || !awaitReply<orion::Error>([&](auto cb) { g_core_api->delete_bookmark_folders(ids, cb); });
+}
+
+static bool resetReadingList(orion::ProfileId profile, int64_t before)
+{
+    orion::GetReadingListEntryIdsQuery query;
+    query.profile_id = profile;
+    if (before != 0)
+        query.added_before = orion::UnixTimeUtc64(before);
+    auto reply = awaitReply<orion::GetReadingListEntryIdsReply>(
+        [&](auto cb) { g_core_api->get_reading_list_entry_ids(query, cb); });
+    if (reply.err)
+        return false;
+    return reply.ids.empty()
+        || !awaitReply<orion::Error>([&](auto cb) { g_core_api->delete_reading_list_entries(reply.ids, cb); });
+}
+
+static bool resetSnapshots(orion::ProfileId profile, int64_t before)
+{
+    auto last = awaitReply<orion::GetLastSnapshotReply>(
+        [&](auto cb) { g_core_api->get_last_snapshot(profile, cb); });
+    if (last.err)
+        return false;
+    const int64_t created = last.snapshot.created_at.value;
+    if (created == 0 || (before != 0 && created >= before))
+        return true;
+    return !awaitReply<orion::DeleteSnapshotReply>(
+        [&](auto cb) { g_core_api->delete_snapshot(profile, cb); }).err;
+}
+
+static bool resetDownloads(orion::ProfileId profile, int64_t before)
+{
+    orion::DeleteDownloadsQuery query;
+    query.profile_id = profile;
+    if (before != 0)
+        query.older_than_timestamp = orion::UnixTimeUtc64(before);
+    return !awaitReply<orion::DeleteDownloadsReply>(
+        [&](auto cb) { g_core_api->delete_downloads(query, cb); }).err;
+}
+
+static bool resetPasswords(orion::ProfileId profile)
+{
+    orion::GetPasswordItemIdsQuery query;
+    query.profile_id = profile;
+    auto reply = awaitReply<orion::GetPasswordItemIdsReply>(
+        [&](auto cb) { g_core_api->get_password_item_ids(query, cb); });
+    if (reply.err)
+        return false;
+    return reply.ids.empty()
+        || !awaitReply<orion::Error>([&](auto cb) { g_core_api->delete_password_items(reply.ids, cb); });
+}
+
+// Deletes the chosen kinds (ResetKind bits) of this process's profile.
+// |before| applies to the dated kinds: history, bookmarks, reading list,
+// snapshots and downloads. Returns the kinds that could not be deleted.
+extern "C" __declspec(dllexport) uint32_t ResetProfileData(
+    int64_t profile_id, uint32_t kinds, int64_t before)
+{
+    if (!g_core_api || profile_id == 0) return kinds;
+    const orion::ProfileId profile(profile_id);
+    uint32_t failed = 0;
+    auto run = [&](uint32_t kind, const char* name, auto&& reset) {
+        if ((kinds & kind) == 0 || reset())
+            return;
+        orion::log_error("ResetProfileData: could not delete all of: %s", name);
+        failed |= kind;
+    };
+    run(ResetKind::History, "history", [&] { return resetHistory(profile, before); });
+    run(ResetKind::Bookmarks, "bookmarks", [&] { return resetBookmarks(profile, before); });
+    run(ResetKind::ReadingList, "reading list", [&] { return resetReadingList(profile, before); });
+    run(ResetKind::Snapshots, "snapshots", [&] { return resetSnapshots(profile, before); });
+    run(ResetKind::Downloads, "downloads", [&] { return resetDownloads(profile, before); });
+    run(ResetKind::Passwords, "passwords", [&] { return resetPasswords(profile); });
+    run(ResetKind::Settings, "settings", [&] {
+        return !awaitReply<orion::Error>([&](auto cb) { g_core_api->delete_settings(profile, cb); });
+    });
+    return failed;
+}
+
+// Deletes the Blink engine's files for the chosen kinds (SiteDataKind bits).
+// Call before the first browser view exists: the engine holds these files
+// open while it runs. Returns the kinds with files left over.
+extern "C" __declspec(dllexport) uint32_t ClearSiteData(int64_t profile_id, uint32_t kinds)
+{
+    if (profile_id == 0) return kinds;
+    return clearBlinkSiteData(profile_id, kinds, 5000);
+}
+
 extern "C" __declspec(dllexport) BookmarkFolderNative* GetBookmarkFolders(int64_t profile_id, int* outCount)
 {
     *outCount = 0;
@@ -1063,6 +1259,23 @@ extern "C" __declspec(dllexport) void SetNativePopupBlocking(int32_t enabled)
 {
     if (BrowserEngine* engine = orionLoadedEngine())
         engine->setNativePopupBlocking(enabled != 0);
+}
+
+// Settings > Privacy plus the HTTPS upgrade switch, applied by C#
+// (EnginePreferences). See PrivacyOptions for the values.
+extern "C" __declspec(dllexport) void SetPrivacyOptions(
+    int32_t remove_trackers_mode, int8_t block_third_party_cookies,
+    int8_t https_upgrades, int8_t save_history, int64_t cookie_max_age_seconds)
+{
+    if (BrowserEngine* engine = orionLoadedEngine()) {
+        PrivacyOptions options;
+        options.removeTrackersMode = remove_trackers_mode;
+        options.blockThirdPartyCookies = block_third_party_cookies;
+        options.httpsUpgrades = https_upgrades;
+        options.saveHistory = save_history;
+        options.cookieMaxAgeSeconds = cookie_max_age_seconds;
+        engine->setPrivacyOptions(options);
+    }
 }
 
 extern "C" __declspec(dllexport) void SetCustomUserAgent(HWND hwnd, const wchar_t* userAgent)
