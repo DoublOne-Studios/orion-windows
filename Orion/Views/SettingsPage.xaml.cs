@@ -85,6 +85,13 @@ namespace Orion
             SettingsNavigationView.IsPaneOpen = !narrow;
             SettingsNavigationView.AutoSuggestBox = narrow ? null : SettingsFindBox;
             NarrowFindBox.Visibility = narrow ? Visibility.Visible : Visibility.Collapsed;
+
+            // A search in progress carries over to the box that shows now.
+            (AutoSuggestBox from, AutoSuggestBox to) = narrow
+                ? (SettingsFindBox, NarrowFindBox)
+                : (NarrowFindBox, SettingsFindBox);
+            to.Text = from.Text;
+            to.ItemsSource = from.ItemsSource;
         }
 
         /// <summary>
