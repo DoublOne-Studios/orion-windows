@@ -53,11 +53,25 @@ namespace Orion
             }
         }
 
-        // Also while another category shows: the list keeps the passwords themselves.
-        internal void ReloadPasswords()
+        // Also while another category shows: the lists keep the deleted items.
+        // The reading list has ReadingListChanged for this.
+        internal void Reload(ResetItems items)
         {
-            InitializePasswordData();
-            RebuildPasswordList(PasswordsSearchBox.Text);
+            if ((items & ResetItems.History) != 0)
+            {
+                InitializeHistoryData();
+                RebuildTree(SearchBox.Text);
+            }
+            if ((items & ResetItems.Bookmarks) != 0)
+            {
+                InitializeBookmarksData();
+                RebuildBookmarksTree(BookmarksSearchBox.Text);
+            }
+            if ((items & ResetItems.Passwords) != 0)
+            {
+                InitializePasswordData();
+                RebuildPasswordList(PasswordsSearchBox.Text);
+            }
         }
 
         public void SelectCategory(string tag)
@@ -217,13 +231,8 @@ namespace Orion
             }
         }
 
-        private async void ClearAll_Click(object sender, RoutedEventArgs e)
-        {
-            if (!await MainWindowContent.ConfirmAndClearHistoryAsync(this, ProfileId))
-                return;
-            InitializeHistoryData();
-            RebuildTree(SearchBox.Text);
-        }
+        private async void ClearAll_Click(object sender, RoutedEventArgs e) =>
+            await MainWindowContent.ConfirmAndClearHistoryAsync(this, ProfileId);
 
         // --- Bookmarks ---
 

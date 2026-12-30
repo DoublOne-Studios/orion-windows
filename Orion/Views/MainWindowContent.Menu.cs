@@ -14,23 +14,26 @@ namespace Orion
     {
         /// <summary>
         /// Asks first, then clears the profile's history, Chromium's own
-        /// included. Returns whether it was cleared.
+        /// included, and updates an open Library.
         /// </summary>
-        internal static async Task<bool> ConfirmAndClearHistoryAsync(FrameworkElement parent, long profileId)
+        internal static async Task ConfirmAndClearHistoryAsync(FrameworkElement parent, long profileId)
         {
-            bool confirmed = await PopupDialog.ShowConfirmAsync(
-                parent,
-                "Clear History",
-                "Are you sure you want to clear all browsing history? This cannot be undone.",
-                confirmButton: "Clear");
+            string message = "Are you sure you want to clear all browsing history? This cannot be undone.";
+            if (OrionBackend.IsBlinkEngine)
+                message += " Chromium keeps a history of its own, which is deleted the next time Orion starts.";
+            bool confirmed = await PopupDialog.ShowConfirmAsync(parent, "Clear History", message, confirmButton: "Clear");
             if (!confirmed)
-                return false;
+                return;
 
             OrionBackend.ClearHistory(profileId);
-            if (OrionBackend.IsBlinkEngine)
-                SiteDataCleanup.Schedule(profileId, SiteData.History);
+            bool scheduled = !OrionBackend.IsBlinkEngine || SiteDataCleanup.Schedule(profileId, SiteData.History);
             HistoryChanged.Notify();
-            return true;
+            LibraryWindow.ReloadIfOpen(ResetItems.History);
+            if (!scheduled)
+            {
+                _ = await PopupDialog.ShowMessageAsync(parent, "Some history couldn't be deleted",
+                    "Orion's history is cleared, but Chromium's copy of it couldn't be deleted. Try again after a restart.");
+            }
         }
 
         /// <summary>

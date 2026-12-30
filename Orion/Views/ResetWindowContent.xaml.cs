@@ -83,8 +83,7 @@ namespace Orion
             HistoryChanged.Notify();
             BookmarksChanged.Notify();
             ReadingListChanged.Notify();
-            if ((items & ResetItems.Passwords) != 0)
-                LibraryWindow.ReloadPasswordsIfOpen();
+            LibraryWindow.ReloadIfOpen(items);
 
             List<string> left = Describe(failed);
             if (!scheduled)

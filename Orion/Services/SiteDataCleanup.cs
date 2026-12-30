@@ -66,6 +66,8 @@ namespace Orion
             // Whatever is left stays noted, so the launch after this one retries.
             SiteData retry = left & pending;
             OrionBackend.SetAppSetting(PendingKey(profileId), retry == SiteData.None ? "" : ((uint)retry).ToString());
+            if (Pending(profileId) != retry)
+                OrionBackend.LogError($"SiteDataCleanup> couldn't update the note; the next launch deletes {pending} again");
         }
 
         private static SiteData Pending(long profileId) =>
