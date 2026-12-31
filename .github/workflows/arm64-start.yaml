@@ -12,17 +12,36 @@ permissions:
 
 jobs:
   start:
-    runs-on: windows-11-arm
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+        - os: windows-11-arm
+          build: arm64
+        - os: windows-2025
+          build: release-x64
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     defaults:
       run:
         shell: pwsh
     steps:
     - uses: actions/cache/restore@v5
+      if: matrix.build == 'arm64'
       with:
         path: payload
         key: arm64-payload-52871292060-1
         fail-on-cache-miss: true
+
+    # The released x64 version, to compare with.
+    - if: matrix.build == 'release-x64'
+      run: |
+        Invoke-WebRequest https://github.com/DoublOne-Studios/orion-windows/releases/download/v0.9.0-beta.1/OrionBrowser-Portable.zip -OutFile p.zip
+        Expand-Archive p.zip p
+        $exe = Get-ChildItem p -Recurse -Filter Orion.exe | Sort-Object Length -Descending | Select-Object -First 1
+        Write-Output "::notice::$($exe.FullName)"
+        New-Item -ItemType Directory payload | Out-Null
+        Move-Item $exe.DirectoryName payload\orion
 
     - name: Start Orion, look, restart, look again
       run: |
@@ -58,11 +77,22 @@ jobs:
           [W.U]::SetWindowPos($h, [IntPtr](-1), 0, 0, 1024, 740, 0x40) | Out-Null
           [W.U]::SetForegroundWindow($h) | Out-Null
           Start-Sleep 5
+          [Windows.Forms.SendKeys]::SendWait('{ESC}')
+          Start-Sleep 3
           Shot "round$round"
-          $p.CloseMainWindow() | Out-Null
+          $p.Refresh()
+          $sent = $p.CloseMainWindow()
           $gone = $p.WaitForExit(20000)
+          if (-not $gone) {
+            Shot "stuck$round"
+            $p.Refresh()
+            $kids = (Get-CimInstance Win32_Process -Filter "Name='Orion.exe'" | ForEach-Object { if ($_.CommandLine -match '--type=([\w-]+)') { $Matches[1] } else { 'main' } }) -join ','
+            Write-Output "::notice title=stuck $round::sent=$sent responding=$($p.Responding) title='$($p.MainWindowTitle)' handle=$($p.MainWindowHandle) threads=$($p.Threads.Count) cpu=$($p.CPU) processes=$kids"
+            $late = $p.WaitForExit(60000)
+            Write-Output "::notice title=late $round::gone after 80 s=$late"
+          }
           Write-Output "::notice title=close $round::closed by itself=$gone code=$(if ($gone) { $p.ExitCode })"
-          if (-not $gone) { Stop-Process -Id $p.Id }
+          if (-not $p.HasExited) { Stop-Process -Id $p.Id }
           Start-Sleep 5
         }
         $dumps = Get-ChildItem "$env:LOCALAPPDATA\CrashDumps", "$env:USERPROFILE\AppData\Local\CrashDumps" -ErrorAction SilentlyContinue
