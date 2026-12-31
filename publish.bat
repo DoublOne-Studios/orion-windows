@@ -31,7 +31,7 @@ echo.
 echo === Running unit tests ===
 dotnet test UnitTest -p:Platform=x64 --nologo -v quiet || (echo ERROR: Unit tests failed & exit /b 1)
 
-:: 3. Publish — one Orion.exe; both engines under engines\
+:: 3. Publish - one Orion.exe; both engines under engines\
 echo.
 echo === Publishing Release ===
 msbuild Orion.slnx /t:Restore /p:Configuration=Release /p:Platform=%ORION_PLATFORM% || (echo ERROR: Restore failed & exit /b 1)
