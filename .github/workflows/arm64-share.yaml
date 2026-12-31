@@ -1,0 +1,33 @@
+---
+# Put the ARM64 test build that arm64-check made up for download (issue 44).
+name: arm64-share
+
+on:
+  push:
+    branches: [ci/windows-check]
+    paths: [.github/workflows/arm64-share.yaml]
+
+permissions:
+  contents: read
+
+jobs:
+  share:
+    runs-on: windows-11-arm
+    timeout-minutes: 30
+    steps:
+    - uses: actions/cache/restore@v5
+      with:
+        path: payload
+        key: arm64-payload-52871292060-1
+        fail-on-cache-miss: true
+    - shell: pwsh
+      run: |
+        $f = Get-ChildItem payload\orion -Recurse -File
+        Write-Output "::notice::$($f.Count) files, $([int](($f | Measure-Object Length -Sum).Sum / 1MB)) MB"
+        Get-ChildItem payload\orion | ForEach-Object Name
+    - uses: actions/upload-artifact@v4
+      with:
+        name: DoublOne-Orion-arm64-test
+        path: payload/orion
+        retention-days: 14
+        if-no-files-found: error
