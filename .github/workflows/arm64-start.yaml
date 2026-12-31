@@ -1,0 +1,70 @@
+---
+# Start an ARM64 payload that arm64-check already built, and take pictures.
+name: arm64-start
+
+on:
+  push:
+    branches: [ci/windows-check]
+    paths: [.github/workflows/arm64-start.yaml]
+
+permissions:
+  contents: read
+
+jobs:
+  start:
+    runs-on: windows-11-arm
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+    - uses: actions/cache/restore@v5
+      with:
+        path: payload
+        key: arm64-payload-52871292060-1
+        fail-on-cache-miss: true
+
+    - name: Start Orion, look, restart, look again
+      run: |
+        Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+        Add-Type -Namespace W -Name U -MemberDefinition @'
+        [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int w, int hgt, uint f);
+        [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+        [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int c);
+        '@
+        function Shot($name) {
+          $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $bmp = [Drawing.Bitmap]::new($b.Width, $b.Height)
+          [Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [Drawing.Point]::Empty, $b.Size)
+          $ms = [IO.MemoryStream]::new(); $bmp.Save($ms, [Drawing.Imaging.ImageFormat]::Jpeg)
+          $b64 = [Convert]::ToBase64String($ms.ToArray())
+          for ($i = 0; $i -lt $b64.Length; $i += 4000) { Write-Output "SHOT $name $($b64.Substring($i, [Math]::Min(4000, $b64.Length - $i)))" }
+        }
+        $env:LOCALAPPDATA = "$env:RUNNER_TEMP\local"
+        New-Item -ItemType Directory $env:LOCALAPPDATA | Out-Null
+        # The runner's own Windows welcome screen covers the desktop.
+        Get-Process WWAHost, UserOOBEBroker, CloudExperienceHost*, WebExperienceHost* -ErrorAction SilentlyContinue | ForEach-Object { Write-Output "closing $($_.Name)"; Stop-Process -Id $_.Id -Force }
+        $exe = (Resolve-Path payload\orion\Orion.exe).Path
+        $round = 0
+        foreach ($url in 'https://en.wikipedia.org/wiki/Finland', 'https://www.whatismybrowser.com/') {
+          $round++
+          $p = Start-Process $exe -ArgumentList $url -PassThru
+          Start-Sleep 40
+          $p.Refresh()
+          Write-Output "::notice title=round $round::exited=$($p.HasExited) title='$($p.MainWindowTitle)' memory=$([int]($p.WorkingSet64 / 1MB)) MB"
+          if ($p.HasExited) { exit 1 }
+          $h = $p.MainWindowHandle
+          [W.U]::ShowWindow($h, 9) | Out-Null
+          [W.U]::SetWindowPos($h, [IntPtr](-1), 0, 0, 1024, 740, 0x40) | Out-Null
+          [W.U]::SetForegroundWindow($h) | Out-Null
+          Start-Sleep 5
+          Shot "round$round"
+          $p.CloseMainWindow() | Out-Null
+          $gone = $p.WaitForExit(20000)
+          Write-Output "::notice title=close $round::closed by itself=$gone code=$(if ($gone) { $p.ExitCode })"
+          if (-not $gone) { Stop-Process -Id $p.Id }
+          Start-Sleep 5
+        }
+        $dumps = Get-ChildItem "$env:LOCALAPPDATA\CrashDumps", "$env:USERPROFILE\AppData\Local\CrashDumps" -ErrorAction SilentlyContinue
+        $ev = Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = 'Application Error', '.NET Runtime'; StartTime = (Get-Date).AddMinutes(-5) } -ErrorAction SilentlyContinue
+        Write-Output "::notice title=crashes::dumps=$($dumps.Count) events=$($ev.Count) $(($ev | Select-Object -First 2 | ForEach-Object { $_.Message -replace "`r?`n", ' | ' }) -join ' ## ')"
