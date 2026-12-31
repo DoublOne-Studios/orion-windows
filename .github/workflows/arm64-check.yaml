@@ -100,7 +100,8 @@ jobs:
       shell: cmd
       run: call cef.py.cmd switch official ${{ steps.cef.outputs.version }} > cef.log 2>&1 || (type cef.log & exit /b 1)
 
-    - uses: actions/cache@v4
+    - uses: actions/cache/restore@v5
+      id: vcpkgcache
       with:
         path: ~\AppData\Local\vcpkg\archives
         key: arm64-vcpkg-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'MSVC_VERSION') }}
@@ -108,6 +109,12 @@ jobs:
     - name: Install vcpkg dependencies
       shell: cmd
       run: call vcpkg.cmd install --x-no-default-features > vcpkg.log 2>&1 || (type vcpkg.log & exit /b 1)
+
+    - uses: actions/cache/save@v5
+      if: steps.vcpkgcache.outputs.cache-hit != 'true'
+      with:
+        path: ~\AppData\Local\vcpkg\archives
+        key: ${{ steps.vcpkgcache.outputs.cache-primary-key }}
 
     - name: Configure core module
       shell: cmd
@@ -141,7 +148,7 @@ jobs:
 
     # The cache, not an artifact: artifacts of a public repository can be
     # downloaded by anyone.
-    - uses: actions/cache/save@v4
+    - uses: actions/cache/save@v5
       with:
         path: payload
         key: arm64-payload-${{ github.run_id }}-${{ github.run_attempt }}
@@ -183,7 +190,7 @@ jobs:
       run:
         shell: pwsh
     steps:
-    - uses: actions/cache/restore@v4
+    - uses: actions/cache/restore@v5
       with:
         path: payload
         key: arm64-payload-${{ github.run_id }}-${{ github.run_attempt }}
