@@ -1,7 +1,7 @@
 # Ad and tracker blocking
 
 "Block ads and trackers" (Settings > Privacy) stops requests to known ads and
-trackers on the Blink engine. Off by default. Brave's
+trackers on the Blink engine. On by default. Brave's
 [adblock-rust](https://github.com/brave/adblock-rust) does the matching; the
 rules are EasyList (ads) and EasyPrivacy (trackers).
 
@@ -23,7 +23,8 @@ app; Windows doesn't use them yet.
 
 Orion downloads the lists from easylist.to into
 `%LOCALAPPDATA%\com.kagi.orion\data\filter-lists\`, only while the setting is
-on, and again once they are four days old. They aren't shipped with Orion or
+on, and again once they are four days old. A new install blocks nothing until
+the first download is done, a moment after the first start. They aren't shipped with Orion or
 kept in this repository: they have their own licences (GPL-3.0 / CC BY-SA 3.0).
 All profiles share the folder. Any `.txt` file in it is used.
 

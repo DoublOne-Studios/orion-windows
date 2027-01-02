@@ -103,7 +103,7 @@ namespace Orion
         private void BlockAds_Changed(object _sender, RoutedEventArgs _e)
         {
             SaveBool(AdBlocker.SettingKey, "settings::privacy",
-                "block_ads_and_trackers", BlockAdsCheckBox.IsChecked == true, false);
+                "block_ads_and_trackers", BlockAdsCheckBox.IsChecked == true, AdBlocker.DefaultEnabled);
         }
 
         private void ShowAdBlockerState()

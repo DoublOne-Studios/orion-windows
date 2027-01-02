@@ -29,6 +29,8 @@ namespace Orion
         /// <summary>Orion's own setting; the core has no equivalent.</summary>
         internal const string SettingKey = "settings::privacy::block_ads_and_trackers";
 
+        internal const bool DefaultEnabled = true;
+
         private static readonly TimeSpan CheckInterval = TimeSpan.FromHours(6);
 
         private static readonly FilterLists s_lists = new(
@@ -43,9 +45,9 @@ namespace Orion
 
         internal static event Action? StateChanged;
 
-        /// <summary>Whether the profile turned it on. Off until someone does.</summary>
+        /// <summary>The profile's setting. On until someone turns it off.</summary>
         internal static bool IsEnabled(long profileId) => OrionBackend.GetBoolSetting(profileId,
-            SettingKey, "settings::privacy", "block_ads_and_trackers", false);
+            SettingKey, "settings::privacy", "block_ads_and_trackers", DefaultEnabled);
 
         /// <summary>Also called from inside a setting observer, so it must not read settings.</summary>
         internal static void SetEnabled(bool enabled)

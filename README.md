@@ -252,8 +252,8 @@ Most features work on both engines. These are the differences.
 - Keyboard shortcut editor (record, conflict check, reset)
 
 **Privacy and data**
-- Ads and trackers blocked with the EasyList and EasyPrivacy lists, off until
-  you turn it on (Blink only)
+- Ads and trackers blocked with the EasyList and EasyPrivacy lists, with a
+  switch to turn it off (Blink only)
 - Third-party cookies: always blocked in private windows, optional elsewhere
   (Blink only)
 - Cookies deleted on quit or after a day, week or month (Blink only)
