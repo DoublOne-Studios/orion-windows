@@ -292,7 +292,24 @@ namespace Orion
             return row;
         }
 
-        private void VerticalTabStrip_SizeChanged(object sender, SizeChangedEventArgs e) => QueueNestedTabLines();
+        private void VerticalTabStrip_SizeChanged(object sender, SizeChangedEventArgs e)
+        {
+            QueueNestedTabLines();
+            // At startup the active tab is selected before the list's first
+            // layout. TreeView stores that SelectedItem without highlighting
+            // the row, and setting the same value again does nothing.
+            if (e.PreviousSize.Width == 0)
+                _ = DispatcherQueue.TryEnqueue(ReselectSidebarRow);
+        }
+
+        /// <summary>Selects the active tab's row afresh, so that it is highlighted.</summary>
+        private void ReselectSidebarRow()
+        {
+            if (!IsSidebarLayout || ViewModel.ActiveTab is not { } active)
+                return;
+            VerticalTabStrip.SelectedItem = null;
+            VerticalTabStrip.SelectedItem = SidebarRowFor(active);
+        }
 
         private bool _nestedTabLinesQueued;
 
