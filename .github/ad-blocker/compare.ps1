@@ -46,7 +46,8 @@ $name = [Windows.Automation.AutomationElement]::NameProperty
 # 1: a new profile, blocking off. Then the real switch in Settings.
 Start-Orion
 node .github\ad-blocker\measure.mjs off1 @sites
-Shot 'start'
+$skip = Find $name 'Skip (use DuckDuckGo)'
+if ($skip) { $skip.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep 1 }
 [W.U]::SetForegroundWindow($p.MainWindowHandle) | Out-Null
 [Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep 1
 [Windows.Forms.SendKeys]::SendWait('^,'); Start-Sleep 4
@@ -63,9 +64,13 @@ if ($switch) {
   $toggle = $switch.GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern)
   Write-Output "state before: $($toggle.Current.ToggleState)"
   $toggle.Toggle()
-  Start-Sleep -Milliseconds 300; Shot 'settings-downloading'
   Start-Sleep 8; Shot 'settings-on'
   Write-Output "state after: $($toggle.Current.ToggleState)"
+  # Without a restart: on, off again, on again.
+  node .github\ad-blocker\measure.mjs live-on https://www.bbc.com/news
+  $toggle.Toggle(); Start-Sleep 2
+  node .github\ad-blocker\measure.mjs live-off https://www.bbc.com/news
+  $toggle.Toggle(); Start-Sleep 2
 }
 Get-ChildItem "$env:LOCALAPPDATA\com.kagi.orion\data\filter-lists" -ErrorAction SilentlyContinue | ForEach-Object { Write-Output "list: $($_.Name) $($_.Length) bytes" }
 Stop-Orion
@@ -73,16 +78,14 @@ $saved = python .github\ad-blocker\setting.py show
 Write-Output "::notice title=switch::setting after the switch: $saved"
 if ($saved -ne '1') { python .github\ad-blocker\setting.py 1 }
 
-# 2 to 4: on, off, on, each in a fresh start.
-foreach ($round in 'on1', 'off2', 'on2') {
-  if ($round -eq 'off2') { python .github\ad-blocker\setting.py 0 }
-  if ($round -eq 'on2') { python .github\ad-blocker\setting.py 1 }
+# Then in turns, each in a fresh start.
+foreach ($round in 'on1', 'off2', 'on2', 'off3', 'on3') {
+  python .github\ad-blocker\setting.py $(if ($round -like 'off*') { 0 } else { 1 })
   Start-Orion
   node .github\ad-blocker\measure.mjs $round @sites
   $p.Refresh(); Write-Output "still running after ${round}: $(-not $p.HasExited)"
   Stop-Orion
 }
-Get-ChildItem $env:LOCALAPPDATA -Recurse -Filter *.log | ForEach-Object { Write-Output "log file: $($_.FullName)"; Select-String -Path $_.FullName -Pattern 'ad ?blocker' | ForEach-Object { Write-Output "  $($_.Line)" } }
 $ev = Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = 'Application Error', '.NET Runtime'; StartTime = (Get-Date).AddMinutes(-20) } -ErrorAction SilentlyContinue
 Write-Output "::notice title=crashes::events=$(@($ev).Count) $(($ev | Select-Object -First 2 | ForEach-Object { $_.Message -replace "`r?`n", ' | ' }) -join ' ## ')"
 exit 0

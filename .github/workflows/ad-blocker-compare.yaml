@@ -1,0 +1,31 @@
+---
+# Repeat the page-load comparison with a payload ad-blocker.yaml already built.
+name: ad-blocker-compare
+
+on:
+  push:
+    branches: [ci/windows-check]
+    paths: [.github/workflows/ad-blocker-compare.yaml]
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+    - uses: actions/checkout@v6
+      with:
+        fetch-depth: 1
+    - uses: actions/cache/restore@v5
+      with:
+        path: payload
+        key: adblock-payload-53311790252-1
+        fail-on-cache-miss: true
+
+    - name: Load pages with blocking off and on
+      run: .github\ad-blocker\compare.ps1
