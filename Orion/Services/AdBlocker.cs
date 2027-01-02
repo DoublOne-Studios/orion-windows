@@ -1,6 +1,5 @@
 using Microsoft.UI.Dispatching;
 using System;
-using System.IO;
 using System.Net;
 using System.Net.Http;
 using System.Threading.Tasks;
@@ -33,8 +32,7 @@ namespace Orion
         private static readonly TimeSpan CheckInterval = TimeSpan.FromHours(6);
 
         private static readonly FilterLists s_lists = new(
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                AppDataFolder.AppId, "data", "filter-lists"),
+            AppDataFolder.CorePath("filter-lists"),
             new HttpClient(new HttpClientHandler { AutomaticDecompression = DecompressionMethods.All }));
 
         private static bool _enabled;
