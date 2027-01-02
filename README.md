@@ -155,7 +155,7 @@ Most features work on both engines. These are the differences.
 | Passwords | Password manager, save prompts, autofill, CSV import, encrypted with Windows DPAPI |
 | Web platform | Find in page, authentication prompts, popup blocking, context menus |
 | Appearance | Light, dark, system and High Contrast themes, bundled Phosphor icons, rounded page frame, layout picker (Sidebar / Top tabs), Settings search |
-| Privacy | Third-party cookie blocking, automatic cookie deletion, tracker removal from links, HTTPS upgrades, Reset Orion, profile data export and import |
+| Privacy | Ad and tracker blocking, third-party cookie blocking, automatic cookie deletion, tracker removal from links, HTTPS upgrades, Reset Orion, profile data export and import |
 | Updates | Installs made with the installer update in the background from GitHub Releases |
 
 <details>
@@ -252,6 +252,8 @@ Most features work on both engines. These are the differences.
 - Keyboard shortcut editor (record, conflict check, reset)
 
 **Privacy and data**
+- Ads and trackers blocked with the EasyList and EasyPrivacy lists, off until
+  you turn it on (Blink only)
 - Third-party cookies: always blocked in private windows, optional elsewhere
   (Blink only)
 - Cookies deleted on quit or after a day, week or month (Blink only)
@@ -281,7 +283,7 @@ missing or only stubbed today. Many appear in the menu bar as disabled items.
 | Page tools | Printing on WebKit; spell-check; translation; screenshots; picture-in-picture control; reader view; installing sites as apps; notes, page tweaks, QR codes, page summaries |
 | Import and export | Bookmark export and HTML import; password export to CSV (import works); "Export as PDF" |
 | Address bar | Search suggestions and autocomplete (settings exist, the address bar does not fetch suggestions) |
-| Privacy | Built-in content blocker; per-site cookie, tracking and JavaScript controls; a list of saved site permissions |
+| Privacy | Hiding the empty space blocked ads leave; blocking ads in YouTube videos; ad blocking per site; per-site cookie, tracking and JavaScript controls; a list of saved site permissions |
 | Permissions | Geolocation prompts; camera, microphone and screen-share prompts on WebKit |
 | Tabs and windows | Mute tab, duplicate, suspend, move to new window, merge windows, close-window menu items, Low Power Mode |
 | Sync | Cross-device cloud sync (local folder export and import works) |
@@ -324,6 +326,7 @@ build.
 |---|---|
 | Operating system | Windows 10 (1809 or later) or Windows 11, x64 |
 | Visual Studio 2026 | Workloads and components from `.vsconfig`, including the .NET SDK and the C++ clang-cl toolset. `install_dev_tools.bat` installs them. |
+| Rust | Optional, for the ad blocker. Install it with [rustup](https://rustup.rs). Without it Orion builds, but can't block ads. |
 | Git | To clone this repository and its dependencies |
 | Network access | The first build downloads CEF and builds about 20 dependencies from source |
 
@@ -442,5 +445,8 @@ Studios and contributors.
 - **[WebKit](https://webkit.org/)**, the
   **[Chromium Embedded Framework](https://github.com/chromiumembedded/cef)**
   and **Chromium**, the engines Orion runs on.
+- **[adblock-rust](https://github.com/brave/adblock-rust)** by Brave (MPL-2.0),
+  which does the ad blocking, and the authors of
+  **[EasyList and EasyPrivacy](https://easylist.to/)**.
 - The other open-source projects Orion builds on, including libuv, SQLite,
   curl, LibreSSL, vcpkg and the Windows App SDK.
