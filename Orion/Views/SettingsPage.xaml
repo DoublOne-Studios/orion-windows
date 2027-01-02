@@ -1598,8 +1598,20 @@
                         <Border Style="{StaticResource SettingsCardStyle}">
                             <StackPanel>
                                 <models:SettingsRow
-                                    Description="Strip known tracking query parameters when navigating"
+                                    x:Name="BlockAdsRow"
+                                    Description="Stops requests to known ads and trackers, using the EasyList and EasyPrivacy lists"
                                     Glyph="&#xE40C;"
+                                    Header="Block ads and trackers">
+                                    <CheckBox
+                                        x:Name="BlockAdsCheckBox"
+                                        Checked="BlockAds_Changed"
+                                        Style="{StaticResource SwitchCheckBoxStyle}"
+                                        Unchecked="BlockAds_Changed" />
+                                </models:SettingsRow>
+                                <Border Style="{StaticResource SettingsDividerStyle}" />
+                                <models:SettingsRow
+                                    Description="Strip known tracking query parameters when navigating"
+                                    Glyph="&#xE2E2;"
                                     Header="Remove trackers from URLs">
                                     <ComboBox
                                         x:Name="RemoveTrackersComboBox"

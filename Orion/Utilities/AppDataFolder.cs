@@ -21,6 +21,16 @@ namespace Orion
         private const string StyleFolder = "Orion";
 #endif
 
+        /// <summary>
+        /// A file or folder next to the core's own. Found through the
+        /// variable, as the core does, so a test that redirects it redirects
+        /// this too.
+        /// </summary>
+        public static string CorePath(string name) =>
+            Path.Combine(Environment.GetEnvironmentVariable("LOCALAPPDATA")
+                ?? Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                AppId, "data", name);
+
         /// <summary>A file in %LOCALAPPDATA%\Orion (space styles, shortcut overrides).</summary>
         public static string StylePath(string fileName) =>
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),

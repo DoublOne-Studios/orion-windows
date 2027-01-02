@@ -1,4 +1,5 @@
 #include "pch.h"
+#include "ad_blocker.h"
 #include "engine_impl.h"
 #include "host_api.h"
 #include "url_trackers.h"
@@ -631,25 +632,54 @@ static void applyUserAgentOverride(BrowserEntry& entry)
 
 
 
+// The request's type in the words of adblock-rust's Request::new.
+static const char* adBlockType(cef_resource_type_t type)
+{
+    switch (type) {
+    case RT_SUB_FRAME:     return "sub_frame";
+    case RT_STYLESHEET:    return "stylesheet";
+    case RT_SCRIPT:        return "script";
+    case RT_IMAGE:         return "image";
+    case RT_FONT_RESOURCE: return "font";
+    case RT_OBJECT:        return "object";
+    case RT_MEDIA:         return "media";
+    case RT_XHR:           return "xhr";
+    case RT_PING:          return "ping";
+    default:               return "other";
+    }
+}
+
+static bool isWebUrl(std::string_view url)
+{
+    return url.starts_with("https://") || url.starts_with("http://");
+}
+
 // ---------------------------------------------------------------------------
-// Per-request pass: removes tracking parameters from page addresses when the
-// privacy setting asks for it, overrides the User-Agent header when a custom
-// UA is set, and strips Sec-CH-UA* client-hint headers unless the view keeps
-// Chromium's own UA — their brand
-// metadata comes from Chromium's version, not the configured UA, so they
-// would contradict it.
+// Per-request pass: stops requests the ad blocker's lists name, removes
+// tracking parameters from page addresses when the privacy setting asks for
+// it, overrides the User-Agent header when a custom UA is set, and strips
+// Sec-CH-UA* client-hint headers unless the view keeps Chromium's own UA —
+// their brand metadata comes from Chromium's version, not the configured UA,
+// so they would contradict it.
 // ---------------------------------------------------------------------------
 
-class UserAgentRequestHandler : public CefResourceRequestHandler
+class PageRequestHandler : public CefResourceRequestHandler
 {
 public:
-    UserAgentRequestHandler(const std::string& ua, bool removeTrackers, bool keepClientHints)
-        : m_ua(ua), m_removeTrackers(removeTrackers), m_keepClientHints(keepClientHints) {}
+    // `initiator` is the origin that asks for the request.
+    PageRequestHandler(const std::string& ua, bool removeTrackers, bool keepClientHints,
+                       const std::string& initiator)
+        : m_ua(ua), m_removeTrackers(removeTrackers), m_keepClientHints(keepClientHints)
+        , m_initiator(initiator) {}
 
     cef_return_value_t OnBeforeResourceLoad(
         CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>,
         CefRefPtr<CefRequest> request, CefRefPtr<CefCallback>) override
     {
+        // Also called for each redirect, with its new address.
+        if (isAdOrTracker(request))
+            return RV_CANCEL;
+
         if (!m_keepClientHints) {
             CefRequest::HeaderMap headers;
             request->GetHeaderMap(headers);
@@ -679,10 +709,26 @@ public:
     }
 
 private:
+    // Never the page itself: whoever opens an address gets to see it.
+    bool isAdOrTracker(const CefRefPtr<CefRequest>& request) const
+    {
+        const cef_resource_type_t type = request->GetResourceType();
+        if (!adBlockerIsOn() || type == RT_MAIN_FRAME)
+            return false;
+        // A sandboxed frame's origin is "null"; its page speaks for it then.
+        const std::string source = m_initiator.empty() || m_initiator == "null"
+            ? request->GetFirstPartyForCookies().ToString() : m_initiator;
+        const std::string url = request->GetURL().ToString();
+        // Leaves Chromium's own pages and extensions alone.
+        return isWebUrl(url) && isWebUrl(source)
+            && adBlockerBlocks(url, source, adBlockType(type), request->GetMethod().ToString());
+    }
+
     std::string m_ua;
     bool m_removeTrackers;
     bool m_keepClientHints;
-    IMPLEMENT_REFCOUNTING(UserAgentRequestHandler);
+    std::string m_initiator;
+    IMPLEMENT_REFCOUNTING(PageRequestHandler);
 };
 
 // ---------------------------------------------------------------------------
@@ -1471,7 +1517,7 @@ public:
     CefRefPtr<CefResourceRequestHandler> GetResourceRequestHandler(
         CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>,
         CefRefPtr<CefRequest>, bool, bool,
-        const CefString&, bool&) override
+        const CefString& request_initiator, bool&) override
     {
         // Runs on CEF's IO thread.
         const int32_t mode = g_remove_trackers_mode.load();
@@ -1482,9 +1528,10 @@ public:
         // Web Store reads them to decide whether it can install here.
         const bool ownUserAgent = browserRuntimeStyle() == CEF_RUNTIME_STYLE_CHROME
             && m_entry->customUserAgent.empty();
-        if (ownUserAgent && !removeTrackers)
+        if (ownUserAgent && !removeTrackers && !adBlockerIsOn())
             return nullptr;
-        return new UserAgentRequestHandler(m_entry->customUserAgent, removeTrackers, ownUserAgent);
+        return new PageRequestHandler(m_entry->customUserAgent, removeTrackers, ownUserAgent,
+                                      request_initiator.ToString());
     }
 
 
@@ -2301,6 +2348,7 @@ void destroyBrowserView(HWND hwnd)
 void cleanBrowserEngine()
 {
     g_shutting_down = true;
+    stopAdBlocker();
 
     // Denies (via the dropped callback refs) any media-access requests still
     // pending before the browsers close underneath them.

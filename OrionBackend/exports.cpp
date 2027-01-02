@@ -1278,6 +1278,14 @@ extern "C" __declspec(dllexport) void SetPrivacyOptions(
     }
 }
 
+// Folder with the ad blocker's filter lists; null turns the blocker off.
+// Returns 0 when this build has no ad blocker. Called by AdBlocker.cs.
+extern "C" __declspec(dllexport) int32_t SetAdBlockLists(const wchar_t* folder)
+{
+    BrowserEngine* engine = orionLoadedEngine();
+    return engine && engine->setAdBlockLists(folder) ? 1 : 0;
+}
+
 extern "C" __declspec(dllexport) void SetCustomUserAgent(HWND hwnd, const wchar_t* userAgent)
 {
     if (BrowserEngine* engine = orionLoadedEngine())

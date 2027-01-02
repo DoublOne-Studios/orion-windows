@@ -5,6 +5,8 @@ namespace Orion
 {
     public sealed partial class SettingsPage
     {
+        private string? _blockAdsDescription;
+
         private void LoadPrivacySettings()
         {
             _isLoadingSettings = true;
@@ -47,6 +49,9 @@ namespace Orion
             // settings::privacy::disable_history — bool, default: false
             DisableHistoryCheckBox.IsChecked = OrionBackend.GetBoolSetting(ProfileId,
                 "settings::privacy::disable_history", "settings::privacy", "disable_history", false);
+
+            BlockAdsCheckBox.IsChecked = AdBlocker.IsEnabled(ProfileId);
+            ShowAdBlockerState();
 
             BlockThirdPartyCookiesCheckBox.IsChecked = OrionBackend.GetBoolSetting(ProfileId,
                 EnginePreferences.BlockThirdPartyCookiesKey, "settings::privacy", "block_third_party_cookies", false);
@@ -93,6 +98,24 @@ namespace Orion
         {
             SaveBool("settings::privacy::disable_history", "settings::privacy",
                 "disable_history", DisableHistoryCheckBox.IsChecked == true, false);
+        }
+
+        private void BlockAds_Changed(object _sender, RoutedEventArgs _e)
+        {
+            SaveBool(AdBlocker.SettingKey, "settings::privacy",
+                "block_ads_and_trackers", BlockAdsCheckBox.IsChecked == true, AdBlocker.DefaultEnabled);
+        }
+
+        private void ShowAdBlockerState()
+        {
+            _blockAdsDescription ??= BlockAdsRow.Description;
+            BlockAdsRow.Description = AdBlocker.State switch
+            {
+                AdBlockerState.Downloading => "Downloading the block lists...",
+                AdBlockerState.Failed => "Couldn't download the block lists. Orion tries again later",
+                AdBlockerState.Unavailable => "This build of Orion comes without the ad blocker",
+                _ => _blockAdsDescription,
+            };
         }
 
         private void BlockThirdPartyCookies_Changed(object _sender, RoutedEventArgs _e)

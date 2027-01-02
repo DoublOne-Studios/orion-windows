@@ -1059,6 +1059,13 @@ namespace Orion
         public static extern void SetPrivacyOptions(int removeTrackersMode, sbyte blockThirdPartyCookies,
             sbyte httpsUpgrades, sbyte saveHistory, long cookieMaxAgeSeconds);
 
+        /// <summary>
+        /// Folder with the ad blocker's filter lists; null turns the blocker
+        /// off. Returns 0 when this build has no ad blocker.
+        /// </summary>
+        [DllImport(OrionDll)]
+        public static extern int SetAdBlockLists([MarshalAs(UnmanagedType.LPWStr)] string? folder);
+
         [DllImport(OrionDll)]
         public static extern void ExecuteContextMenuCommand(Win32.HWND hwnd, WebContextMenuCommand command,
             [MarshalAs(UnmanagedType.LPUTF8Str)] string? arg, int x, int y);

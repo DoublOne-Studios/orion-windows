@@ -40,6 +40,7 @@ Key documents:
 | `docs_ai/msbuild_custom_build_steps.md` | IDE up-to-date checks: vcxproj CustomBuild item pattern, csproj None-vs-Content / PRI wedge / copy-item visibility. Read before adding/changing build steps or runtime-file items |
 | `docs_ai/ui_design_system.md` | The 0.6 sidebar layout (the Windows default `tab_layout`), `Theme.xaml` design tokens (every key in all three theme dictionaries), Phosphor icons, the command bar, starter favourites, the rounded page frame. Read before changing the main window chrome or adding UI colours/styles |
 | `docs_ai/profile_storage.md` | Per-profile databases (`Profiles\<id>\profile.db`), the common registry DB (`orion.db`), the process-per-profile model, and the legacy split migration. Read before touching profile or settings storage |
+| `docs_ai/ad_blocker.md` | "Block ads and trackers": the Rust DLL, list downloads, the request check, what isn't covered. Read before touching ad blocking |
 | `README.md` | Human getting-started guide (status, history, features, building from source) |
 | `CONTRIBUTING.md` / `SECURITY.md` | Contribution rules (DCO sign-off) and vulnerability reporting |
 | `docs/HANDOVER_AUDIT.md` | Remaining Kagi references (bucket, submodule, app IDs, signing, CI, endpoints) that need code changes |
@@ -206,6 +207,7 @@ any custom build step or runtime-file item.
 | `Orion/` | C# WinUI 3 application (main browser UI) |
 | `OrionBackend/` | Three C++ projects in one directory: `OrionBackend.dll` (engine-free facade: exports + core module + engine loader) and the engine plugins `OrionEngineWK.dll` / `OrionEngineB.dll`, loaded at runtime from `engines\webkit\` / `engines\blink\` |
 | `OrionPackage/` | MSIX packaging project |
+| `OrionAdblock/` | Rust crate around adblock-rust, built by a Makefile-type project into `orion_adblock.dll` for the blink plugin. Optional: skipped when Rust isn't installed |
 | `OrionCodeGen/` | C++ code generator exe; reflects on core module DTOs and emits C++/C# wire structs |
 | `OrionCoreGen/` | Makefile-type project orchestrating `vcpkg install` + core module regeneration (don't confuse with OrionCodeGen) |
 | `OrionCefSetup/` | Makefile-type project that provisions CEF via `cef.py.cmd setup` |
@@ -238,7 +240,7 @@ OrionBackend/                      # three projects share this directory
 ├── OrionEngineWK.vcxproj          # WebKit plugin: webkit.cpp, webkit_engine_plugin.cpp,
 │                                  #   extension_scheme_webkit.cpp/.h, script_bridge{.h,_webkit.cpp},
 │                                  #   webkit/ (WebKitBrowserWindow, BrowserWindow.h, Common*, WKPtr, DialogHelper)
-├── OrionEngineB.vcxproj           # CEF plugin: cef.cpp, cef_engine_plugin.cpp
+├── OrionEngineB.vcxproj           # CEF plugin: cef.cpp, cef_engine_plugin.cpp, ad_blocker.cpp/.h
 ├── host_shim.cpp/.h               # compiled into BOTH plugins: defines orion::log_*, bridge*,
 │                                  #   getProfileDataPath, ... as forwarders into HostServices
 ├── browser_engine.h               # BrowserEngine interface + OrionCreateEngine plugin contract
