@@ -108,6 +108,7 @@
     </Link>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ClInclude Include="ad_blocker.h" />
     <ClInclude Include="browser_engine.h" />
     <ClInclude Include="browser_engine_types.h" />
     <ClInclude Include="download_bridge.h" />
@@ -124,6 +125,7 @@
     <ClCompile Include="$(SolutionDir)external\orion-gtk\app\src\window\orion_webview_tabview_widgets\scripts\autofill_scripts.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
+    <ClCompile Include="ad_blocker.cpp" />
     <ClCompile Include="cef.cpp" />
     <ClCompile Include="cef_engine_plugin.cpp" />
     <ClCompile Include="host_shim.cpp" />
@@ -141,6 +143,12 @@
     </ProjectReference>
     <ProjectReference Include="..\OrionCefSetup\OrionCefSetup.vcxproj">
       <Project>{B2C3D4E5-F6A7-8901-BCDE-F12345678902}</Project>
+    </ProjectReference>
+    <!-- Ordering only: ad_blocker.cpp loads the DLL at run time. -->
+    <ProjectReference Include="..\OrionAdblock\OrionAdblock.vcxproj">
+      <Project>{5E0A7C64-9B1D-4F0E-8C35-2D6A1B7F4E90}</Project>
+      <LinkLibraryDependencies>false</LinkLibraryDependencies>
+      <UseLibraryDependencyInputs>false</UseLibraryDependencyInputs>
     </ProjectReference>
   </ItemGroup>
   <Import Project="$(SolutionDir)external\vcpkg\scripts\buildsystems\msbuild\vcpkg.targets" Condition="Exists('$(SolutionDir)external\vcpkg\scripts\buildsystems\msbuild\vcpkg.targets')" />

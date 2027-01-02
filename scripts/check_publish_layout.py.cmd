@@ -29,6 +29,7 @@ def main() -> int:
         "vcruntime140.dll",
         "vcruntime140_1.dll",
         "engines/blink/OrionEngineB.dll",
+        "engines/blink/orion_adblock.dll",
         "engines/blink/libcef.dll",
         "engines/blink/chrome_elf.dll",
         "engines/blink/icudtl.dat",

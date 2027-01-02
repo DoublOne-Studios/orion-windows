@@ -1,0 +1,20 @@
+[package]
+name = "orion_adblock"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "C interface to adblock-rust for the Blink engine plugin"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+# Without the default "single-thread" feature the engine can be used from any
+# thread: lists are parsed in the background, requests are checked on CEF's
+# IO thread.
+adblock = { version = "=0.14.0", default-features = false, features = ["embedded-domain-resolver", "full-regex-handling"] }
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true

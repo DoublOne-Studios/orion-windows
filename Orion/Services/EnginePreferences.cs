@@ -37,6 +37,7 @@ namespace Orion
         private static OrionBackend.SettingChangedCallback? _httpsUpgradeObserver;
         private static OrionBackend.SettingChangedCallback? _historyObserver;
         private static OrionBackend.SettingChangedCallback? _deleteCookiesObserver;
+        private static OrionBackend.SettingChangedCallback? _adBlockObserver;
 
         internal const string BlockThirdPartyCookiesKey = "settings::privacy::block_third_party_cookies";
 
@@ -208,6 +209,14 @@ namespace Orion
             };
             _ = OrionBackend.AddSettingObserver(
                 "settings::privacy::delete_cookies_mode", _deleteCookiesObserver);
+
+            AdBlocker.SetEnabled(AdBlocker.IsEnabled(profileId));
+            _adBlockObserver = (pid, _, newValue) =>
+            {
+                if (pid == _profileId)
+                    AdBlocker.SetEnabled(newValue == "1");
+            };
+            _ = OrionBackend.AddSettingObserver(AdBlocker.SettingKey, _adBlockObserver);
 
             // Cookies reach the age limit while Orion runs, too.
             _cookieTimer = DispatcherQueue.GetForCurrentThread().CreateTimer();

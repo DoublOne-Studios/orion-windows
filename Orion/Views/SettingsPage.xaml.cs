@@ -61,6 +61,8 @@ namespace Orion
             // rename, delete, ...); keep this page's profile UI truthful.
             Loaded += (_, _) => App.ProfilesChangedRemotely += RefreshProfiles;
             Unloaded += (_, _) => App.ProfilesChangedRemotely -= RefreshProfiles;
+            Loaded += (_, _) => AdBlocker.StateChanged += ShowAdBlockerState;
+            Unloaded += (_, _) => AdBlocker.StateChanged -= ShowAdBlockerState;
             SizeChanged += (_, e) => UpdatePaneForWidth(e.NewSize.Width);
         }
 

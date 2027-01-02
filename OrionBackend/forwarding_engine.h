@@ -42,6 +42,7 @@ public:
     void setJavaScriptEnabled(bool enabled) override { ::setJavaScriptEnabled(enabled); }
     void setNativePopupBlocking(bool enabled) override { ::setNativePopupBlocking(enabled); }
     void setPrivacyOptions(const PrivacyOptions& options) override { ::setPrivacyOptions(options); }
+    bool setAdBlockLists(const wchar_t* folder) override { return ::setAdBlockLists(folder); }
     bool startDownload(const char* url) override { return ::startDownload(url); }
     void requestExitElementFullscreen(HWND hwnd) override { ::requestExitElementFullscreen(hwnd); }
     void executeContextMenuCommand(HWND hwnd, WebContextMenuCommand command, const char* arg, int32_t x, int32_t y) override

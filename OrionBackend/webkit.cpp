@@ -413,6 +413,11 @@ void setPrivacyOptions(const PrivacyOptions& /*options*/)
     // Not wired up on WebKit.
 }
 
+bool setAdBlockLists(const wchar_t* /*folder*/)
+{
+    return false; // Not wired up on WebKit.
+}
+
 void setCustomUserAgent(HWND hwnd, const wchar_t* userAgent)
 {
     auto it = temp_browserWindows.find(hwnd);

@@ -45,6 +45,7 @@ void setMinimumFontSize(int32_t size);
 void setJavaScriptEnabled(bool enabled);
 void setNativePopupBlocking(bool enabled);
 void setPrivacyOptions(const PrivacyOptions& options);
+bool setAdBlockLists(const wchar_t* folder);
 void setCustomUserAgent(HWND hwnd, const wchar_t* userAgent);
 // Process-default user agent, resolved from the profile's setting; covers
 // pages the app never reaches per-view (window.open popups, loads racing

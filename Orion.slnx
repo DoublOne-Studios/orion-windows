@@ -122,6 +122,10 @@
     <BuildDependency Project="OrionBackend/OrionEngineWK.vcxproj" />
     <Platform Project="x64" />
   </Project>
+  <Project Path="OrionAdblock/OrionAdblock.vcxproj" Id="5e0a7c64-9b1d-4f0e-8c35-2d6a1b7f4e90">
+    <BuildType Solution="LocalDebug|*" Project="Debug" />
+    <BuildType Solution="Release-Packaged|*" Project="Release" />
+  </Project>
   <Project Path="OrionBackend/OrionBackend.vcxproj" Id="e62382bc-4330-4f79-b61e-42e7ab178d7b">
     <BuildType Solution="LocalDebug|*" Project="Debug" />
     <BuildType Solution="Release-Packaged|*" Project="Release" />

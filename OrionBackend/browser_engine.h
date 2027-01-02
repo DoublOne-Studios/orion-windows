@@ -58,6 +58,9 @@ public:
     // on every change; repeated calls also re-run the cookie age limit.
     // No-op on WebKit.
     virtual void setPrivacyOptions(const PrivacyOptions& options) = 0;
+    // Folder with the ad blocker's filter lists; null turns the blocker off.
+    // Returns false when this build has no ad blocker (always on WebKit).
+    virtual bool setAdBlockLists(const wchar_t* folder) = 0;
     // Returns false when no browser could start the download.
     virtual bool startDownload(const char* url) = 0;
     // Asks the page to leave HTML5 element fullscreen (UI-initiated exit,

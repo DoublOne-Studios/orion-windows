@@ -48,6 +48,19 @@
     <ForceImportAfterCppTargets Condition="'$(OrionNoWebKit)' == 'true' and '$(MSBuildProjectName)' == 'OrionEngineWK'">$(MSBuildThisFileDirectory)OrionBackend\OrionEngineWK.NoWebKit.targets</ForceImportAfterCppTargets>
   </PropertyGroup>
 
+  <!-- Ad blocker (OrionAdblock\, a Rust DLL the Blink engine loads). Built when
+       Rust is installed; without it Orion builds and runs, but the "Block ads
+       and trackers" setting is unavailable, and publish.bat refuses the
+       result. Pass -p:OrionAdblock=false to skip it. -->
+  <PropertyGroup>
+    <OrionCargo Condition="'$(CARGO_HOME)' != ''">$(CARGO_HOME)\bin\cargo.exe</OrionCargo>
+    <OrionCargo Condition="'$(OrionCargo)' == ''">$(USERPROFILE)\.cargo\bin\cargo.exe</OrionCargo>
+    <OrionAdblock Condition="'$(OrionAdblock)' == '' and Exists('$(OrionCargo)')">true</OrionAdblock>
+    <OrionAdblock Condition="'$(OrionAdblock)' == ''">false</OrionAdblock>
+    <OrionAdblockTarget>x86_64-pc-windows-msvc</OrionAdblockTarget>
+    <OrionAdblockDll>$(MSBuildThisFileDirectory)OrionAdblock\target\$(OrionAdblockTarget)\release\orion_adblock.dll</OrionAdblockDll>
+  </PropertyGroup>
+
   <!-- vcpkg binary caching and gsutil PATH setup.
        MSBuild blocks System.Environment.SetEnvironmentVariable as a property function,
        so we use an inline task to set env vars in the MSBuild process before vcpkg runs.

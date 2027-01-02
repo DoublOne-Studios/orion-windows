@@ -237,6 +237,12 @@
       <Link>engines\blink\%(Filename)%(Extension)</Link>
       <Visible>false</Visible>
     </None>
+    <None Include="$(OrionAdblockDll)" Condition="'$(OrionAdblock)' == 'true'">
+      <CopyToOutputDirectory>IfDifferent</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+      <Link>engines\blink\%(Filename)%(Extension)</Link>
+      <Visible>false</Visible>
+    </None>
   </ItemGroup>
 
   <!-- engines\webkit\: the full vcpkg runtime (WebKit and its dependency
