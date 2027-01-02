@@ -1,0 +1,187 @@
+---
+# Build feat/ad-blocker as a release, then load pages with blocking off and on.
+name: ad-blocker
+
+on:
+  push:
+    branches: [ci/windows-check]
+    paths: [.github/workflows/ad-blocker.yaml]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 240
+    env:
+      ORION_NO_WEBKIT: "1"
+    defaults:
+      run:
+        shell: pwsh
+
+    steps:
+    - run: git config --global core.autocrlf false
+
+    - uses: actions/checkout@v6
+      with:
+        ref: feat/ad-blocker
+        fetch-depth: 1
+
+    - name: Install the MSVC 14.50 toolset
+      run: |
+        $installer = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer"
+        $vs = & "$installer\vswhere.exe" -version 18.0 -property installationPath | Select-Object -First 1
+        $p = Start-Process "$installer\setup.exe" -ArgumentList @('update','--installPath',"`"$vs`"",'--quiet','--norestart') -Wait -PassThru
+        while (Get-Process setup -ErrorAction SilentlyContinue) { Start-Sleep 15 }
+        $p = Start-Process "$installer\setup.exe" -ArgumentList @('modify','--installPath',"`"$vs`"",'--add','Microsoft.VisualStudio.Component.VC.14.50.18.0.x86.x64','--quiet','--norestart','--force') -Wait -PassThru
+        while (Get-Process setup -ErrorAction SilentlyContinue) { Start-Sleep 15 }
+        Write-Output "::notice::VS installer modify exit code $($p.ExitCode)"
+
+    - name: Pin MSVC to the toolset on this runner
+      run: |
+        $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -version 18.0 -property installationPath | Select-Object -First 1
+        $pinned = (Get-Content MSVC_VERSION -Raw).Trim()
+        $tools = Get-ChildItem "$vs\VC\Tools\MSVC" -Directory | Sort-Object { [version]$_.Name } -Descending
+        $names = ($tools | ForEach-Object Name) -join ', '
+        if (-not ($tools.Name -contains $pinned)) {
+          $use = ($tools | Where-Object { $_.Name -like '14.50.*' } | Select-Object -First 1).Name
+          if (-not $use) { $use = $tools[0].Name }
+          Set-Content MSVC_VERSION $use -NoNewline
+          Write-Output "::warning::MSVC $pinned not on runner (have: $names); using $use"
+        }
+        $clang = Test-Path "$vs\VC\Tools\Llvm\x64\bin\clang-cl.exe"
+        Write-Output "::notice::VS at $vs; MSVC: $names; clang-cl present: $clang"
+
+    - name: Clone orion-linux and vcpkg
+      run: |
+        $date = git log -1 --format=%cI
+        git clone --quiet https://github.com/kagisearch/orion-linux external/orion-gtk
+        $sha = git -C external/orion-gtk rev-list -1 --before="$date" HEAD
+        git -C external/orion-gtk checkout --quiet $sha
+        git -C external/orion-gtk submodule update --init --recursive --quiet
+        git clone --quiet https://github.com/microsoft/vcpkg external/vcpkg
+        git -C external/vcpkg checkout --quiet 071f676f662b8d36a2f1762c63516e60b99d375b
+        & external\vcpkg\bootstrap-vcpkg.bat -disableMetrics
+        Write-Output "::notice::orion-linux at $sha (closest to $date)"
+
+    - name: Pick the CEF version
+      id: cef
+      run: |
+        $index = Invoke-RestMethod https://cef-builds.spotifycdn.com/index.json
+        $want = '158.0.6+g23f1736+chromium-158.0.8127.89'
+        $stable = $index.windows64.versions | Where-Object { $_.channel -eq 'stable' -and ($want -eq '' -or $_.cef_version -eq $want) } | Select-Object -First 6
+        foreach ($v in $stable) {
+          $enc = $v.cef_version -replace '\+','%2B'
+          $url = "https://cef-builds.spotifycdn.com/cef_binary_${enc}_windows64.tar.bz2"
+          try {
+            Invoke-WebRequest -Method Head $url -UseBasicParsing | Out-Null
+            Write-Output "::notice::CEF $($v.cef_version) (Chromium $($v.chromium_version))"
+            "version=$($v.cef_version)" >> $env:GITHUB_OUTPUT
+            exit 0
+          } catch {
+            Write-Output "::warning::CEF $($v.cef_version) has no standard distribution ($url)"
+          }
+        }
+        exit 1
+
+    - name: Fetch CEF
+      shell: cmd
+      run: call cef.py.cmd switch official ${{ steps.cef.outputs.version }} > cef.log 2>&1 || (type cef.log & exit /b 1)
+
+    - uses: actions/cache/restore@v5
+      id: vcpkgcache
+      with:
+        path: ~\AppData\Local\vcpkg\archives
+        key: x64-vcpkg-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'MSVC_VERSION') }}
+
+    - name: Install vcpkg dependencies
+      shell: cmd
+      run: call vcpkg.cmd install --x-no-default-features > vcpkg.log 2>&1 || (type vcpkg.log & exit /b 1)
+
+    - uses: actions/cache/save@v5
+      if: steps.vcpkgcache.outputs.cache-hit != 'true'
+      with:
+        path: ~\AppData\Local\vcpkg\archives
+        key: ${{ steps.vcpkgcache.outputs.cache-primary-key }}
+
+    - name: Configure core module
+      shell: cmd
+      run: call ci\update_core_module.cmd > core.log 2>&1 || (type core.log & exit /b 1)
+
+    - name: Test the Rust part
+      shell: cmd
+      working-directory: OrionAdblock
+      run: |
+        cargo --version
+        cargo test --locked > ..\cargo.log 2>&1 || (type ..\cargo.log & exit /b 1)
+
+    # publish.bat isn't plain ASCII on this branch; cmd misreads it in UTF-8.
+    - name: Publish
+      shell: cmd
+      run: |
+        chcp 437 > nul
+        call ci\build_release.cmd > build.log 2>&1 || (type build.log & exit /b 1)
+        call publish.bat > publish.log 2>&1 || (type publish.log & exit /b 1)
+
+    - name: Set the payload aside
+      run: |
+        $dir = Get-ChildItem publish -Directory | Where-Object Name -like 'orion-win-*' | Select-Object -First 1
+        $dll = Get-Item "$($dir.FullName)\engines\blink\orion_adblock.dll"
+        Write-Output "::notice title=payload::$($dir.Name); orion_adblock.dll $([int]($dll.Length / 1KB)) KB"
+        New-Item -ItemType Directory payload | Out-Null
+        Move-Item $dir.FullName payload\orion
+
+    - uses: actions/cache/save@v5
+      with:
+        path: payload
+        key: adblock-payload-${{ github.run_id }}-${{ github.run_attempt }}
+
+    - name: Report
+      if: always()
+      run: |
+        foreach ($log in 'cef.log','vcpkg.log','core.log','build.log','publish.log','cargo.log') {
+          if (-not (Test-Path $log)) { continue }
+          $errs = Select-String -Path $log -Pattern '(error [A-Z]+\d+|error:|: error|FAILED|Error MSB|fatal|LNK\d+)' -CaseSensitive:$false |
+            Select-Object -First 8
+          foreach ($e in $errs) {
+            $msg = $e.Line.Trim() -replace '%','%25' -replace "`r",'' -replace "`n",' '
+            if ($msg.Length -gt 900) { $msg = $msg.Substring(0, 900) }
+            Write-Output "::error title=feat/ad-blocker $log::$msg"
+          }
+          $tail = (Get-Content $log -Tail 6) -join ' | '
+          $tail = $tail -replace '%','%25'
+          if ($tail.Length -gt 900) { $tail = $tail.Substring($tail.Length - 900) }
+          Write-Output "::notice title=feat/ad-blocker $log (tail)::$tail"
+        }
+        $trx = Get-ChildItem -Recurse -Filter results.trx -ErrorAction SilentlyContinue | Select-Object -First 1
+        if ($trx) {
+          [xml]$x = Get-Content $trx.FullName
+          $c = $x.TestRun.ResultSummary.Counters
+          Write-Output "::notice title=feat/ad-blocker tests::total=$($c.total) passed=$($c.passed) failed=$($c.failed)"
+          $x.TestRun.Results.UnitTestResult | Where-Object outcome -eq 'Failed' | Select-Object -First 10 | ForEach-Object {
+            $m = ($_.Output.ErrorInfo.Message -replace "`r?`n",' ')
+            if ($m.Length -gt 600) { $m = $m.Substring(0, 600) }
+            Write-Output "::error title=feat/ad-blocker test failed::$($_.testName): $m"
+          }
+        }
+
+  compare:
+    needs: build
+    runs-on: windows-2025
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+    - uses: actions/checkout@v6
+      with:
+        fetch-depth: 1
+    - uses: actions/cache/restore@v5
+      with:
+        path: payload
+        key: adblock-payload-${{ github.run_id }}-${{ github.run_attempt }}
+        fail-on-cache-miss: true
+
+    - name: Load pages with blocking off and on
+      run: .github\ad-blocker\compare.ps1
