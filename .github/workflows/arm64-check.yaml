@@ -128,6 +128,10 @@ jobs:
       shell: cmd
       run: call publish.bat > publish.log 2>&1 || (type publish.log & exit /b 1)
 
+    - name: Pack the installer
+      shell: cmd
+      run: call scripts\release_velopack.py.cmd --skip-build > pack.log 2>&1 || (type pack.log & exit /b 1)
+
     - name: Check that every program file is ARM64
       run: |
         $dir = Get-ChildItem publish -Directory | Where-Object Name -like 'orion-win-arm64-*' | Select-Object -First 1
@@ -145,6 +149,9 @@ jobs:
         Write-Output "::notice title=payload::$($dir.Name): $sum; x64 files: $x64"
         New-Item -ItemType Directory payload | Out-Null
         Move-Item $dir.FullName payload\orion
+        Move-Item publish\velopack payload\velopack
+        $packed = (Get-ChildItem payload\velopack | ForEach-Object { "$($_.Name) ($([int]($_.Length / 1KB)) KB)" }) -join ', '
+        Write-Output "::notice title=packed::$packed"
 
     # The cache, not an artifact: artifacts of a public repository can be
     # downloaded by anyone.
@@ -156,7 +163,7 @@ jobs:
     - name: Report
       if: always()
       run: |
-        foreach ($log in 'cef.log','vcpkg.log','core.log','build.log','publish.log') {
+        foreach ($log in 'cef.log','vcpkg.log','core.log','build.log','publish.log','pack.log') {
           if (-not (Test-Path $log)) { continue }
           $errs = Select-String -Path $log -Pattern '(error [A-Z]+\d+|error:|: error|FAILED|Error MSB|fatal|LNK\d+)' -CaseSensitive:$false |
             Select-Object -First 8
@@ -182,7 +189,7 @@ jobs:
           }
         }
 
-  start:
+  install:
     needs: build
     runs-on: windows-11-arm
     timeout-minutes: 30
@@ -190,38 +197,13 @@ jobs:
       run:
         shell: pwsh
     steps:
+    - uses: actions/checkout@v6
+      with:
+        fetch-depth: 1
     - uses: actions/cache/restore@v5
       with:
         path: payload
         key: arm64-payload-${{ github.run_id }}-${{ github.run_attempt }}
         fail-on-cache-miss: true
-
-    - name: Start Orion and look
-      run: |
-        $env:LOCALAPPDATA = "$env:RUNNER_TEMP\local"
-        New-Item -ItemType Directory $env:LOCALAPPDATA | Out-Null
-        $exe = Get-ChildItem payload\orion\*.exe | Where-Object Name -match 'Orion' | Select-Object -First 1
-        Write-Output "::notice::Runner $env:PROCESSOR_ARCHITECTURE, starting $($exe.Name)"
-        $p = Start-Process $exe.FullName -ArgumentList 'https://example.com/' -PassThru
-        Start-Sleep 45
-        $all = Get-CimInstance Win32_Process | Where-Object ExecutablePath -like "$((Resolve-Path payload).Path)*"
-        $list = ($all | ForEach-Object { $t = if ($_.CommandLine -match '--type=([\w-]+)') { $Matches[1] } else { 'main' }; "$($_.Name)[$t]" }) -join ', '
-        $p.Refresh()
-        Write-Output "::notice title=processes::exited=$($p.HasExited) code=$(if ($p.HasExited) { $p.ExitCode }) title='$($p.MainWindowTitle)' $list"
-        $files = (Get-ChildItem $env:LOCALAPPDATA -Recurse -File | Select-Object -First 25 | ForEach-Object { $_.FullName.Substring($env:LOCALAPPDATA.Length) }) -join ', '
-        Write-Output "::notice title=data::$files"
-        $ev = Get-WinEvent -FilterHashtable @{ LogName = 'Application'; Level = 2; StartTime = (Get-Date).AddMinutes(-3) } -ErrorAction SilentlyContinue | Select-Object -First 4
-        foreach ($e in $ev) { $m = ($e.Message -replace '%','%25' -replace "`r?`n",' | '); Write-Output "::error title=event $($e.ProviderName)::$($m.Substring(0, [Math]::Min(900, $m.Length)))" }
-        Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-        $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds
-        $bmp = [Drawing.Bitmap]::new($b.Width, $b.Height)
-        [Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [Drawing.Point]::Empty, $b.Size)
-        $small = [Drawing.Bitmap]::new($bmp, 800, [int](800 * $b.Height / $b.Width))
-        $ms = [IO.MemoryStream]::new(); $small.Save($ms, [Drawing.Imaging.ImageFormat]::Jpeg)
-        $b64 = [Convert]::ToBase64String($ms.ToArray())
-        Write-Output "::notice title=screen::$($b.Width)x$($b.Height), $($b64.Length) characters"
-        for ($i = 0; $i -lt $b64.Length -and $i -lt 5 * 30000; $i += 30000) {
-          Write-Output "::notice title=shot$([int]($i / 30000))::$($b64.Substring($i, [Math]::Min(30000, $b64.Length - $i)))"
-        }
-        if ($p.HasExited) { exit 1 }
-        Stop-Process -Id $p.Id
+    - name: Install, start, uninstall
+      run: .github\arm64\install.ps1
