@@ -186,3 +186,4 @@ jobs:
     - name: Load pages with blocking off and on
       run: .github\ad-blocker\compare.ps1
 # 2
+# 3
