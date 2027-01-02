@@ -21,6 +21,11 @@ Steps:
   4. (--upload) vpk upload github -> release tagged v<VERSION>; versions with
      a SemVer prerelease suffix (e.g. 0.5.0-beta.1) are marked prerelease
 
+With the environment variable ORION_ARCH=arm64 the same steps build and pack
+the ARM64 version (publish\\orion-win-arm64-<VERSION>\\). It goes into the same
+GitHub release, on an update channel of its own, so each installed copy only
+ever sees updates for its own processor: run --upload once per architecture.
+
 The GitHub token comes from GITHUB_TOKEN, else `gh auth token`.
 
 PACK_ID must never change once a release has shipped: it is the install
@@ -40,7 +45,12 @@ PACK_ID = "one.doubl.orionbrowser"
 PACK_TITLE = "DoublOne Orion"
 PACK_AUTHORS = "DoublOne Studios"
 REPO_URL = "https://github.com/DoublOne-Studios/orion-windows"
-CHANNEL = "win"
+ARM64 = os.environ.get("ORION_ARCH", "").lower() == "arm64"
+# An installed copy looks for updates on the channel it was packed with
+# (releases.<channel>.json), so never rename one that has shipped.
+CHANNEL = "win-arm64" if ARM64 else "win"
+# Picks the native ARM64 installer, which refuses to run on other PCs.
+RUNTIME_ARGS = ["--runtime", "win-arm64"] if ARM64 else []
 
 # User-facing names for the installer and portable zip, replacing vpk's
 # "<packId>-<channel>-Setup.exe". No version in the name, so once there is a
@@ -50,8 +60,8 @@ CHANNEL = "win"
 # Safe to rename: the updater only reads releases.<channel>.json and the
 # .nupkg files; vpk upload follows assets.<channel>.json, rewritten to match.
 FRIENDLY_NAMES = {
-    "Installer": "OrionBrowser-Setup.exe",
-    "Portable": "OrionBrowser-Portable.zip",
+    "Installer": "OrionBrowser-ARM64-Setup.exe" if ARM64 else "OrionBrowser-Setup.exe",
+    "Portable": "OrionBrowser-ARM64-Portable.zip" if ARM64 else "OrionBrowser-Portable.zip",
 }
 
 ROOT = Path.cwd()
@@ -126,7 +136,7 @@ def main() -> int:
         ap.error("--publish requires --upload")
 
     version = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
-    payload = ROOT / "publish" / f"orion-win-{version}"
+    payload = ROOT / "publish" / (f"orion-win-arm64-{version}" if ARM64 else f"orion-win-{version}")
 
     # The commit each payload was built from, kept beside (not inside) it, so
     # --skip-build --upload can only tag the commit the bytes came from.
@@ -172,6 +182,7 @@ def main() -> int:
         "--packAuthors", PACK_AUTHORS,
         "--packDir", str(payload),
         "--mainExe", "Orion.exe",
+        *RUNTIME_ARGS,
         "--icon", str(ROOT / "Orion" / "Assets" / "orion.ico"),
         "--channel", CHANNEL,
         "--outputDir", str(OUT_DIR))
